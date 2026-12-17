@@ -16,9 +16,11 @@ Plans are reviewed in GitHub. Creating a change branches `openspec/<change-name>
 `main`. When the planning artifacts are complete and validate, the agent opens a pull request titled
 `<change-name> - plan` and stops. Implementation starts only after that pull request is merged.
 
-Implementation goes one task at a time: one task (a `## N.` group in `tasks.md`) per session and per pull
-request. Apply checks that no PR for the change is still open, branches from an up-to-date `main`, implements
-only the next task, opens a PR and stops. After the PR is merged, start a new session for the next task.
+Implementation goes in small steps, ideally one checkbox (`- [ ] N.M` in `tasks.md`) per session and per
+pull request, so each review is small. When a checkbox cannot be merged on its own, the step also takes the
+next checkboxes of the same `## N.` group, only as many as it needs to be mergeable. Apply checks that no PR
+for the change is still open, branches from an up-to-date `main`, implements only the next step, opens a PR
+and stops. After the PR is merged, start a new session for the next step.
 Both are set in `openspec/config.yaml` (`rules.tasks`, `operations.apply` and the `lifecycle` actions), not
 in the skill files, so `openspec update` does not overwrite them.
 The OpenSpec workflow skills are committed in `.agents/skills/openspec*`. To refresh them after an

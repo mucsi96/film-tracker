@@ -22,21 +22,27 @@ context: |
 # Each plan is reviewed in its own pull request ("<change-name> - plan"),
 # opened automatically when planning is complete. Implementation starts after
 # it is merged.
-# One task = one session = one pull request.
-# A "task" is one top-level numbered group in tasks.md (`## 1. ...`) with its
-# sub-checkboxes. The agent implements one task, opens a PR and stops. The next
-# task starts only in a new session, after a human has merged that PR.
+# Ideally one checkbox = one session = one pull request. The owner prefers
+# reviewing small changes. A "step" is the next unchecked checkbox in tasks.md
+# (`- [ ] N.M ...`). When that checkbox cannot be merged on its own, the step
+# also takes the following checkboxes of the same group (`## N. ...`), only as
+# many as needed to make it mergeable. The agent implements one step, opens a PR
+# and stops. The next step starts only in a new session, after a human has
+# merged that PR.
 rules:
   tasks:
-    - Each top-level numbered group (`## N. ...`) is one task. Each task is a vertical slice that can be reviewed and merged as its own pull request, and leaves main green.
-    - Order tasks so each one builds only on tasks before it. Avoid tasks that are only scaffolding or only tests.
+    - Each top-level numbered group (`## N. ...`) is a vertical slice that leaves main green when finished.
+    - Write each checkbox (`- [ ] N.M ...`) as a small change that can be reviewed and merged as its own pull request and leaves main green (builds, tests pass, no half-wired user-facing behavior). Split a checkbox that would make a large diff.
+    - When a checkbox cannot be merged on its own, keep it next to the checkboxes it must ship with, in the same group, and write "(ships with N.M)" at its end.
+    - Order groups and checkboxes so each one builds only on those before it. Avoid checkboxes that are only scaffolding or only tests; put a behavior's test in the same checkbox as the behavior.
 
 operations:
   apply:
     guidance:
-      - Implement exactly one task, the first top-level group in tasks.md that still has unchecked items. Do not start any later group, even if it looks small.
-      - When that group's checkboxes are all ticked, run the tests, commit on the task branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - task <N> - <task title>". In the body, list the ticked items and say it is task N of M.
-      - Then stop. Report the PR URL and tell the user to review and merge it, then start the next task in a new session. Do not continue in this session, even if the user just says "continue"; ask them to open a new session instead.
+      - Implement exactly one step. Start with the first unchecked checkbox in tasks.md. If it can be merged on its own (main stays green and no half-wired behavior reaches users), the step is that checkbox alone. Otherwise add the following unchecked checkboxes of the same group, one at a time, only until the step can be merged. Never cross into another group, and never add a checkbox only because it looks small.
+      - If a step needs more than one checkbox, say which and why before starting.
+      - When the step's checkboxes are all ticked, run the tests, commit on the step branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - <N.M> - <checkbox summary>" (for several checkboxes, "<N.M>-<N.K>"). In the body, list the ticked items, say why they were bundled if more than one, and give progress as "group N of G, checkbox M of K".
+      - Then stop. Report the PR URL and tell the user to review and merge it, then start the next step in a new session. Do not continue in this session, even if the user just says "continue"; ask them to open a new session instead.
 
 lifecycle:
   actions:
@@ -59,19 +65,19 @@ lifecycle:
            task groups (`## N. ...`) from tasks.md, and say that implementation
            starts only after this pull request is merged.
         5. Report the pull request URL and stop. Do not start implementation.
-    one-task-per-pr-gate:
-      title: One task per session and pull request
-      description: Checks that the previous task's PR is merged and starts the next task on a fresh branch.
+    one-step-per-pr-gate:
+      title: One step per session and pull request
+      description: Checks that the previous step's PR is merged and starts the next step (ideally one checkbox) on a fresh branch.
       instructions: |
         This is a standing instruction from the project owner. Pause and report
         to the user, without changing files, if any check below fails.
-        1. If you already implemented or ticked a task in this session, stop.
-           Each task needs a new session.
+        1. If you already implemented or ticked a checkbox in this session, stop.
+           Each step needs a new session.
         2. Run `git status --porcelain`. If it prints anything (modified,
            staged or untracked files), stop and show the user the list. Never
            stash, commit, reset or delete those files yourself.
         3. Run `gh pr list --state open --search "<change-name> - in:title"`.
-           If a PR for this change is open (its plan or a task), stop. Tell the
+           If a PR for this change is open (its plan or a step), stop. Tell the
            user to merge it (or close it) first, and give its URL.
         4. Find the default branch with
            `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
@@ -80,15 +86,17 @@ lifecycle:
            `git rev-parse origin/<default>` and `git status --porcelain` is still
            empty. If not, stop and report. Merged PRs land on the default
            branch, so its tasks.md shows the real progress.
-        5. Find task N, the first top-level group in tasks.md with unchecked
-           items. Create its branch with
-           `git switch -c openspec/<change-name>/task-<N>`.
-        6. Announce "Implementing task N of M: <task title>" and implement only
-           that task, following the apply guidance.
+        5. Find N.M, the first unchecked checkbox in tasks.md. Decide the step
+           as the apply guidance says (that checkbox alone if it can be merged
+           on its own). Create its branch with
+           `git switch -c openspec/<change-name>/step-<N.M>`.
+        6. Announce "Implementing <N.M>: <checkbox text>" (or "<N.M>-<N.K>"
+           with the reason for bundling) and implement only that step,
+           following the apply guidance.
   triggers:
     - on: change.create.before
       action: plan-review-pr
       mode: auto
     - on: change.apply.before
-      action: one-task-per-pr-gate
+      action: one-step-per-pr-gate
       mode: auto
