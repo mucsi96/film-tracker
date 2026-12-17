@@ -1,0 +1,74 @@
+// @generated automatically by Diesel CLI.
+
+pub mod film_tracker {
+    diesel::table! {
+        film_tracker.actors (id) {
+            id -> Uuid,
+            tmdb_person_id -> Int4,
+            name -> Text,
+        }
+    }
+
+    diesel::table! {
+        film_tracker.film_actors (film_id, billing_order) {
+            film_id -> Uuid,
+            actor_id -> Uuid,
+            billing_order -> Int2,
+        }
+    }
+
+    diesel::table! {
+        film_tracker.film_genres (film_id, genre_id) {
+            film_id -> Uuid,
+            genre_id -> Uuid,
+            position -> Int2,
+        }
+    }
+
+    diesel::table! {
+        film_tracker.film_sentences (id) {
+            id -> Int8,
+            film_id -> Uuid,
+            start_ms -> Int4,
+            end_ms -> Int4,
+            text -> Text,
+        }
+    }
+
+    diesel::table! {
+        film_tracker.films (id) {
+            id -> Uuid,
+            rtl_program_id -> Int8,
+            rtl_url -> Text,
+            title -> Text,
+            description -> Nullable<Text>,
+            year -> Int4,
+            duration_seconds -> Nullable<Int4>,
+            poster_path -> Nullable<Text>,
+            tmdb_id -> Nullable<Int4>,
+            captured_at -> Timestamptz,
+        }
+    }
+
+    diesel::table! {
+        film_tracker.genres (id) {
+            id -> Uuid,
+            name -> Text,
+        }
+    }
+
+    diesel::joinable!(film_actors -> actors (actor_id));
+    diesel::joinable!(film_actors -> films (film_id));
+    diesel::joinable!(film_genres -> films (film_id));
+    diesel::joinable!(film_genres -> genres (genre_id));
+    diesel::joinable!(film_sentences -> films (film_id));
+
+    diesel::allow_tables_to_appear_in_same_query!(
+        actors,
+        film_actors,
+        film_genres,
+        film_sentences,
+        films,
+        genres,
+    );
+}

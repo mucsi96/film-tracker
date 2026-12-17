@@ -1,0 +1,8 @@
+# Point DATABASE_URL at a database whose search_path is film_tracker, for example
+# postgres://user:password@localhost:5432/db?options=-csearch_path%3Dfilm_tracker
+[print_schema]
+file = "src/schema.rs"
+schema = "film_tracker"
+
+[migrations_directory]
+dir = "migrations"
