@@ -327,8 +327,6 @@ reads `hostname` from Key Vault.
 
 ### Storage and backup
 
-These follow the existing platform apps (library, cooking) exactly:
-
 - p07 adds `kubernetes_persistent_volume_v1` `film-tracker-app` and `film-tracker-backup`, both
   `hostPath /data/film-tracker` with reclaim policy `Retain`.
 - `deploy.sh` mounts the PVC `film-tracker-pvc` at `/app/storage`.
