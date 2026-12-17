@@ -28,6 +28,11 @@ npx skills install
 Add a skill with `npx skills add <owner/repo> --skill <name> -p -y`, and update them with
 `npx skills update -p`. Don't edit installed skills or their `.gitignore` block by hand.
 
+The project's own skill, `.agents/skills/architecture`, is committed. It holds the house engineering
+principles: KISS, no over-engineering or premature design or optimization, DRY, deep modules,
+modular design, strategic programming, TDD, functional style and the Boy Scout Rule. It also says
+which wins when the installed skills disagree. Follow it for every change.
+
 | Area | Skills | Source |
 | --- | --- | --- |
 | Rust | `rust-best-practices` | apollographql/skills |
@@ -39,6 +44,11 @@ Add a skill with `npx skills add <owner/repo> --skill <name> -p -y`, and update 
 | UI / design | `web-design-guidelines` | vercel-labs/agent-skills |
 | Testing | `test-behavior-not-implementation` (Testing Trophy) | b4r7x/agent-skills |
 | Testing | `vitest-testing` (Vitest 4, Browser Mode, Playwright provider) | axross/skills |
+| Testing | `tdd` (red-green-refactor) | mattpocock/skills |
+| Chrome extension | `chrome-extensions` (Manifest V3, official) | googlechrome/modern-web-guidance |
+| Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
+| Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
+| Architecture | `architecture` (house principles, committed) | this repo |
 
 ## Design
 

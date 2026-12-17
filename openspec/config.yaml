@@ -8,6 +8,10 @@ context: |
   Testing follows the Testing Trophy: mostly integration tests on observable
   behavior. Frontend component and integration tests run in Vitest Browser Mode
   with the Playwright provider (not jsdom).
+  Chrome extension: Manifest V3, following the chrome-extensions skill.
+  Every design, task list and implementation follows the architecture skill:
+  KISS, YAGNI (no speculative abstractions), deep modules, a functional core
+  with an imperative shell, and TDD in vertical slices.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.

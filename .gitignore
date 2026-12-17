@@ -1,4 +1,7 @@
 # skills:start
+/.agents/skills/chrome-extensions
+/.agents/skills/clean-code
+/.agents/skills/codebase-design
 /.agents/skills/frontend-design
 /.agents/skills/react-query
 /.agents/skills/rust-axum
@@ -10,6 +13,8 @@
 /.agents/skills/rust-testing
 /.agents/skills/rust-tokio
 /.agents/skills/shadcn
+/.agents/skills/software-design-philosophy
+/.agents/skills/tdd
 /.agents/skills/test-behavior-not-implementation
 /.agents/skills/vercel-composition-patterns
 /.agents/skills/vercel-react-best-practices
