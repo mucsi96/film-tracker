@@ -24,7 +24,8 @@ On any other page it SHALL do nothing except say that only RTL+ film player page
 
 The extension SHALL collect the RTL+ program id, the page address, the title, the description,
 the duration and the poster image address from the player page. It SHALL collect the release year
-and genres from the film's RTL+ program page.
+and at least one genre from the film's RTL+ program page. If either is missing, the capture SHALL
+fail and nothing SHALL be sent to the API.
 
 #### Scenario: Metadata of a playing film
 
@@ -37,7 +38,9 @@ and genres from the film's RTL+ program page.
 
 - **GIVEN** the program page shows no year or no genre
 - **WHEN** the owner triggers a capture
-- **THEN** the capture is submitted without the missing values instead of failing
+- **THEN** the extension reports that the capture failed because the year or the genre could not be
+  read from the RTL+ program page, naming which one is missing
+- **AND** nothing is sent to the API
 
 ### Requirement: All German subtitle cues are collected
 
@@ -122,8 +125,8 @@ and SHALL NOT save any part of it.
 ### Requirement: Capture is saved through the API
 
 The API SHALL validate a submitted capture and save the film and its sentences in one transaction.
-It SHALL reject a capture without a program id, a title or any subtitle cue with text, or with a cue
-that ends before it starts, with a validation error.
+It SHALL reject a capture without a program id, a title, a year, at least one genre or any subtitle
+cue with text, or with a cue that ends before it starts, with a validation error.
 
 #### Scenario: Successful capture
 

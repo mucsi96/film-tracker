@@ -9,7 +9,7 @@ Adds the main cast to captured films, which RTL+ does not provide, by matching e
 ### Requirement: Film is matched on TMDB
 
 After a film is saved, the API SHALL search TMDB for a movie with the film's title in German, using
-the release year when known. If that finds nothing and the title contains " - ", it SHALL search
+the release year. If that finds nothing and the title contains " - ", it SHALL search
 again with the part before " - ". It SHALL take the first result.
 
 #### Scenario: Match by title and year

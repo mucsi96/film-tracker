@@ -83,7 +83,7 @@ each, code is grouped by feature:
   - `id` uuid primary key
   - `rtl_program_id` bigint, unique
   - `rtl_url`, `title`, `description`
-  - `year` int, nullable
+  - `year` int, not null
   - `duration_seconds` int
   - `poster_path` text, nullable (relative to `STORAGE_DIRECTORY`)
   - `tmdb_id` int, nullable
@@ -183,7 +183,9 @@ salted hash.
 The parsing code is pure functions over strings or `Document` and holds the RTL+ knowledge:
 - the player URL pattern;
 - JSON-LD to metadata, including ISO 8601 durations;
-- the program page line to year and genres;
+- the program page line to year and genres. A page without a year or without a genre is a capture
+  error that names the missing value, because the catalog's genre filter and the TMDB match rely on
+  both;
 - TTML to cues, including whitespace and line-break normalization;
 - de-duplication and ordering of cues.
 
@@ -197,8 +199,8 @@ real pages. Chrome API calls stay in a thin shell.
 
 The handler is one deep module, `films::capture`.
 
-1. It validates the payload: the program id, title and at least one cue with non-empty text are
-   present, every cue has `startMs <= endMs`, and the poster URL is HTTPS on the configured host. It
+1. It validates the payload: the program id, title, year, at least one genre and at least one cue
+   with non-empty text are present, every cue has `startMs <= endMs`, and the poster URL is HTTPS on the configured host. It
    turns the cues into sentences through the NLP service (see below). If the NLP service fails or
    does not answer within 30 s, the capture fails with a clear error and nothing is saved, because
    a film without its sentences is of no use; the owner captures again.
