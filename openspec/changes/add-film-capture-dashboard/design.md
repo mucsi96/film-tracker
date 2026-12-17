@@ -1,0 +1,400 @@
+# Design
+
+## Context
+
+- The repo has no application code yet. `DESIGN.md`, `design/shadcn-theme.css` and the skills are all
+  there is. The `delivery` skill (PR #6) is the contract for CI, hosting and deployment. Its templates
+  are copied, not rewritten.
+- The platform is described in the `p07` repo. Film Tracker is not registered there: it has no
+  database schema, Key Vault, namespace, workload identity, app registrations, forward auth or volumes.
+  Everything the delivery skill reads from Key Vault (`db-url`, `hostname`, `forward-auth-config`, …)
+  has to be created there first.
+- Platform patterns used as references:
+  - learn-language stores files under `STORAGE_DIRECTORY=/app/storage` on a PVC bound to a
+    `hostPath` persistent volume.
+  - p07 declares a second persistent volume on the same `hostPath` for the backup app and lists the
+    folder in `backup.tf` under `folderBackups`.
+  - postgres-azure-backup mounts that backup volume under `/app/storage/<app>`.
+  - Key-authenticated endpoints bypass the platform sign-in through `excluded_routes` of the p07
+    forward-auth module (learn-language) and authenticate in the backend (training-log-pro).
+- What RTL+ exposes:
+  - The player page address carries the program id (`-p_<id>`).
+  - The player page has `schema.org/Movie` JSON-LD with `name`, `description`, `duration` (ISO 8601)
+    and `image` (on `images-fio.rtlde.bedrock.tech`).
+  - The public program page (`/<slug>-p_<id>`) shows `Film • <genre…> • <year> • <runtime>`.
+  - Whether a video is a film or a series episode shows in two places the extension already reads:
+    the JSON-LD `@type` on the player page (`Movie` for a film) and the first word of the program
+    page line (`Film`). RTL+'s own page data agrees: a film has `programType` `Film | <genre>`,
+    `programNature` `Unitary` and no season or episode. Only a film page has been checked so far;
+    the series markers are assumed to be the JSON-LD types `TVEpisode`/`TVSeries` and a program page
+    line that does not start with `Film`, and are confirmed with a real series fixture in task 7.3.
+  - Subtitles are TTML inside `textstream_<lang>=<n>-<startMs>.dash` segments, already parsed by the
+    owner's existing script.
+  - RTL+ has no cast data.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Store each film's German subtitles as sentences, in a shape a later story can use to extract the
+  film's words and rate how hard the film is for a German learner. That is the purpose of the app.
+- One deployable walking skeleton per the delivery skill: Rust API, static SPA, MV3 extension.
+- All RTL+-specific knowledge lives in the extension. The API knows nothing about RTL+ pages, only
+  the poster host it is allowed to download from.
+- The database and the poster files are backed up together by the existing platform backup.
+
+**Non-Goals:**
+
+- Showing, searching or exporting subtitles in the web app (a later story).
+- Extracting words from the sentences or rating a film's difficulty for language learners (a later
+  story built on `film_sentences`).
+- Series and episodes, other streaming services, other subtitle languages.
+- Publishing the extension to the Chrome Web Store.
+- Editing film metadata or fixing TMDB matches by hand.
+
+## Decisions
+
+### Repository layout and modules
+
+`server/`, `client/`, `extension/`, `test/`, `scripts/` and `.github/` follow the delivery skill.
+`nlp/` is a small Python service for German language processing (see "Subtitles to sentences"). Inside
+each, code is grouped by feature:
+
+- server: `films`, `extension_keys`, `posters`, `tmdb`, `nlp` (the client for the NLP service)
+- nlp: `sentences`
+- client: `films`, `extension-keys`
+- extension: `capture`, `options`
+
+### API surface
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| `GET /api/films?q=&genre=` | platform JWT (role `readFilms`) | film list, metadata only, with `posterUrl` |
+| `GET /api/genres` | platform JWT (`readFilms`) | genres linked to at least one film, sorted |
+| `GET /api/films/{id}/poster?v=<hash>` | platform JWT (`readFilms`) | poster file, `Cache-Control: public, max-age=31536000, immutable` |
+| `GET/POST/DELETE /api/extension-keys[/{id}]` | platform JWT (role `manageExtensionKeys`), CSRF | key management |
+| `POST /api/extension/films` | extension key (bearer) | capture ingest |
+
+- `POST /api/extension/films` is the only path in the forward-auth `excluded_routes`, with an exact
+  path and POST only.
+- CSRF checks are skipped only on that route. It carries no cookies, so cross-site request forgery
+  does not apply.
+- The extension sends from its service worker with a host permission for the API origin, so the API
+  needs no CORS configuration. Alternative considered: sending from the page. That would need CORS on
+  the API and would expose the key to RTL+ page scripts, so it was rejected.
+
+### Data model (SeaORM migrations, schema `film_tracker`)
+
+- `films`:
+  - `id` uuid primary key
+  - `rtl_program_id` bigint, unique
+  - `rtl_url`, `title`, `description`
+  - `year` int, not null
+  - `duration_seconds` int
+  - `poster_path` text, nullable (relative to `STORAGE_DIRECTORY`)
+  - `tmdb_id` int, nullable
+  - `cast_lookup` text, not null, default `pending`, check in (`pending`, `found`, `not_found`,
+    `failed`): the outcome of the latest TMDB lookup.
+    - `pending`: the film was saved but the lookup has not finished (for example, the API restarted
+      in between).
+    - `found`: TMDB matched the film and its cast is stored.
+    - `not_found`: TMDB has no movie for the title, even after the retry with the shorter title.
+    - `failed`: TMDB returned an error or did not answer within 10 s.
+    A text column with a check constraint rather than a PostgreSQL enum, so a new value needs no
+    `ALTER TYPE`.
+  - `captured_at` timestamptz
+- `genres`:
+  - `id` uuid primary key
+  - `name` text, unique
+- `film_genres`:
+  - `film_id` foreign key to `films` with `on delete cascade`
+  - `genre_id` foreign key to `genres`
+  - `position` smallint, the order RTL+ shows the genres in
+  - primary key `(film_id, genre_id)`
+  - Alternative considered: a `genres` text[] column on `films`. A table gives each genre one spelling
+    and one row to rename, so it was chosen like the cast.
+- `actors`:
+  - `id` uuid primary key
+  - `tmdb_person_id` int, unique
+  - `name` text
+  - An actor who plays in several films is one row. The TMDB person id is the natural key, because
+    names are not unique.
+- `film_actors` (the main cast of a film):
+  - `film_id` foreign key to `films` with `on delete cascade`
+  - `actor_id` foreign key to `actors`
+  - `billing_order` smallint, 0 for the top-billed actor
+  - primary key `(film_id, billing_order)`, unique `(film_id, actor_id)`
+  - Alternative considered: a `main_cast` text[] column on `films`. It repeats names across films and
+    cannot tell two actors with the same name apart, so it was rejected.
+- `film_sentences`:
+  - `id` bigint generated as identity, primary key
+  - `film_id` foreign key with `on delete cascade`
+  - `start_ms` int, the start of the first cue the sentence comes from
+  - `end_ms` int, the end of the last cue the sentence comes from
+  - `text` text
+  - index `(film_id, start_ms)`, for reading a film's sentences in order and for replacing them
+  - A film's sentences are ordered by `(start_ms, id)`. Two sentences from the same cue share a
+    `start_ms`; they are inserted in film order, so `id` keeps their order.
+  - The German subtitles are stored as sentences, not as subtitle cues. A later story extracts the
+    words of each film from these sentences to rate how hard the film is for a language learner.
+    A cue is a display unit: it often holds half a sentence, or the ends and starts of two. A
+    sentence is the unit that later word extraction and examples need. The timings let a later
+    feature point to the moment in the film where a sentence is spoken. Cue ids are not stored.
+  - Rows rather than one JSONB document, so the later story can query sentences without a data
+    migration. Writing about 1,000 rows per capture with one batched insert is cheap.
+- `extension_keys`:
+  - `id` uuid primary key
+  - `name`
+  - `key_hash` bytea, unique
+  - `created_at`
+  - `last_used_at`, nullable
+  - Revoking a key deletes its row.
+- The film list reads the genres and the cast with sub-selects, for example
+  `array(select a.name from film_actors fa join actors a … order by fa.billing_order)`, so one query
+  returns each film with its genre and actor names.
+- Search: `ILIKE` on `title` and `description`, or an `exists` over the film's actors with `ILIKE` on
+  `actors.name`. Genre filter: an `exists` over the film's genres with `genres.name = $genre`.
+  `GET /api/genres` lists only genres linked to a film, so a genre left behind by a re-capture is not
+  offered. No indexes beyond the keys, because a personal catalog stays in the hundreds of rows. An
+  index can be added if a measurement ever shows a need.
+
+### Extension keys
+
+The key is 32 random bytes, base64url-encoded. The database stores SHA-256 of the key, and the key is
+looked up by that hash.
+
+Alternative considered: training-log-pro's AES-GCM with decrypt-and-compare. That needs an
+encryption secret and scans every key on each request. A random 256-bit key does not need a slow or
+salted hash.
+
+`last_used_at` is updated on each successful capture.
+
+### Capture flow
+
+1. When the toolbar button is clicked, the service worker checks the tab URL against the player
+   pattern. It then runs a collector function in the page's `MAIN` world with
+   `chrome.scripting.executeScript`. The `MAIN` world is needed for `performance` resource entries
+   and same-origin segment fetches. Permissions: `activeTab`, `scripting` and `storage`. The API
+   origin is an optional host permission, requested when the options page is saved.
+2. The collector:
+   - reads the JSON-LD and the program id;
+   - fetches the program page;
+   - finds the `textstream_deu` base URL in the resource entries;
+   - fetches the segments in 60-second steps up to the video duration;
+   - returns plain data.
+   Progress is shown with an in-page toast, like in the owner's script. The toast is attached to the
+   fullscreen element when there is one.
+3. The service worker POSTs the capture with the stored key and shows the result in the toast.
+
+The parsing code is pure functions over strings or `Document` and holds the RTL+ knowledge:
+- the player URL pattern;
+- the kind of video: `film`, `series` or `unknown`. It is `film` only when the JSON-LD `@type` is
+  `Movie` and the program page line starts with `Film`. It is `series` when the JSON-LD `@type` is
+  `TVEpisode`, `TVSeason` or `TVSeries`, or the JSON-LD has a season or an episode number. Anything
+  else, including the two sources disagreeing, is `unknown`. The kind is decided before any subtitle
+  segment is fetched, so a series capture fails at once;
+- JSON-LD to metadata, including ISO 8601 durations;
+- the program page line to year and genres. A page without a year or without a genre is a capture
+  error that names the missing value, because the catalog's genre filter and the TMDB match rely on
+  both;
+- TTML to cues, including whitespace and line-break normalization;
+- de-duplication and ordering of cues.
+
+The capture sends the subtitles as the ordered list of cues, each with `startMs`, `endMs` and `text`.
+Cue ids are only used in the extension, for de-duplication.
+
+These functions are tested in Vitest Browser Mode against trimmed HTML and TTML fixtures taken from
+real pages. Chrome API calls stay in a thin shell.
+
+### Films and series
+
+Films and series episodes are told apart in the extension, because only the RTL+ pages say which is
+which. Series need different handling later: an episode belongs to a season and a series, the poster
+and cast belong to the series, and the TMDB lookup goes through TV search. For now only films are
+handled:
+- the extension stops a series or unknown capture with an error and sends nothing;
+- the capture payload carries `kind: "film"`, and the API rejects any other kind, so the contract
+  already names the kind when series are added.
+
+The database has no kind column yet. Every stored row is a film, and the series story will add its
+own tables (series, season, episode) rather than a flag on `films`.
+
+### Ingest on the API
+
+The handler is one deep module, `films::capture`.
+
+1. It validates the payload: the `kind` is `film`, the program id, title, year, at least one genre and at least one cue
+   with non-empty text are present, every cue has `startMs <= endMs`, and the poster URL is HTTPS on the configured host. It
+   turns the cues into sentences through the NLP service (see below). If the NLP service fails or
+   does not answer within 30 s, the capture fails with a clear error and nothing is saved, because
+   a film without its sentences is of no use; the owner captures again.
+2. It downloads the poster before the transaction, with a 10 s timeout, a 10 MB cap and an
+   `image/*` content-type check. The file is written to a temporary file in `posters/` and renamed
+   to `posters/<programId>-<sha256 prefix>.<ext>`. The content hash in the name gives each poster
+   version its own immutable URL. After the transaction commits, the old poster file is deleted.
+3. In one transaction it upserts the film on `rtl_program_id` with `cast_lookup = pending`, upserts
+   its genres on `name`, and replaces its `film_genres` rows and its sentences.
+4. It looks up the cast on TMDB after the commit, synchronously, with a 10 s budget, and records the
+   outcome in `cast_lookup`:
+   - `found`: in one transaction it updates `tmdb_id`, upserts the actors on `tmdb_person_id`
+     (taking the latest name) and replaces the film's `film_actors` rows. Actors left without films
+     are kept; they are a few rows and may come back in a later capture.
+   - `not_found`: it clears `tmdb_id` and the film's `film_actors` rows, because TMDB no longer
+     matches the film.
+   - `failed`: it leaves `tmdb_id` and the cast from an earlier capture as they are, because a
+     TMDB outage says nothing about the film. The error is logged with the film id.
+
+The request takes up to about 25 s, which is fine for a one-click personal tool.
+
+The response reports the film id, the sentence count, `posterSaved` and `castLookup` (`found`,
+`notFound` or `failed`). The film list also returns `castLookup` for each film, so the web app can
+say why a film has no cast.
+
+Alternative considered: a background job queue for the poster and the cast. It adds state, retries
+and moving parts for no user benefit at this scale, and a re-capture already retries both.
+
+TMDB matching is a pure function from a film to a list of search queries, plus a thin HTTP client:
+- query 1 is `GET /3/search/movie?query=<title>&year=<year>&language=de-DE`;
+- query 2, only when the title contains " - ", uses the part before it;
+- then `GET /3/movie/{id}/credits` and the first 5 cast members by `order`, each with its person `id`
+  and `name`.
+
+### Subtitles to sentences
+
+Splitting on `.`, `!` and `?` alone cuts "Dr. Müller", "z. B." or "am 3. Mai" into two sentences.
+German abbreviations, ordinals and dates need a trained model, so sentence splitting uses spaCy with
+its German pipeline `de_core_news_md`. Its parser decides the sentence boundaries, and its tokenizer
+knows German abbreviations.
+
+spaCy runs in its own service, `nlp/`, because it is a Python library:
+- Python with FastAPI, spaCy and `de_core_news_md`, at pinned versions. The model is installed into
+  the image at build time from its release wheel, so the service never downloads anything at runtime.
+- There is no official spaCy Docker image: Explosion's own `spacy-services` repository is archived,
+  and the community images are on old spaCy versions. The image is built in this repo from a
+  `python:<version>-slim` base, runs as a non-root user with a read-only root filesystem, like the API.
+- `POST /sentences` takes the ordered cue texts and returns the sentences, each with its text and the
+  index of its first and last cue. `GET /healthz` reports healthy once the model is loaded.
+- It is only reachable inside the cluster, from the API. It has no route, no sign-in and no database.
+  `deploy.sh` deploys it as release `film-tracker-nlp` with the `python-app` chart (see Risks), and
+  the API reaches it through that release's Service.
+
+The splitting is a function `sentences.split(nlp, cue_texts)`:
+1. Cue texts are joined with a space, remembering where each cue starts in the joined text, so a
+   sentence can run across cues.
+2. Before parsing, an ellipsis that ends a cue and one that starts the next cue (`…`/`...`) are
+   removed, because they mean the sentence continues. A speaker dash (`- ` or `– `) at the start of a
+   cue, or after `.`, `!`, `?` or `…`, is replaced by a sentence break, because a new speaker starts a
+   new sentence.
+3. spaCy splits the text into sentences. Each sentence's first and last character are mapped back to
+   cue indexes.
+4. Whitespace is collapsed and sentences without letters or digits are dropped.
+
+It is tested with pytest against the real model, with real German subtitle lines, one test per rule
+and per abbreviation case.
+
+The API's `nlp` module is a thin HTTP client. `films::capture` turns each returned sentence into a
+row: `start_ms` from its first cue, `end_ms` from its last cue.
+
+Alternatives considered:
+- Rules in Rust, by hand or with LanguageTool's SRX rules (the `srx` crate). They need no extra
+  service but handle abbreviations only from a fixed list, and the `srx` crate is no longer updated.
+- SaT (`wtpsplit`), a transformer model that splits sentences. It is more accurate on text without
+  punctuation, which subtitles rarely are, but the model is much larger and only splits sentences.
+- spaCy is the one tool that also gives what the later word-extraction story needs: each word's
+  lemma, its part of speech and the separable verb particles (`svp`), so "ruft … an" can become
+  "anrufen". That story adds an endpoint to the same service.
+
+### Configuration
+
+Values come from Key Vault in production and from environment variables in tests. The API refuses
+to start if any is missing, as the delivery skill requires.
+
+Settings:
+- `db-url`, `db-username`, `db-password`
+- `tmdb-api-key`
+- `STORAGE_DIRECTORY`
+- `POSTER_HOST` (`images-fio.rtlde.bedrock.tech` in production)
+- `TMDB_BASE_URL`
+- `NLP_URL` (the in-cluster address of the NLP service)
+
+`POSTER_HOST` and `TMDB_BASE_URL` let the end-to-end pod point at mocks. The image is the same in
+every environment.
+
+### Hostname
+
+The app is served at `film.<dns zone>`. p07's `film_tracker.tf` sets it, like
+`language.<dns zone>` in `learn_language.tf`. Nothing in this repo depends on the value: deployment
+reads `hostname` from Key Vault.
+
+### Storage and backup
+
+These follow learn-language, library and cooking exactly:
+
+- p07 adds `kubernetes_persistent_volume_v1` `film-tracker-app` and `film-tracker-backup`, both
+  `hostPath /data/film-tracker` with reclaim policy `Retain`.
+- `deploy.sh` mounts the PVC `film-tracker-pvc` at `/app/storage`.
+- `backup.tf` adds schema `film_tracker` with `folderBackups /app/storage/film-tracker`,
+  `createPlainDump = true` and `excludeTables = ["extension_keys"]`. After a restore, keys are
+  re-created.
+- postgres-azure-backup mounts `film-tracker-backup` at `/app/storage/film-tracker`.
+
+### End-to-end tests
+
+The Podman test pod from the delivery skill also contains:
+- the real NLP service image, since it is ours and deterministic;
+- a mock TMDB (search and credits);
+- a mock RTL+ static server with the player page, the program page, TTML segments and a poster.
+
+Playwright launches Chromium with the unpacked extension. Requests to `https://plus.rtl.de/**` are
+routed to the mock with `context.route`. The test then clicks the action and checks the result in the
+SPA.
+
+### Work in other repositories
+
+Tasks for `p07`, `k8s-helm-charts` and `postgres-azure-backup` are carried out as PRs in those repos. Their task group
+here is ticked in a small Film Tracker PR that links the external PR. That keeps the
+one-task-per-PR gate meaningful.
+
+## Risks / Trade-offs
+
+- [RTL+ changes its markup, JSON-LD or segment naming] → All RTL+ parsing is in the extension's pure
+  parsers with fixture tests. A breakage shows up as a clear capture error, and the fix is an
+  extension release with no API change.
+- [The `hostPath` folder is root-owned, but the API runs as UID 65532 with a read-only root
+  filesystem] → p07 must create `/data/film-tracker` owned by 65532:65532. Follow how the library and
+  cooking folders are prepared. `fsGroup` does not apply to `hostPath`. The deploy task checks this
+  with a write at startup: `/healthz` fails if the storage directory is not writable.
+- [TMDB picks the wrong movie for generic German titles] → The year narrows the search. A wrong match
+  only affects the cast, and the TMDB id is stored so a manual correction feature can be added later.
+- [Subtitle segment URLs expire or need the session] → Segments are fetched in the page, inside the
+  owner's own session, right after playback, the same way as the proven script.
+- [Large capture payloads (about 1,500 cue texts, roughly 100 KB)] → Raise the JSON body limit for
+  the ingest route to 5 MB.
+- [spaCy splits a sentence wrongly, for example in short, colloquial subtitle lines] → Its German
+  parser scores about 95% F1 on sentence boundaries. A wrong split keeps the same words, so the later
+  difficulty rating is barely affected. A re-capture re-splits the film after a model upgrade.
+- [The NLP service needs much more memory than the API (spaCy and the model take a few hundred MB)]
+  → The model is loaded once at startup; memory requests and limits are set from measured usage, as
+  the delivery skill requires.
+- [No platform chart for an internal Python service: the existing app charts always create a public
+  route] → A `k8s-helm-charts` PR adds a `python-app` chart on the shared app library, whose route can
+  be turned off.
+- [Losing an extension key] → It is shown once. The owner revokes it and creates a new one.
+
+## Migration Plan
+
+The project is new, so there is no data to migrate.
+
+1. Merge PR #6.
+2. p07 apply.
+3. Deploy the NLP service, the API and the SPA through the pipeline.
+4. Create a key in the SPA.
+5. Install the extension from the release zip and configure it.
+6. Merge the postgres-azure-backup PR.
+
+Rollback: redeploy the previous image tags. Migrations are forward-only and additive.
+
+## Open Questions
+
+- The series markers on RTL+ pages (see Context) are assumed until task 7.3 captures a fixture from a
+  real series episode.
