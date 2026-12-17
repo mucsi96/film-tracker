@@ -23,19 +23,20 @@ context: |
 # opened automatically when planning is complete. Implementation starts after
 # it is merged.
 # One task = one session = one pull request.
-# A "task" is one top-level numbered group in tasks.md (`## 1. ...`) with its
-# sub-checkboxes. The agent implements one task, opens a PR and stops. The next
-# task starts only in a new session, after a human has merged that PR.
+# A "task" is one checkbox in tasks.md (`- [ ] 1.1 ...`). The top-level
+# numbered groups (`## 1. ...`) only group related tasks. The agent implements
+# one task, opens a PR and stops. The next task starts only in a new session,
+# after a human has merged that PR.
 rules:
   tasks:
-    - Each top-level numbered group (`## N. ...`) is one task. Each task is a vertical slice that can be reviewed and merged as its own pull request, and leaves main green.
+    - Each checkbox (`- [ ] N.M ...`) is one task. Each task is a vertical slice that can be reviewed and merged as its own pull request, and leaves main green. Top-level numbered groups (`## N. ...`) only group related tasks.
     - Order tasks so each one builds only on tasks before it. Avoid tasks that are only scaffolding or only tests.
 
 operations:
   apply:
     guidance:
-      - Implement exactly one task, the first top-level group in tasks.md that still has unchecked items. Do not start any later group, even if it looks small.
-      - When that group's checkboxes are all ticked, run the tests, commit on the task branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - task <N> - <task title>". In the body, list the ticked items and say it is task N of M.
+      - Implement exactly one task, the first unchecked checkbox in tasks.md. Do not start any later checkbox, even if it looks small or belongs to the same group.
+      - When that checkbox is ticked, run the tests, commit on the task branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - task <N.M> - <task title>". In the body, describe what the task delivers and say it is task K of M, counting checkboxes.
       - Then stop. Report the PR URL and tell the user to review and merge it, then start the next task in a new session. Do not continue in this session, even if the user just says "continue"; ask them to open a new session instead.
 
 lifecycle:
@@ -80,11 +81,12 @@ lifecycle:
            `git rev-parse origin/<default>` and `git status --porcelain` is still
            empty. If not, stop and report. Merged PRs land on the default
            branch, so its tasks.md shows the real progress.
-        5. Find task N, the first top-level group in tasks.md with unchecked
-           items. Create its branch with
-           `git switch -c openspec/<change-name>/task-<N>`.
-        6. Announce "Implementing task N of M: <task title>" and implement only
-           that task, following the apply guidance.
+        5. Find the next task, the first unchecked checkbox in tasks.md
+           (`- [ ] N.M ...`). Create its branch with
+           `git switch -c openspec/<change-name>/task-<N.M>`.
+        6. Announce "Implementing task N.M (K of M): <task title>", counting
+           checkboxes, and implement only that checkbox, following the apply
+           guidance.
   triggers:
     - on: change.create.before
       action: plan-review-pr
