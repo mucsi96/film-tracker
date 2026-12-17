@@ -1,6 +1,6 @@
 # Tasks
 
-Testing follows the `testing` skill, modelled on the learn-language e2e suite. Every behavior is
+Testing follows the `testing` skill. Every behavior is
 verified by e2e tests in `test/` against the Podman test pod (`podman kube play`): `ui` tests in
 Vitest Browser Mode with the Playwright provider, and `api` tests that call
 `http://localhost:8150/api`. State is reset before every test, and each test arranges its data
@@ -17,8 +17,8 @@ are no component tests and no MSW.
 
 ## 2. Register Film Tracker on the platform (p07 PR)
 
-- [ ] 2.1 In `p07`, add `film_tracker.tf` modelled on `learn_language.tf`, with the app hostname `film.<dns zone>`: Postgres schema `film_tracker`, `setup_app_base` with `db-url`/`db-username`/`db-password` and app secret `tmdb-api-key`, API registration with roles `readFilms` and `manageExtensionKeys` and workload identity `film-tracker-api-workload-identity`, web registration, static website storage, forward auth with `excluded_routes` for `POST /api/extension/films`; verify `terraform plan` shows only additions
-- [ ] 2.2 In `p07`, add persistent volumes `film-tracker-app` and `film-tracker-backup` (`hostPath /data/film-tracker`, `Retain`), make sure the node folder is owned by 65532:65532 the same way the library and cooking folders are prepared, and add the `film_tracker` entry to `backup.tf` (`folderBackups /app/storage/film-tracker`, `excludeTables ["extension_keys"]`); verify `terraform plan` and that the folder exists with the right owner after apply
+- [ ] 2.1 In `p07`, add `film_tracker.tf` with the app hostname `film.<dns zone>`: Postgres schema `film_tracker`, `setup_app_base` with `db-url`/`db-username`/`db-password` and app secret `tmdb-api-key`, API registration with roles `readFilms` and `manageExtensionKeys` and workload identity `film-tracker-api-workload-identity`, web registration, static website storage, forward auth with `excluded_routes` for `POST /api/extension/films`; verify `terraform plan` shows only additions
+- [ ] 2.2 In `p07`, add persistent volumes `film-tracker-app` and `film-tracker-backup` (`hostPath /data/film-tracker`, `Retain`), make sure the node folder is owned by 65532:65532, and add the `film_tracker` entry to `backup.tf` (`folderBackups /app/storage/film-tracker`, `excludeTables ["extension_keys"]`); verify `terraform plan` and that the folder exists with the right owner after apply
 - [ ] 2.3 Store the TMDB API key in the Key Vault secret referenced by 2.1, apply p07, and verify the Film Tracker Key Vault contains `hostname`, `db-url`, `forward-auth-config`, `client-storage-config` and `tmdb-api-key`; tick this group in a Film Tracker PR that links the p07 PR
 
 ## 3. Deploy the film list to production
