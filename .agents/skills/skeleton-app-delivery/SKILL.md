@@ -1,6 +1,6 @@
 ---
 name: skeleton-app-delivery
-description: Film Tracker's CI, hosting, versioning and deployment contract, taken from mucsi96/skeleton-app. Use when adding or changing anything under .github/ (workflows, Dependabot), scripts/ (deploy, kubeconfig, pod, install), Dockerfiles, rust-toolchain.toml, flake.nix, the Podman test pod, Helm releases, Azure Storage static hosting, Key Vault secrets, release tags or image publishing. Also use when setting up a new deployable component (server, client, Chrome extension), and when reviewing a PR for build, release or deploy regressions.
+description: Film Tracker's CI, hosting, versioning and deployment contract, taken from mucsi96/skeleton-app. Use when adding or changing anything under .github/ (workflows, Dependabot), scripts/ (deploy, kubeconfig, pod, install), Dockerfiles, rust-toolchain.toml, the Podman test pod, Helm releases, Azure Storage static hosting, Key Vault secrets, release tags or image publishing. Also use when setting up a new deployable component (server, client, Chrome extension), and when reviewing a PR for build, release or deploy regressions.
 ---
 
 # Skeleton App delivery patterns
@@ -24,7 +24,7 @@ gh api repos/mucsi96/skeleton-app/contents/<path> --jq .content | base64 -d
 | Deployment | `scripts/deploy.sh`, `scripts/pull_kubeconfig.sh` |
 | Static client publishing | `scripts/prepare-client.mjs` (+ `prepare-client.test.mjs`), `docs/static-hosting.md` |
 | Local / E2E environment | `scripts/pod_up.sh`, `scripts/pod_down.sh`, `scripts/dev_db_up.sh`, `test/test-pod.yaml`, `test/traefik*.yaml` |
-| Toolchain | `flake.nix`, `.envrc`, `scripts/install_dependencies.sh` |
+| Project dependencies | `scripts/install_dependencies.sh` (Film Tracker doesn't use the skeleton's `flake.nix` / `.envrc`) |
 | Release rules in prose | `AGENTS.md` ("Release and image publishing", "Build Configuration and Document Authentication") |
 
 The skeleton's `main` currently runs Angular and Spring Boot/GraalVM. Keep its structure and adapt only the parts that depend on the stack:
@@ -110,7 +110,7 @@ The `deploy` job (`needs: [publish-server, publish-client, ...]`, `permissions: 
 
 ## Local development and E2E
 
-- Use the Nix flake plus direnv (`.envrc`: `use flake`) for Rust (rustup, pinned by `rust-toolchain.toml`), Node, jq, kubectl, helm and az. Podman is a prerequisite at the distro level and is not part of the flake.
+- **No Nix.** Don't add `flake.nix`, `flake.lock` or `.envrc`, even though the skeleton has them. Developers install the tools on their own system: rustup, Node, Podman, plus jq, kubectl, helm and az for deployment work. Toolchain versions are pinned in the repo: Rust in `rust-toolchain.toml` (rustup picks it up automatically), Node to the version CI uses.
 - `scripts/install_dependencies.sh` installs the per-project dependencies.
 - `test/test-pod.yaml` runs one Podman pod with Traefik (the single entry point), Postgres, the server image, mocks (OIDC via `mock-oidc-provider`, and any external APIs), and stock nginx mounting `client/dist`. Every container has a probe.
 - `scripts/pod_up.sh` builds the images in parallel unless `SKIP_BUILD=1` is set, then runs `podman kube play`. It waits on `podman healthcheck run` for each container and fails fast with logs if one exits. `pod_down.sh` reverses this. `dev_db_up.sh` starts a standalone dev database.
