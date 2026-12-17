@@ -87,6 +87,15 @@ each, code is grouped by feature:
   - `duration_seconds` int
   - `poster_path` text, nullable (relative to `STORAGE_DIRECTORY`)
   - `tmdb_id` int, nullable
+  - `cast_lookup` text, not null, default `pending`, check in (`pending`, `found`, `not_found`,
+    `failed`): the outcome of the latest TMDB lookup.
+    - `pending`: the film was saved but the lookup has not finished (for example, the API restarted
+      in between).
+    - `found`: TMDB matched the film and its cast is stored.
+    - `not_found`: TMDB has no movie for the title, even after the retry with the shorter title.
+    - `failed`: TMDB returned an error or did not answer within 10 s.
+    A text column with a check constraint rather than a PostgreSQL enum, so a new value needs no
+    `ALTER TYPE`.
   - `captured_at` timestamptz
 - `genres`:
   - `id` uuid primary key
@@ -197,16 +206,23 @@ The handler is one deep module, `films::capture`.
    `image/*` content-type check. The file is written to a temporary file in `posters/` and renamed
    to `posters/<programId>-<sha256 prefix>.<ext>`. The content hash in the name gives each poster
    version its own immutable URL. After the transaction commits, the old poster file is deleted.
-3. In one transaction it upserts the film on `rtl_program_id`, upserts its genres on `name`, and
-   replaces its `film_genres` rows and its sentences.
-4. It looks up the cast on TMDB after the commit, synchronously, with a 10 s budget. In one
-   transaction it updates `tmdb_id`, upserts the actors on `tmdb_person_id` (taking the latest name)
-   and replaces the film's `film_actors` rows. Actors left without films are kept; they are a few
-   rows and may come back in a later capture.
+3. In one transaction it upserts the film on `rtl_program_id` with `cast_lookup = pending`, upserts
+   its genres on `name`, and replaces its `film_genres` rows and its sentences.
+4. It looks up the cast on TMDB after the commit, synchronously, with a 10 s budget, and records the
+   outcome in `cast_lookup`:
+   - `found`: in one transaction it updates `tmdb_id`, upserts the actors on `tmdb_person_id`
+     (taking the latest name) and replaces the film's `film_actors` rows. Actors left without films
+     are kept; they are a few rows and may come back in a later capture.
+   - `not_found`: it clears `tmdb_id` and the film's `film_actors` rows, because TMDB no longer
+     matches the film.
+   - `failed`: it leaves `tmdb_id` and the cast from an earlier capture as they are, because a
+     TMDB outage says nothing about the film. The error is logged with the film id.
 
 The request takes up to about 25 s, which is fine for a one-click personal tool.
 
-The response reports the film id, the sentence count, `posterSaved` and `castFound`.
+The response reports the film id, the sentence count, `posterSaved` and `castLookup` (`found`,
+`notFound` or `failed`). The film list also returns `castLookup` for each film, so the web app can
+say why a film has no cast.
 
 Alternative considered: a background job queue for the poster and the cast. It adds state, retries
 and moving parts for no user benefit at this scale, and a re-capture already retries both.

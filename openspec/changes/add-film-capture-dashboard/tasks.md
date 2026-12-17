@@ -55,8 +55,9 @@
 
 ## 10. Main cast from TMDB
 
-- [ ] 10.1 Implement the TMDB lookup after ingest commit (query plan as a pure function, search with title, year and `de-DE`, fallback to the part before " - ", first 5 cast by billing order, actors upserted on TMDB person id and the film's `film_actors` replaced in one transaction, 10 s budget, `castFound` in the response, refuse to start without `tmdb-api-key` and `TMDB_BASE_URL`); verify with unit tests for the query plan and API tests against the mock TMDB for match, fallback match, no match, timeout, an actor shared by two films and a re-capture with a changed cast
-- [ ] 10.2 Add the mock TMDB to the test pod and extend the capture e2e test to see the cast in the SPA; verify with a real capture in production that the cast appears
+- [ ] 10.1 Add a migration for `films.cast_lookup` (existing films get `pending`) and implement the TMDB lookup after ingest commit (query plan as a pure function, search with title, year and `de-DE`, fallback to the part before " - ", first 5 cast by billing order, actors upserted on TMDB person id and the film's `film_actors` replaced in one transaction, 10 s budget, outcome stored in `films.cast_lookup` (`pending` on save, then `found`, `not_found` or `failed`; `failed` keeps an earlier cast), `castLookup` in the capture response and in the film list, refuse to start without `tmdb-api-key` and `TMDB_BASE_URL`); verify with unit tests for the query plan and API tests against the mock TMDB for match, fallback match, no match, timeout, timeout on a re-capture keeping the earlier cast, a retry after a failure, an actor shared by two films and a re-capture with a changed cast
+- [ ] 10.2 Show the lookup outcome: the extension's result toast says when no cast was found or the lookup failed, and a film list entry without a found cast says why, with "capture again to retry" for a failed or unfinished lookup; verify with Vitest Browser Mode tests for each `The lookup outcome is recorded and shown` scenario
+- [ ] 10.3 Add the mock TMDB to the test pod and extend the capture e2e test to see the cast in the SPA, and the "no cast found" message for a title the mock does not know; verify with a real capture in production that the cast appears
 
 ## Workflow follow-up
 

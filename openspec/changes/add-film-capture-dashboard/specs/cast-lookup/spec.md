@@ -51,8 +51,8 @@ however many films they appear in. A new lookup for a film SHALL replace that fi
 
 ### Requirement: Lookup problems do not lose the capture
 
-When TMDB finds no match, or TMDB fails or times out, the film SHALL still be saved, without cast, and
-a later re-capture SHALL retry the lookup.
+When TMDB finds no match, or TMDB fails or times out, the film SHALL still be saved, and a later
+re-capture SHALL retry the lookup.
 
 #### Scenario: No match
 
@@ -64,7 +64,48 @@ a later re-capture SHALL retry the lookup.
 
 - **GIVEN** TMDB does not respond within 10 seconds
 - **WHEN** the film is captured
-- **THEN** the capture still succeeds and the film is listed without cast
+- **THEN** the capture still succeeds and the film is listed
+
+#### Scenario: TMDB unavailable on a re-capture
+
+- **GIVEN** a film whose cast was found on an earlier capture
+- **WHEN** it is captured again and TMDB does not respond within 10 seconds
+- **THEN** the film keeps the cast from the earlier capture
+
+### Requirement: The lookup outcome is recorded and shown
+
+The API SHALL record the outcome of each film's latest cast lookup: found, not found, failed, or not
+finished. The extension SHALL show the outcome with the capture result. The film list SHALL show, for
+a film without a found cast, why it has none, and for a failed or unfinished lookup, that capturing
+the film again retries it.
+
+#### Scenario: Owner is told that TMDB has no match
+
+- **GIVEN** TMDB has no movie for the title
+- **WHEN** the film is captured
+- **THEN** the extension reports the film as saved and says that no cast was found on TMDB
+- **AND** the film's entry in the list says that no cast was found on TMDB
+
+#### Scenario: Owner is told that the lookup failed
+
+- **GIVEN** TMDB does not respond within 10 seconds
+- **WHEN** the film is captured
+- **THEN** the extension reports the film as saved and says that the cast lookup failed
+- **AND** the film's entry in the list says that the cast lookup failed and that capturing the film
+  again retries it
+
+#### Scenario: Lookup did not finish
+
+- **GIVEN** the API stopped after saving a film and before its cast lookup finished
+- **WHEN** the owner opens the film list
+- **THEN** the film's entry says that the cast lookup did not finish and that capturing the film again
+  retries it
+
+#### Scenario: Retry clears the flag
+
+- **GIVEN** a film whose cast lookup failed
+- **WHEN** it is captured again and TMDB matches it
+- **THEN** its entry shows the cast and no lookup message
 
 ### Requirement: TMDB credentials stay on the server
 
