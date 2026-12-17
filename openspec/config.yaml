@@ -67,16 +67,23 @@ lifecycle:
         to the user, without changing files, if any check below fails.
         1. If you already implemented or ticked a task in this session, stop.
            Each task needs a new session.
-        2. Run `gh pr list --state open --search "<change-name> - in:title"`.
+        2. Run `git status --porcelain`. If it prints anything (modified,
+           staged or untracked files), stop and show the user the list. Never
+           stash, commit, reset or delete those files yourself.
+        3. Run `gh pr list --state open --search "<change-name> - in:title"`.
            If a PR for this change is open (its plan or a task), stop. Tell the
            user to merge it (or close it) first, and give its URL.
-        3. Make sure the working tree is clean. Then run
-           `git fetch origin && git switch main && git pull --ff-only`.
-           Merged PRs land on main, so its tasks.md shows the real progress.
-        4. Find task N, the first top-level group in tasks.md with unchecked
+        4. Find the default branch with
+           `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
+           Run `git fetch origin && git switch <default> && git pull --ff-only`.
+           If the pull fails, stop. Then check that `git rev-parse HEAD` equals
+           `git rev-parse origin/<default>` and `git status --porcelain` is still
+           empty. If not, stop and report. Merged PRs land on the default
+           branch, so its tasks.md shows the real progress.
+        5. Find task N, the first top-level group in tasks.md with unchecked
            items. Create its branch with
            `git switch -c openspec/<change-name>/task-<N>`.
-        5. Announce "Implementing task N of M: <task title>" and implement only
+        6. Announce "Implementing task N of M: <task title>" and implement only
            that task, following the apply guidance.
   triggers:
     - on: change.create.before
