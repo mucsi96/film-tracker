@@ -1,0 +1,32 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Backend: Rust on Tokio (async HTTP service). Follow the rust-* skills.
+  Frontend: React with TanStack Query for all server state, and shadcn/ui
+  themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.
+  Testing follows the Testing Trophy: mostly integration tests on observable
+  behavior. Frontend component and integration tests run in Vitest Browser Mode
+  with the Playwright provider (not jsdom).
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
