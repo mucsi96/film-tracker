@@ -47,9 +47,9 @@ The project's own skills are committed:
 - `.agents/skills/rust-actix-web` fixes the server stack: Actix Web 4 on Tokio, Diesel on PostgreSQL
   and Serde. It's the only Rust web stack covered by a Pluralsight path (Rust 2021). Follow it for
   every change in `server/`.
-- `.agents/skills/testing` is the testing strategy, based on the Testing Trophy. Behavior is tested
-  e2e against the Podman test pod (`podman kube play`), in Vitest Browser Mode with the Playwright
-  provider. The only other tests are unit tests for complex utilities, client and server alike.
+- `.agents/skills/testing` is the testing strategy, based on the Testing Trophy and modelled on the
+  learn-language e2e suite. Behavior is tested e2e against the Podman test pod (`podman kube play`),
+  in Vitest Browser Mode with the Playwright provider, with state reset before every test. The only other tests are unit tests for complex utilities, client and server alike.
   Follow it for every test.
 
 Follow the `delivery` skill for any change to `.github/`, `scripts/`, Dockerfiles or deployment.

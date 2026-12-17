@@ -340,33 +340,38 @@ These follow learn-language, library and cooking exactly:
 
 ### Testing
 
-Testing follows the `testing` skill. Every behavior is verified by e2e tests in `test/` against the
-Podman test pod, which `podman kube play` starts (`scripts/pod_up.sh`). Unit tests exist only for the
-complex utilities: the RTL+ parsers (Vitest), `sentences.split` (pytest) and the TMDB query plan
-(`cargo test`). There are no component tests and no MSW.
+Testing follows the `testing` skill, modelled on the learn-language e2e suite. Every behavior is
+verified by e2e tests in `test/` against the Podman test pod, which `podman kube play` starts
+(`scripts/pod_up.sh`). Unit tests exist only for the complex utilities: the RTL+ parsers (Vitest),
+`sentences.split` (pytest) and the TMDB query plan (`cargo test`). There are no component tests and no
+MSW.
 
 Besides what the delivery skill puts in it (Traefik, PostgreSQL, the server image, mock OIDC and
 nginx for `client/dist`), the test pod contains:
 - the real NLP service image, since it is ours and deterministic;
-- a mock TMDB (search and credits) that answers by title: a match, a fallback match, no match, a slow
-  answer beyond the budget, and two films sharing an actor;
+- a mock TMDB (search and credits) that answers by title: a match, a fallback match, no match, and
+  two films sharing an actor. Control endpoints switch it to failing or to answering after the
+  budget;
 - a mock RTL+ static server with player and program pages for each capture scenario, TTML segments,
   and poster responses (an image, an HTML page, an unavailable path).
 
-The suite in `test/` has two Vitest projects:
-- browser tests in Browser Mode with the Playwright provider, against `http://localhost:8150`.
-  Extension tests load the unpacked extension and route `https://plus.rtl.de/**` to the mock with
-  `context.route`, in Vitest browser custom commands. Each test clicks the action and checks the
-  result in the toast and in the SPA;
-- API tests in Node, which call `http://localhost:8150/api` with `fetch` and a token from the mock
+Each mock has `POST /reset`. PostgreSQL and the mocks' control ports are published on the host for the
+test commands. Traefik on `:8150` stays the only entry point to the app.
+
+The suite in `test/` has two Vitest projects, run one file at a time:
+- `ui` tests in Browser Mode with the Playwright provider. `openApp` loads the app into an iframe, and
+  the tests drive it with role-based locators. Extension tests load the unpacked extension and route
+  `https://plus.rtl.de/**` to the mock with `context.route`, in browser commands. Each test clicks
+  the action and checks the result in the toast and in the SPA;
+- `api` tests in Node, which call `http://localhost:8150/api` with `fetch` and a token from the mock
   OIDC provider, or an extension key.
 
-Each test creates its own data with unique values, and the database is never reset. Until capture
-exists (task 7.2), catalog tests seed films through a helper that inserts rows into the pod's
-PostgreSQL with `podman exec`. "No films yet" needs an empty catalog, so it runs in a project that
-Vitest orders before all others (`sequence.groupOrder`), on the freshly started pod. The test for an
-unavailable NLP service pauses the NLP container and resumes it afterwards. It runs in a project
-ordered after all others, so it can't break captures in parallel tests.
+Before every test, `resetState` truncates the `film_tracker` tables (except Diesel's migration table),
+empties poster storage and resets the mocks. `signIn` then stands in for the gateway with a real
+mock JWT. Tests arrange data with database commands such as `createFilm` and act through the UI or
+the API. They assert through the UI first, and with database commands for outcomes that are stored
+but not shown, such as sentences. The test for an unavailable NLP service pauses the NLP container
+and resumes it in `finally`.
 
 ### Work in other repositories
 
