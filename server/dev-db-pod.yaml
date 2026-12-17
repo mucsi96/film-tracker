@@ -1,0 +1,27 @@
+# PostgreSQL for running the server and `cargo test` locally:
+#   podman kube play --replace server/dev-db-pod.yaml
+#   podman kube down server/dev-db-pod.yaml
+# Throwaway data: there is no volume, so `kube down` deletes everything.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: film-tracker-dev-db
+spec:
+  containers:
+    - name: db
+      image: docker.io/library/postgres:17.5-bookworm
+      ports:
+        - containerPort: 5432
+          hostPort: 5490
+      env:
+        - name: POSTGRES_DB
+          value: film_tracker
+        - name: POSTGRES_USER
+          value: postgres
+        - name: POSTGRES_PASSWORD
+          value: postgres
+      livenessProbe:
+        exec:
+          command: ["pg_isready", "-U", "postgres", "-d", "film_tracker"]
+        periodSeconds: 2
+        failureThreshold: 30

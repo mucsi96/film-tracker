@@ -23,3 +23,5 @@
 /.agents/skills/vitest-testing
 /.agents/skills/web-design-guidelines
 # skills:end
+
+/server/target
