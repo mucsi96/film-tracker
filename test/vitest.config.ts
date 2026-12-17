@@ -10,14 +10,14 @@ export default defineConfig({
     fileParallelism: false,
     retry: ci ? 2 : 0,
     allowOnly: !ci,
-    // Until the first feature lands, the suite only proves the harness starts.
-    passWithNoTests: true,
     projects: [
       {
         extends: true,
         test: {
           name: "api",
           include: ["tests/**/*.api.test.ts"],
+          // Projects share the pod's database, so they run one after the other.
+          sequence: { groupOrder: 0 },
           environment: "node",
           setupFiles: ["./api-setup.ts"],
         },
@@ -27,6 +27,7 @@ export default defineConfig({
         test: {
           name: "ui",
           include: ["tests/**/*.ui.test.ts"],
+          sequence: { groupOrder: 1 },
           setupFiles: ["./setup.ts"],
           browser: {
             enabled: true,
