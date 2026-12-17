@@ -2,8 +2,8 @@
 
 ## 1. Film list, end to end in CI
 
-- [ ] 1.1 Add `server/` from the delivery templates (axum on Tokio, `--version`, `/healthz` checking DB access and migrations), with a SeaORM migration for `films` and `subtitle_cues`; verify `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` pass
-- [ ] 1.2 Implement `GET /api/films?q=&genre=` and `GET /api/genres` with platform JWT validation (signature, issuer, audience, expiry, role `readFilms`), test-first against a real PostgreSQL: ordering, case-insensitive search over title, description and cast, genre filter, combination of both, no subtitle text in responses, request without a valid JWT rejected
+- [ ] 1.1 Add `server/` from the delivery templates (axum on Tokio, `--version`, `/healthz` checking DB access and migrations), with a SeaORM migration for `films`, `genres`, `film_genres`, `actors`, `film_actors` and `film_sentences`; verify `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` pass
+- [ ] 1.2 Implement `GET /api/films?q=&genre=` and `GET /api/genres` with platform JWT validation (signature, issuer, audience, expiry, role `readFilms`), test-first against a real PostgreSQL: ordering, genres and cast in billing order per film, case-insensitive search over title, description and actor names, genre filter, genre list without genres no film has, combination of both, no sentence text in responses, request without a valid JWT rejected
 - [ ] 1.3 Add `client/` (React, Vite `base: './'`, TanStack Query, shadcn/ui themed from `design/shadcn-theme.css`) with the film list page: poster placeholder, title, year, genres, duration, cast, empty state, "no films match" state, search box and genre select kept in the URL; verify with Vitest Browser Mode tests for each `film-catalog` scenario
 - [ ] 1.4 Add the Podman test pod, `scripts/pod_up.sh` / `pod_down.sh`, `scripts/install_dependencies.sh`, `rust-toolchain.toml`, `.nvmrc` and `test/` from the delivery templates (mock OIDC, PostgreSQL, Traefik, nginx for `client/dist`); write an e2e test that inserts two films and checks the list, search and genre filter in the browser; verify `npm test` in `test/` passes locally
 - [ ] 1.5 Add `.github/workflows/pipeline.yml` (check-server, build-server-image, build-client, test-e2e only; no publish or deploy yet) and `.github/dependabot.yml`; verify the pipeline is green on the PR
@@ -27,11 +27,12 @@
 
 ## 5. Capture a film from the extension
 
-- [ ] 5.1 Implement `POST /api/extension/films` ingest (validation, upsert on `rtl_program_id`, cue replacement in one transaction, 5 MB body limit, response with film id and cue count); verify with API tests for successful capture, invalid capture and re-capture
-- [ ] 5.2 Add `extension/` (MV3) with the pure RTL+ parsers (player URL, JSON-LD and ISO 8601 duration, program page year and genres, TTML to normalized cues, de-duplication and ordering); verify with Vitest Browser Mode tests against trimmed fixtures from real RTL+ pages
-- [ ] 5.3 Add the extension shell: options page (API address with optional host permission, key in `chrome.storage.local`), toolbar action running the collector in the `MAIN` world, in-page progress and result toast, and the POST from the service worker; verify the "not a player page", "subtitles never turned on", "not configured" and "key rejected" scenarios with tests
-- [ ] 5.4 Add a mock RTL+ server to the test pod and an e2e test that loads the unpacked extension in Chromium, captures the mock film and sees it in the SPA list; add `build-extension` and `publish-extension` (zip attached to the `extension-<N>` release) to the pipeline; verify the zip loads with "Load unpacked"
-- [ ] 5.5 Document installing and configuring the extension in `README.md`; verify by following the steps on Windows Chrome against production with a real film
+- [ ] 5.1 Implement `films::sentences` as a pure function from ordered cue texts to sentences (joining across cues, splitting after `.`, `!`, `?`, `…`, speaker dashes, continuation ellipses, whitespace); verify with unit tests for each `Subtitles are stored as sentences` scenario
+- [ ] 5.2 Implement `POST /api/extension/films` ingest (validation, upsert on `rtl_program_id`, genre upsert and `film_genres` replacement, sentence replacement, all in one transaction, 5 MB body limit, response with film id and sentence count); verify with API tests for successful capture, invalid capture and re-capture (genres and sentences replaced)
+- [ ] 5.3 Add `extension/` (MV3) with the pure RTL+ parsers (player URL, JSON-LD and ISO 8601 duration, program page year and genres, TTML to normalized cues, de-duplication and ordering, capture payload with the ordered cue texts); verify with Vitest Browser Mode tests against trimmed fixtures from real RTL+ pages
+- [ ] 5.4 Add the extension shell: options page (API address with optional host permission, key in `chrome.storage.local`), toolbar action running the collector in the `MAIN` world, in-page progress and result toast, and the POST from the service worker; verify the "not a player page", "subtitles never turned on", "not configured" and "key rejected" scenarios with tests
+- [ ] 5.5 Add a mock RTL+ server to the test pod and an e2e test that loads the unpacked extension in Chromium, captures the mock film and sees it in the SPA list; add `build-extension` and `publish-extension` (zip attached to the `extension-<N>` release) to the pipeline; verify the zip loads with "Load unpacked"
+- [ ] 5.6 Document installing and configuring the extension in `README.md`; verify by following the steps on Windows Chrome against production with a real film
 
 ## 6. Posters
 
@@ -44,7 +45,7 @@
 
 ## 8. Main cast from TMDB
 
-- [ ] 8.1 Implement the TMDB lookup after ingest commit (query plan as a pure function, search with title, year and `de-DE`, fallback to the part before " - ", first 5 cast by billing order, 10 s budget, `castFound` in the response, refuse to start without `tmdb-api-key` and `TMDB_BASE_URL`); verify with unit tests for the query plan and API tests against the mock TMDB for match, fallback match, no match and timeout
+- [ ] 8.1 Implement the TMDB lookup after ingest commit (query plan as a pure function, search with title, year and `de-DE`, fallback to the part before " - ", first 5 cast by billing order, actors upserted on TMDB person id and the film's `film_actors` replaced in one transaction, 10 s budget, `castFound` in the response, refuse to start without `tmdb-api-key` and `TMDB_BASE_URL`); verify with unit tests for the query plan and API tests against the mock TMDB for match, fallback match, no match, timeout, an actor shared by two films and a re-capture with a changed cast
 - [ ] 8.2 Add the mock TMDB to the test pod and extend the capture e2e test to see the cast in the SPA; verify with a real capture in production that the cast appears
 
 ## Workflow follow-up

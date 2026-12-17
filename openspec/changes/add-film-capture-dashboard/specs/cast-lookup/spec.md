@@ -26,14 +26,28 @@ again with the part before " - ". It SHALL take the first result.
 
 ### Requirement: Main cast is stored
 
-For a matched film the API SHALL store the TMDB id and the names of the first 5 cast members in
-billing order.
+For a matched film the API SHALL store the TMDB id and link the film to its first 5 cast members in
+billing order. Each actor SHALL be stored once, identified by their TMDB person id, with their name,
+however many films they appear in. A new lookup for a film SHALL replace that film's cast.
 
 #### Scenario: Cast shown in the list
 
 - **GIVEN** "16 Blocks" was matched on TMDB
 - **WHEN** the owner opens the film list
 - **THEN** the entry shows up to 5 actors, starting with the top-billed one
+
+#### Scenario: Actor in two films
+
+- **GIVEN** "16 Blocks" and "Die Hard" both have Bruce Willis in their main cast
+- **WHEN** both films have been captured
+- **THEN** Bruce Willis is stored once and linked to both films
+- **AND** searching for "willis" lists both films
+
+#### Scenario: Re-capture changes the cast
+
+- **GIVEN** a film is linked to five actors
+- **WHEN** it is captured again and TMDB returns a different top 5
+- **THEN** the film is linked only to the new five actors, in their billing order
 
 ### Requirement: Lookup problems do not lose the capture
 

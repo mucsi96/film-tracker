@@ -48,7 +48,7 @@ poster, and SHALL report that the poster is missing in its response.
 
 - **GIVEN** the RTL+ image host does not respond
 - **WHEN** a capture is submitted
-- **THEN** the film and its cues are saved
+- **THEN** the film and its sentences are saved
 - **AND** the film list shows a placeholder instead of a poster
 
 ### Requirement: Posters are never left half written

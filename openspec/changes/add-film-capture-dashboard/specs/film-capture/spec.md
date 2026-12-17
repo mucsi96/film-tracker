@@ -3,7 +3,8 @@
 ## Purpose
 
 Lets the owner capture the RTL+ film they are watching with one action in the browser extension, so
-the film's metadata, poster and complete German subtitles are saved to Film Tracker.
+the film's metadata, poster and complete German subtitles are saved to Film Tracker. The subtitles are
+stored as sentences, the basis for judging later how hard the film is for learning German.
 
 ## ADDED Requirements
 
@@ -48,7 +49,7 @@ collapsed. It SHALL NOT include duplicates, and SHALL order cues by start time.
 
 - **GIVEN** German subtitles have been turned on during playback
 - **WHEN** the owner triggers a capture
-- **THEN** cues covering the whole film duration are submitted, ordered by start time
+- **THEN** the texts of cues covering the whole film duration are submitted, ordered by start time
 
 #### Scenario: Subtitles were never turned on
 
@@ -65,16 +66,49 @@ collapsed. It SHALL NOT include duplicates, and SHALL order cues by start time.
 - **THEN** its text is "So schworen sie, das Königreich aus den Schatten heraus zu beschützen,
   behutsam"
 
+### Requirement: Subtitles are stored as sentences
+
+The API SHALL turn the submitted subtitle texts, in film order, into German sentences and store each
+sentence with its position in the film. A sentence MAY span several subtitle cues, and a cue MAY
+hold several sentences. Speaker dashes and continuation ellipses SHALL be removed. Subtitle cue ids
+and timings SHALL NOT be stored.
+
+#### Scenario: Sentence spread over two cues
+
+- **GIVEN** the cues "So schworen sie, das Königreich aus den Schatten heraus zu beschützen, behutsam"
+  and "und im Verborgenen."
+- **WHEN** the capture is saved
+- **THEN** one sentence is stored: "So schworen sie, das Königreich aus den Schatten heraus zu
+  beschützen, behutsam und im Verborgenen."
+
+#### Scenario: Two sentences in one cue
+
+- **GIVEN** the cue "Komm her! Wir müssen los."
+- **WHEN** the capture is saved
+- **THEN** two sentences are stored in this order: "Komm her!" and "Wir müssen los."
+
+#### Scenario: Dialogue cue with speaker dashes
+
+- **GIVEN** the cue "- Wo warst du? - Bei Anna."
+- **WHEN** the capture is saved
+- **THEN** two sentences are stored: "Wo warst du?" and "Bei Anna."
+
+#### Scenario: Sentence continued with an ellipsis
+
+- **GIVEN** the cues "Ich wollte dir sagen..." and "...dass ich gehe."
+- **WHEN** the capture is saved
+- **THEN** one sentence is stored: "Ich wollte dir sagen dass ich gehe."
+
 ### Requirement: Capture is saved through the API
 
-The API SHALL validate a submitted capture and save the film and its subtitle cues in one
-transaction. It SHALL reject a capture without a program id, a title or any cue, with a validation
-error.
+The API SHALL validate a submitted capture and save the film and its sentences in one transaction.
+It SHALL reject a capture without a program id, a title or any non-empty subtitle text, with a
+validation error.
 
 #### Scenario: Successful capture
 
 - **WHEN** a valid capture is submitted
-- **THEN** the API confirms it with the film id and the number of saved cues
+- **THEN** the API confirms it with the film id and the number of saved sentences
 - **AND** the film appears in the film list
 
 #### Scenario: Invalid capture
@@ -86,19 +120,19 @@ error.
 ### Requirement: Re-capturing a film replaces it
 
 A capture for a program id that is already stored SHALL update that film's metadata and replace all
-of its subtitle cues, without creating a second film.
+of its sentences, without creating a second film.
 
 #### Scenario: Same film captured twice
 
 - **GIVEN** program id 277130 has been captured
 - **WHEN** it is captured again
 - **THEN** the film list still contains one entry for it, showing the latest metadata
-- **AND** only the cues of the latest capture are stored
+- **AND** only the genres and sentences of the latest capture are stored
 
 ### Requirement: Owner sees the capture result
 
 The extension SHALL show progress while it collects subtitles and SHALL show the outcome: the saved
-title and cue count on success, or the reason on failure.
+title and sentence count on success, or the reason on failure.
 
 #### Scenario: API rejects the key
 

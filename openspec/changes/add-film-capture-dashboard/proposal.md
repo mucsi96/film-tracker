@@ -2,8 +2,9 @@
 
 ## Why
 
-I watch films on my RTL+ subscription and want to keep their metadata and German subtitles in my own
-database, so I can browse what I have watched and later work with the subtitles. RTL+ has no export.
+I learn German by watching films on my RTL+ subscription. I want to keep each film's metadata and
+German subtitles in my own database, so I can browse what I have watched and, in a later story, find
+out from the words of its subtitles how hard a film is for my German. RTL+ has no export.
 Subtitles and the player page are only reachable inside my own signed-in browser session, so capture
 has to happen in my browser while a film plays. Film Tracker has no code yet, so this first story
 also brings up the API, the web app, the extension and their hosting.
@@ -17,8 +18,9 @@ also brings up the API, the web app, the extension and their hosting.
 - New Chrome MV3 extension (`extension/`), loaded unpacked from a zip attached to each release. When
   triggered on an RTL+ player page it collects the film metadata, the poster URL and all German subtitle
   cues, and sends them to the API with an extension key.
-- The API saves the film and its subtitles, downloads the poster to the local file system, and looks
-  up the main cast on TMDB.
+- The API saves the film, turns its subtitles into German sentences and stores them, downloads the
+  poster to the local file system, and looks up the main cast on TMDB. Genres, actors and sentences
+  are stored in their own tables.
 - Platform work outside this repo:
   - `p07`: register Film Tracker (database schema, Key Vault and secrets including the TMDB API key,
     app registrations, forward auth with an excluded route for the extension endpoint, persistent
@@ -35,7 +37,8 @@ also brings up the API, the web app, the extension and their hosting.
 - `extension-auth`: creating, listing and revoking extension keys in the web app, and authenticating
   extension requests with them.
 - `film-capture`: capturing a playing RTL+ film from the browser extension (metadata, poster URL, German
-  subtitle cues) and saving it through the API, including re-capture of the same film.
+  subtitles) and saving it through the API with the subtitles as sentences, including re-capture of
+  the same film.
 - `poster-storage`: downloading posters to the local file system, serving them, and including them in
   backups together with the database.
 - `cast-lookup`: finding the film on TMDB and storing its main cast.

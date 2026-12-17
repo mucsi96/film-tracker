@@ -30,6 +30,8 @@
 
 **Goals:**
 
+- Store each film's German subtitles as sentences, in a shape a later story can use to extract the
+  film's words and rate how hard the film is for a German learner. That is the purpose of the app.
 - One deployable walking skeleton per the delivery skill: Rust API, static SPA, MV3 extension.
 - All RTL+-specific knowledge lives in the extension. The API knows nothing about RTL+ pages, only
   the poster host it is allowed to download from.
@@ -38,6 +40,8 @@
 **Non-Goals:**
 
 - Showing, searching or exporting subtitles in the web app (a later story).
+- Extracting words from the sentences or rating a film's difficulty for language learners (a later
+  story built on `film_sentences`).
 - Series and episodes, other streaming services, other subtitle languages.
 - Publishing the extension to the Chrome Web Store.
 - Editing film metadata or fixing TMDB matches by hand.
@@ -58,7 +62,7 @@ each, code is grouped by feature:
 | Method and path | Auth | Purpose |
 | --- | --- | --- |
 | `GET /api/films?q=&genre=` | platform JWT (role `readFilms`) | film list, metadata only, with `posterUrl` |
-| `GET /api/genres` | platform JWT (`readFilms`) | distinct genres, sorted |
+| `GET /api/genres` | platform JWT (`readFilms`) | genres linked to at least one film, sorted |
 | `GET /api/films/{id}/poster?v=<hash>` | platform JWT (`readFilms`) | poster file, `Cache-Control: public, max-age=31536000, immutable` |
 | `GET/POST/DELETE /api/extension-keys[/{id}]` | platform JWT (role `manageExtensionKeys`), CSRF | key management |
 | `POST /api/extension/films` | extension key (bearer) | capture ingest |
@@ -78,21 +82,45 @@ each, code is grouped by feature:
   - `rtl_program_id` bigint, unique
   - `rtl_url`, `title`, `description`
   - `year` int, nullable
-  - `genres` text[]
   - `duration_seconds` int
   - `poster_path` text, nullable (relative to `STORAGE_DIRECTORY`)
   - `tmdb_id` int, nullable
-  - `main_cast` text[]
   - `captured_at` timestamptz
-- `subtitle_cues`:
+- `genres`:
+  - `id` uuid primary key
+  - `name` text, unique
+- `film_genres`:
+  - `film_id` foreign key to `films` with `on delete cascade`
+  - `genre_id` foreign key to `genres`
+  - `position` smallint, the order RTL+ shows the genres in
+  - primary key `(film_id, genre_id)`
+  - Alternative considered: a `genres` text[] column on `films`. A table gives each genre one spelling
+    and one row to rename, so it was chosen like the cast.
+- `actors`:
+  - `id` uuid primary key
+  - `tmdb_person_id` int, unique
+  - `name` text
+  - An actor who plays in several films is one row. The TMDB person id is the natural key, because
+    names are not unique.
+- `film_actors` (the main cast of a film):
+  - `film_id` foreign key to `films` with `on delete cascade`
+  - `actor_id` foreign key to `actors`
+  - `billing_order` smallint, 0 for the top-billed actor
+  - primary key `(film_id, billing_order)`, unique `(film_id, actor_id)`
+  - Alternative considered: a `main_cast` text[] column on `films`. It repeats names across films and
+    cannot tell two actors with the same name apart, so it was rejected.
+- `film_sentences`:
   - `film_id` foreign key with `on delete cascade`
-  - `position` int
-  - `cue_id` text
-  - `start_ms` int, `end_ms` int
+  - `position` int, the sentence's order in the film, from 0
   - `text` text
   - primary key `(film_id, position)`
-  - Rows rather than one JSONB document, so the next story (working with subtitles) can query cues
-    without a data migration. Writing about 1,000 rows per capture with one batched insert is cheap.
+  - The German subtitles are stored as sentences, not as subtitle cues. A later story extracts the
+    words of each film from these sentences to rate how hard the film is for a language learner.
+    A cue is a display unit: it often holds half a sentence, or the ends and starts of two. A
+    sentence is the unit that later word extraction and examples need. Cue ids and timings are not
+    stored, because nothing uses them.
+  - Rows rather than one JSONB document, so the later story can query sentences without a data
+    migration. Writing about 1,000 rows per capture with one batched insert is cheap.
 - `extension_keys`:
   - `id` uuid primary key
   - `name`
@@ -100,9 +128,14 @@ each, code is grouped by feature:
   - `created_at`
   - `last_used_at`, nullable
   - Revoking a key deletes its row.
-- Search: `ILIKE` on `title`, `description` and `array_to_string(main_cast)`. Genre filter:
-  `genres @> array[$genre]`. No indexes, because a personal catalog stays in the hundreds of rows.
-  An index can be added if a measurement ever shows a need.
+- The film list reads the genres and the cast with sub-selects, for example
+  `array(select a.name from film_actors fa join actors a … order by fa.billing_order)`, so one query
+  returns each film with its genre and actor names.
+- Search: `ILIKE` on `title` and `description`, or an `exists` over the film's actors with `ILIKE` on
+  `actors.name`. Genre filter: an `exists` over the film's genres with `genres.name = $genre`.
+  `GET /api/genres` lists only genres linked to a film, so a genre left behind by a re-capture is not
+  offered. No indexes beyond the keys, because a personal catalog stays in the hundreds of rows. An
+  index can be added if a measurement ever shows a need.
 
 ### Extension keys
 
@@ -139,6 +172,9 @@ The parsing code is pure functions over strings or `Document` and holds the RTL+
 - TTML to cues, including whitespace and line-break normalization;
 - de-duplication and ordering of cues.
 
+The capture sends the subtitles as the ordered list of cue texts. Cue ids and timings are only used in
+the extension, for de-duplication and ordering.
+
 These functions are tested in Vitest Browser Mode against trimmed HTML and TTML fixtures taken from
 real pages. Chrome API calls stay in a thin shell.
 
@@ -146,19 +182,23 @@ real pages. Chrome API calls stay in a thin shell.
 
 The handler is one deep module, `films::capture`.
 
-1. It validates the payload: the program id, title and at least one cue are present, and the poster
-   URL is HTTPS on the configured host.
+1. It validates the payload: the program id, title and at least one non-empty subtitle text are
+   present, and the poster URL is HTTPS on the configured host. It turns the subtitle texts into
+   sentences (see below).
 2. It downloads the poster before the transaction, with a 10 s timeout, a 10 MB cap and an
    `image/*` content-type check. The file is written to a temporary file in `posters/` and renamed
    to `posters/<programId>-<sha256 prefix>.<ext>`. The content hash in the name gives each poster
    version its own immutable URL. After the transaction commits, the old poster file is deleted.
-3. In one transaction it upserts the film on `rtl_program_id` and replaces the cues.
-4. It looks up the cast on TMDB after the commit, synchronously, with a 10 s budget, and updates
-   `tmdb_id` and `main_cast`.
+3. In one transaction it upserts the film on `rtl_program_id`, upserts its genres on `name`, and
+   replaces its `film_genres` rows and its sentences.
+4. It looks up the cast on TMDB after the commit, synchronously, with a 10 s budget. In one
+   transaction it updates `tmdb_id`, upserts the actors on `tmdb_person_id` (taking the latest name)
+   and replaces the film's `film_actors` rows. Actors left without films are kept; they are a few
+   rows and may come back in a later capture.
 
 The request takes up to about 20 s, which is fine for a one-click personal tool.
 
-The response reports the film id, the cue count, `posterSaved` and `castFound`.
+The response reports the film id, the sentence count, `posterSaved` and `castFound`.
 
 Alternative considered: a background job queue for the poster and the cast. It adds state, retries
 and moving parts for no user benefit at this scale, and a re-capture already retries both.
@@ -166,7 +206,24 @@ and moving parts for no user benefit at this scale, and a re-capture already ret
 TMDB matching is a pure function from a film to a list of search queries, plus a thin HTTP client:
 - query 1 is `GET /3/search/movie?query=<title>&year=<year>&language=de-DE`;
 - query 2, only when the title contains " - ", uses the part before it;
-- then `GET /3/movie/{id}/credits` and the first 5 cast members by `order`.
+- then `GET /3/movie/{id}/credits` and the first 5 cast members by `order`, each with its person `id`
+  and `name`.
+
+### Subtitles to sentences
+
+`films::sentences` is a pure function from the ordered cue texts to sentences. It is RTL+-agnostic
+and lives in the API, so a better splitting rule needs no new extension zip, which the owner installs
+by hand. The rules, the same idea as the owner's existing script:
+- cue texts are joined with a space, so a sentence can run across cues;
+- a sentence ends after `.`, `!`, `?` or `…`, optionally followed by a closing quote, when whitespace
+  or the end of the text follows;
+- a speaker dash (`- ` or `– `) at the start of a cue or after a sentence end starts a new sentence and
+  is removed;
+- an ellipsis that ends a cue and one that starts the next cue (`…`/`...`) mean the sentence continues;
+  both are removed and the sentence does not end there;
+- whitespace is collapsed and empty sentences are dropped.
+
+Unit tests cover each rule with real German subtitle lines.
 
 ### Configuration
 
@@ -224,8 +281,11 @@ one-task-per-PR gate meaningful.
   only affects the cast, and the TMDB id is stored so a manual correction feature can be added later.
 - [Subtitle segment URLs expire or need the session] → Segments are fetched in the page, inside the
   owner's own session, right after playback, the same way as the proven script.
-- [Large capture payloads (about 1,500 cues, roughly 150 KB)] → Raise the JSON body limit for the
-  ingest route to 5 MB.
+- [Large capture payloads (about 1,500 cue texts, roughly 100 KB)] → Raise the JSON body limit for
+  the ingest route to 5 MB.
+- [Sentence splitting is wrong after abbreviations like "Dr." or "z.B."] → Such a split only makes
+  two short sentences; the words are the same. The rules are one pure function with tests, and a
+  re-capture re-splits the film after a fix.
 - [Losing an extension key] → It is shown once. The owner revokes it and creates a new one.
 
 ## Migration Plan

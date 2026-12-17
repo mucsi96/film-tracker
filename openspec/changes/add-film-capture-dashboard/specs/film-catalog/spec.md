@@ -27,18 +27,18 @@ duration, description and main cast, ordered by most recently captured first.
 
 ### Requirement: Film list never exposes subtitles
 
-The film list and the API that serves it SHALL NOT include subtitle cues.
+The film list and the API that serves it SHALL NOT include subtitle sentences.
 
 #### Scenario: Subtitles are absent from the list response
 
-- **GIVEN** a captured film with 900 subtitle cues
+- **GIVEN** a captured film with 900 subtitle sentences
 - **WHEN** the film list is requested
 - **THEN** the response contains the film's metadata and no subtitle text
 
 ### Requirement: Search by text
 
 The owner SHALL be able to narrow the list with a search text that matches, case-insensitively, a
-substring of the title, a cast member's name or the description.
+substring of the title, the name of one of its actors or the description.
 
 #### Scenario: Search by title
 
@@ -67,6 +67,12 @@ films. The filter combines with the search text.
 - **GIVEN** captured films have the genres "Action", "Science Fiction" and "Romantik"
 - **WHEN** the owner opens the genre filter
 - **THEN** exactly those three genres are offered, sorted alphabetically
+
+#### Scenario: Genre no film has any more
+
+- **GIVEN** "Dune" was captured with the genre "Abenteuer" and no other film has it
+- **WHEN** "Dune" is captured again without "Abenteuer"
+- **THEN** "Abenteuer" is no longer offered in the genre filter
 
 #### Scenario: Filter and search combine
 
