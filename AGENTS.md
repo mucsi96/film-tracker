@@ -38,10 +38,18 @@ principles: KISS, no over-engineering or premature design or optimization, DRY, 
 modular design, strategic programming, TDD, functional style and the Boy Scout Rule. It also says
 which wins when the installed skills disagree. Follow it for every change.
 
+Follow the `delivery` skill for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
+When filling in its templates, use these Film Tracker values:
+
+- App name (replaces the `my-app` placeholder): `film-tracker`
+- Owner (replaces `OWNER`): `mucsi96`
+- The optional `extension/` (Chrome MV3) component is in scope.
+
 | Area | Skills | Source |
 | --- | --- | --- |
 | Rust | `rust-best-practices` | apollographql/skills |
 | Rust backend / Tokio | `rust-tokio`, `rust-axum`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
+| Rust ORM | `sea-orm` (SeaORM 2.x: entities, migrations, queries, transactions) | pedromneto97/custom-skills |
 | React | `vercel-react-best-practices`, `vercel-composition-patterns` | vercel-labs/agent-skills |
 | Server state | `react-query` (TkDodo's guides) | umxr/react-query-skills |
 | UI / design | `shadcn` | shadcn/ui (official) |
@@ -54,6 +62,7 @@ which wins when the installed skills disagree. Follow it for every change.
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
+| Delivery | `delivery` (CI, hosting, versioning, deployment, templates) | mucsi96/delivery-skill |
 
 ## Design
 

@@ -2,6 +2,7 @@
 /.agents/skills/chrome-extensions
 /.agents/skills/clean-code
 /.agents/skills/codebase-design
+/.agents/skills/delivery
 /.agents/skills/frontend-design
 /.agents/skills/react-query
 /.agents/skills/rust-axum
@@ -12,6 +13,7 @@
 /.agents/skills/rust-security
 /.agents/skills/rust-testing
 /.agents/skills/rust-tokio
+/.agents/skills/sea-orm
 /.agents/skills/shadcn
 /.agents/skills/software-design-philosophy
 /.agents/skills/tdd

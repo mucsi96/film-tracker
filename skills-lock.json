@@ -21,6 +21,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "delivery": {
+      "commit": "871723d085fe9a3d09f3f10698e0ffcf545d5f1b",
+      "computedHash": "678072308a2c0f2a36e1026bee682d25968685bffce9f6c3c4bbfd8ddc490a67",
+      "skillPath": "skills/delivery/SKILL.md",
+      "source": "mucsi96/delivery-skill",
+      "sourceType": "github"
+    },
     "frontend-design": {
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
@@ -89,6 +96,13 @@
       "computedHash": "a8707f00c957250558ca1824e4508807785b6844987f710565ef4a6742a78ebf",
       "skillPath": "skills/rust-tokio/SKILL.md",
       "source": "dankosik/rust-backend-skills",
+      "sourceType": "github"
+    },
+    "sea-orm": {
+      "commit": "f4131d55916eec1a746cedd93ed93f47f2d9471f",
+      "computedHash": "d82828eb3384ca64668258dec672de266957acf2ebc853f423379bde31d41d6e",
+      "skillPath": "skills/sea-orm/SKILL.md",
+      "source": "pedromneto97/custom-skills",
       "sourceType": "github"
     },
     "shadcn": {
