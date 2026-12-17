@@ -15,6 +15,9 @@ context: |
   KISS, YAGNI (no speculative abstractions), deep modules, a functional core
   with an imperative shell, and TDD in vertical slices.
 
+# Each plan is reviewed in its own pull request ("<change-name> - plan"),
+# opened automatically when planning is complete. Implementation starts after
+# it is merged.
 # One task = one session = one pull request.
 # A "task" is one top-level numbered group in tasks.md (`## 1. ...`) with its
 # sub-checkboxes. The agent implements one task, opens a PR and stops. The next
@@ -33,6 +36,25 @@ operations:
 
 lifecycle:
   actions:
+    plan-review-pr:
+      title: Plan review pull request
+      description: Plans each new change on its own branch and opens a pull request for the plan when it is complete.
+      instructions: |
+        This is a standing instruction from the project owner. The owner reviews
+        every plan in GitHub, so each plan goes into its own pull request.
+        Pause and report to the user, without changing files, if a check fails.
+        1. Make sure the working tree is clean. Then run
+           `git fetch origin && git switch main && git pull --ff-only` and
+           create the plan branch with `git switch -c openspec/<change-name>/plan`.
+        2. Write the planning artifacts on that branch as the workflow says.
+        3. When every planning artifact the workflow requires is written, run
+           `openspec validate "<change-name>" --strict` and fix what it reports.
+        4. Commit only `openspec/changes/<change-name>/`, push the branch and run
+           `gh pr create`. Title it "<change-name> - plan". In the body, summarize
+           the proposal in two or three sentences, list the capabilities and the
+           task groups (`## N. ...`) from tasks.md, and say that implementation
+           starts only after this pull request is merged.
+        5. Report the pull request URL and stop. Do not start implementation.
     one-task-per-pr-gate:
       title: One task per session and pull request
       description: Checks that the previous task's PR is merged and starts the next task on a fresh branch.
@@ -41,9 +63,9 @@ lifecycle:
         to the user, without changing files, if any check below fails.
         1. If you already implemented or ticked a task in this session, stop.
            Each task needs a new session.
-        2. Run `gh pr list --state open --search "<change-name> - task in:title"`.
-           If a PR for this change is open, stop. Tell the user to merge it
-           (or close it) first, and give its URL.
+        2. Run `gh pr list --state open --search "<change-name> - in:title"`.
+           If a PR for this change is open (its plan or a task), stop. Tell the
+           user to merge it (or close it) first, and give its URL.
         3. Make sure the working tree is clean. Then run
            `git fetch origin && git switch main && git pull --ff-only`.
            Merged PRs land on main, so its tasks.md shows the real progress.
@@ -53,6 +75,9 @@ lifecycle:
         5. Announce "Implementing task N of M: <task title>" and implement only
            that task, following the apply guidance.
   triggers:
+    - on: change.create.before
+      action: plan-review-pr
+      mode: auto
     - on: change.apply.before
       action: one-task-per-pr-gate
       mode: auto
