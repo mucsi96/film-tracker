@@ -10,13 +10,13 @@
   Everything the delivery skill reads from Key Vault (`db-url`, `hostname`, `forward-auth-config`, …)
   has to be created there first.
 - Platform patterns used as references:
-  - Existing platform apps store files under `STORAGE_DIRECTORY=/app/storage` on a PVC bound to a
+  - Apps store files under `STORAGE_DIRECTORY=/app/storage` on a PVC bound to a
     `hostPath` persistent volume.
   - p07 declares a second persistent volume on the same `hostPath` for the backup app and lists the
     folder in `backup.tf` under `folderBackups`.
   - postgres-azure-backup mounts that backup volume under `/app/storage/<app>`.
   - Key-authenticated endpoints bypass the platform sign-in through `excluded_routes` of the p07
-    forward-auth module and authenticate in the backend (training-log-pro).
+    forward-auth module and authenticate in the backend.
 - What RTL+ exposes:
   - The player page address carries the program id (`-p_<id>`).
   - The player page has `schema.org/Movie` JSON-LD with `name`, `description`, `duration` (ISO 8601)
@@ -163,7 +163,7 @@ each, code is grouped by feature:
 The key is 32 random bytes, base64url-encoded. The database stores SHA-256 of the key, and the key is
 looked up by that hash.
 
-Alternative considered: training-log-pro's AES-GCM with decrypt-and-compare. That needs an
+Alternative considered: AES-GCM with decrypt-and-compare. That needs an
 encryption secret and scans every key on each request. A random 256-bit key does not need a slow or
 salted hash.
 
@@ -322,7 +322,7 @@ every environment.
 
 ### Hostname
 
-The app is served at `film.<dns zone>`. p07's `film_tracker.tf` sets it, like the other apps' files in p07. Nothing in this repo depends on the value: deployment
+The app is served at `film.<dns zone>`. p07's `film_tracker.tf` sets it. Nothing in this repo depends on the value: deployment
 reads `hostname` from Key Vault.
 
 ### Storage and backup
@@ -382,8 +382,7 @@ one-task-per-PR gate meaningful.
   parsers with fixture tests. A breakage shows up as a clear capture error, and the fix is an
   extension release with no API change.
 - [The `hostPath` folder is root-owned, but the API runs as UID 65532 with a read-only root
-  filesystem] → p07 must create `/data/film-tracker` owned by 65532:65532. Follow how the library and
-  cooking folders are prepared. `fsGroup` does not apply to `hostPath`. The deploy task checks this
+  filesystem] → p07 must create `/data/film-tracker` owned by 65532:65532. `fsGroup` does not apply to `hostPath`. The deploy task checks this
   with a write at startup: `/healthz` fails if the storage directory is not writable.
 - [TMDB picks the wrong movie for generic German titles] → The year narrows the search. A wrong match
   only affects the cast, and the TMDB id is stored so a manual correction feature can be added later.
