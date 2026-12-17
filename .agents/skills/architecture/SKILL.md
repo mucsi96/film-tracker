@@ -10,7 +10,7 @@ These are the house rules. Installed skills go deeper on single topics:
 | Topic | Skill |
 | --- | --- |
 | Deep modules, information hiding, strategic vs tactical programming | `software-design-philosophy`, `codebase-design` |
-| Test-first loop and good tests | `tdd`, plus `test-behavior-not-implementation` for the Testing Trophy |
+| Test-first loop and good tests | `tdd`, plus `testing` for the Testing Trophy and where each test goes |
 | Naming, small functions, error handling, Boy Scout Rule | `clean-code` |
 
 When one of those skills disagrees with this one, this one wins.

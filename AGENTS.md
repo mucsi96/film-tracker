@@ -38,10 +38,18 @@ npx skills install
 Add a skill with `npx skills add <owner/repo> --skill <name> -p -y`, and update them with
 `npx skills update -p`. Don't edit installed skills or their `.gitignore` block by hand.
 
-The project's own skill, `.agents/skills/architecture`, is committed. It holds the house engineering
-principles: KISS, no over-engineering or premature design or optimization, DRY, deep modules,
-modular design, strategic programming, TDD, functional style and the Boy Scout Rule. It also says
-which wins when the installed skills disagree. Follow it for every change.
+The project's own skills are committed:
+
+- `.agents/skills/architecture` holds the house engineering principles: KISS, no over-engineering or
+  premature design or optimization, DRY, deep modules, modular design, strategic programming, TDD,
+  functional style and the Boy Scout Rule. It also says which wins when the installed skills
+  disagree. Follow it for every change.
+- `.agents/skills/rust-actix-web` fixes the server stack: Actix Web 4 on Tokio, Diesel on PostgreSQL
+  and Serde. It's the only Rust web stack covered by a Pluralsight path (Rust 2021). Follow it for
+  every change in `server/`.
+- `.agents/skills/testing` is the testing strategy: the Testing Trophy, with Vitest Browser Mode and
+  the Playwright provider for the client, the extension and e2e, and Actix + real PostgreSQL for the
+  server. Follow it for every test.
 
 Follow the `delivery` skill for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
 When filling in its templates, use these Film Tracker values:
@@ -53,15 +61,17 @@ When filling in its templates, use these Film Tracker values:
 | Area | Skills | Source |
 | --- | --- | --- |
 | Rust | `rust-best-practices` | apollographql/skills |
-| Rust backend / Tokio | `rust-tokio`, `rust-axum`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
-| Rust ORM | `sea-orm` (SeaORM 2.x: entities, migrations, queries, transactions) | pedromneto97/custom-skills |
+| Rust server stack | `rust-actix-web` (Actix Web 4 + Tokio + Diesel on PostgreSQL + Serde, committed) | this repo |
+| Rust backend / Tokio | `rust-tokio`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
+| Rust database | `rust-diesel` (schema, models, queries, transactions, migrations, r2d2 pool) | uswuth/rustoria |
+| Rust JSON | `rust-serde` (Serde at the wire boundary, `try_from` validation) | rewrite-rs/skills |
 | React | `vercel-react-best-practices`, `vercel-composition-patterns` | vercel-labs/agent-skills |
 | Server state | `react-query` (TkDodo's guides) | umxr/react-query-skills |
 | UI / design | `shadcn` | shadcn/ui (official) |
 | UI / design | `frontend-design` | anthropics/skills |
 | UI / design | `web-design-guidelines` | vercel-labs/agent-skills |
-| Testing | `test-behavior-not-implementation` (Testing Trophy) | b4r7x/agent-skills |
-| Testing | `vitest-testing` (Vitest 4, Browser Mode, Playwright provider) | axross/skills |
+| Testing | `testing` (Testing Trophy, Vitest Browser Mode with Playwright, committed) | this repo |
+| Testing | `vitest-testing` (Vitest 4 runner mechanics, Browser Mode, Playwright provider) | axross/skills |
 | Testing | `tdd` (red-green-refactor) | mattpocock/skills |
 | Chrome extension | `chrome-extensions` (Manifest V3, official) | googlechrome/modern-web-guidance |
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |

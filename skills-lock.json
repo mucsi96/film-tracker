@@ -42,18 +42,18 @@
       "source": "umxr/react-query-skills",
       "sourceType": "github"
     },
-    "rust-axum": {
-      "commit": "e7116252c6685920781fbc337318665fff9fe2dc",
-      "computedHash": "133df1c7bb33144f3a3f2144e90f301311fbe3d8dcd0ed5aa0c21480b011f534",
-      "skillPath": "skills/rust-axum/SKILL.md",
-      "source": "dankosik/rust-backend-skills",
-      "sourceType": "github"
-    },
     "rust-best-practices": {
       "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
       "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0",
       "skillPath": "skills/rust-best-practices/SKILL.md",
       "source": "apollographql/skills",
+      "sourceType": "github"
+    },
+    "rust-diesel": {
+      "commit": "619595f940ca5e80c1166642a5a7575f8493da7d",
+      "computedHash": "c678715af490d373e220efda5269b15358576022715cc3c836d72feedf3e3b68",
+      "skillPath": "skills/libraries/rust-diesel/SKILL.md",
+      "source": "uswuth/rustoria",
       "sourceType": "github"
     },
     "rust-errors": {
@@ -84,6 +84,13 @@
       "source": "dankosik/rust-backend-skills",
       "sourceType": "github"
     },
+    "rust-serde": {
+      "commit": "3401e9684565e101c8da6c196f66c01160f77c9a",
+      "computedHash": "9a164bb3120a9534c0a2c369671198df8315e92b62c79bdbdaa9a3d8573d2557",
+      "skillPath": "skills/misc/rust-serde/SKILL.md",
+      "source": "rewrite-rs/skills",
+      "sourceType": "github"
+    },
     "rust-testing": {
       "commit": "e7116252c6685920781fbc337318665fff9fe2dc",
       "computedHash": "cfa179c2abbe1ca2e7a0b720def0342a78e0e9b93c0086176886c39e48edfee5",
@@ -96,13 +103,6 @@
       "computedHash": "a8707f00c957250558ca1824e4508807785b6844987f710565ef4a6742a78ebf",
       "skillPath": "skills/rust-tokio/SKILL.md",
       "source": "dankosik/rust-backend-skills",
-      "sourceType": "github"
-    },
-    "sea-orm": {
-      "commit": "f4131d55916eec1a746cedd93ed93f47f2d9471f",
-      "computedHash": "d82828eb3384ca64668258dec672de266957acf2ebc853f423379bde31d41d6e",
-      "skillPath": "skills/sea-orm/SKILL.md",
-      "source": "pedromneto97/custom-skills",
       "sourceType": "github"
     },
     "shadcn": {
@@ -124,13 +124,6 @@
       "computedHash": "bffd3030bb0bf970d839dbff3e643492a45932d2a33e61edc8f193f4f69159a1",
       "skillPath": "skills/engineering/tdd/SKILL.md",
       "source": "mattpocock/skills",
-      "sourceType": "github"
-    },
-    "test-behavior-not-implementation": {
-      "commit": "292bad1458a30384e9e6eb3d46ba24428d7c5618",
-      "computedHash": "6731f6b6b870e0990d865e264fc839053eba64fdb4548ba5113b1c2038dbc7be",
-      "skillPath": "test-behavior-not-implementation/SKILL.md",
-      "source": "b4r7x/agent-skills",
       "sourceType": "github"
     },
     "vercel-composition-patterns": {

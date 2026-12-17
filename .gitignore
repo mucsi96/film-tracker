@@ -7,10 +7,13 @@
 /.agents/skills/react-query
 /.agents/skills/rust-axum
 /.agents/skills/rust-best-practices
+/.agents/skills/rust-diesel
 /.agents/skills/rust-errors
 /.agents/skills/rust-observability
 /.agents/skills/rust-reliability
 /.agents/skills/rust-security
+/.agents/skills/rust-serde
+/.agents/skills/rust-sqlx
 /.agents/skills/rust-testing
 /.agents/skills/rust-tokio
 /.agents/skills/sea-orm

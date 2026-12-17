@@ -83,7 +83,7 @@ each, code is grouped by feature:
   needs no CORS configuration. Alternative considered: sending from the page. That would need CORS on
   the API and would expose the key to RTL+ page scripts, so it was rejected.
 
-### Data model (SeaORM migrations, schema `film_tracker`)
+### Data model (Diesel migrations, schema `film_tracker`)
 
 - `films`:
   - `id` uuid primary key

@@ -11,7 +11,7 @@ also brings up the API, the web app, the extension and their hosting.
 
 ## What Changes
 
-- New Rust API (`server/`): PostgreSQL through SeaORM, deployed to the platform Kubernetes cluster as
+- New Rust API (`server/`): Actix Web on Tokio, PostgreSQL through Diesel, deployed to the platform Kubernetes cluster as
   the delivery skill describes, with a persistent volume for poster files.
 - New React web app (`client/`): a film list dashboard with search and genre filter (metadata only, no
   subtitles), plus a page to create and revoke extension keys.
@@ -54,7 +54,7 @@ None. There are no existing specs.
 
 ## Impact
 
-- New code: `server/` (Rust, axum, SeaORM, Tokio), `client/` (React, Vite, TanStack Query, shadcn/ui),
+- New code: `server/` (Rust, Actix Web, Tokio, Diesel, Serde), `client/` (React, Vite, TanStack Query, shadcn/ui),
   `extension/` (Chrome MV3), `test/` (end-to-end), plus `.github/` and `scripts/` from the delivery
   skill templates.
 - New external dependencies: RTL+ pages and subtitle segments (read in the browser only), the RTL+ image
@@ -62,4 +62,5 @@ None. There are no existing specs.
 - New code also includes `nlp/` (Python, FastAPI, spaCy with `de_core_news_md`).
 - Other repositories: `p07` (infrastructure as code), `postgres-azure-backup` (backup volume mount) and
   `k8s-helm-charts` (`python-app` chart).
-- Before work starts, PR #6, which adds the `sea-orm` and `delivery` skills, needs to be merged.
+- Before work starts, the pull request that switches the server skills to Actix Web + Diesel
+  (`rust-actix-web`, `rust-diesel`, `rust-serde`) and adds the `testing` skill needs to be merged.
