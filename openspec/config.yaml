@@ -10,6 +10,10 @@ context: |
   Testing follows the Testing Trophy: mostly integration tests on observable
   behavior. Frontend component and integration tests run in Vitest Browser Mode
   with the Playwright provider (not jsdom).
+  Infrastructure that tests need (PostgreSQL, mocks of external services) runs
+  in Podman pods described as Kubernetes YAML and started with
+  `podman kube play`, like the delivery skill's test pod. Do not use
+  testcontainers or Docker Compose.
   Chrome extension: Manifest V3, following the chrome-extensions skill.
   Every design, task list and implementation follows the architecture skill:
   KISS, YAGNI (no speculative abstractions), deep modules, a functional core
@@ -19,19 +23,20 @@ context: |
 # opened automatically when planning is complete. Implementation starts after
 # it is merged.
 # One task = one session = one pull request.
-# A "task" is one top-level numbered group in tasks.md (`## 1. ...`) with its
-# sub-checkboxes. The agent implements one task, opens a PR and stops. The next
-# task starts only in a new session, after a human has merged that PR.
+# A "task" is one numbered checkbox in tasks.md (`- [ ] 1.1 ...`). Top-level
+# groups (`## 1. ...`) are milestones that collect related tasks. The agent
+# implements one task, opens a PR and stops. The next task starts only in a new
+# session, after a human has merged that PR.
 rules:
   tasks:
-    - Each top-level numbered group (`## N. ...`) is one task. Each task is a vertical slice that can be reviewed and merged as its own pull request, and leaves main green.
+    - Each numbered checkbox (`- [ ] N.M ...`) is one task. Each task is a vertical slice that can be reviewed and merged as its own pull request, and leaves main green. Top-level groups (`## N. ...`) are milestones that collect related tasks.
     - Order tasks so each one builds only on tasks before it. Avoid tasks that are only scaffolding or only tests.
 
 operations:
   apply:
     guidance:
-      - Implement exactly one task, the first top-level group in tasks.md that still has unchecked items. Do not start any later group, even if it looks small.
-      - When that group's checkboxes are all ticked, run the tests, commit on the task branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - task <N> - <task title>". In the body, list the ticked items and say it is task N of M.
+      - Implement exactly one task, the first unchecked checkbox (`N.M`) in tasks.md. Do not start the next task, even if it looks small.
+      - When that task is done and ticked, run the tests, commit on the task branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - task <N.M> - <short task title>". In the body, describe the task and say it is task K of M (counting checkboxes).
       - Then stop. Report the PR URL and tell the user to review and merge it, then start the next task in a new session. Do not continue in this session, even if the user just says "continue"; ask them to open a new session instead.
 
 lifecycle:
@@ -57,7 +62,7 @@ lifecycle:
         5. Report the pull request URL and stop. Do not start implementation.
     one-task-per-pr-gate:
       title: One task per session and pull request
-      description: Checks that the previous task's PR is merged and starts the next task on a fresh branch.
+      description: Checks that the previous task's PR is merged and starts the next task (one checkbox) on a fresh branch.
       instructions: |
         This is a standing instruction from the project owner. Pause and report
         to the user, without changing files, if any check below fails.
@@ -69,11 +74,10 @@ lifecycle:
         3. Make sure the working tree is clean. Then run
            `git fetch origin && git switch main && git pull --ff-only`.
            Merged PRs land on main, so its tasks.md shows the real progress.
-        4. Find task N, the first top-level group in tasks.md with unchecked
-           items. Create its branch with
-           `git switch -c openspec/<change-name>/task-<N>`.
-        5. Announce "Implementing task N of M: <task title>" and implement only
-           that task, following the apply guidance.
+        4. Find task N.M, the first unchecked checkbox in tasks.md. Create its
+           branch with `git switch -c openspec/<change-name>/task-<N.M>`.
+        5. Announce "Implementing task N.M (K of M): <task title>" and implement
+           only that task, following the apply guidance.
   triggers:
     - on: change.create.before
       action: plan-review-pr

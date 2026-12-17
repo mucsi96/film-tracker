@@ -16,9 +16,9 @@ Plans are reviewed in GitHub. Creating a change branches `openspec/<change-name>
 `main`. When the planning artifacts are complete and validate, the agent opens a pull request titled
 `<change-name> - plan` and stops. Implementation starts only after that pull request is merged.
 
-Implementation goes one task at a time: one task (a `## N.` group in `tasks.md`) per session and per pull
-request. Apply checks that no PR for the change is still open, branches from an up-to-date `main`, implements
-only the next task, opens a PR and stops. After the PR is merged, start a new session for the next task.
+Implementation goes one task at a time: one task (a numbered checkbox such as `1.1` in `tasks.md`; the
+`## N.` groups are milestones) per session and per pull request. Apply checks that no PR for the change is
+still open, branches from an up-to-date `main`, implements only the next task, opens a PR and stops. After the PR is merged, start a new session for the next task.
 Both are set in `openspec/config.yaml` (`rules.tasks`, `operations.apply` and the `lifecycle` actions), not
 in the skill files, so `openspec update` does not overwrite them.
 The OpenSpec workflow skills are committed in `.agents/skills/openspec*`. To refresh them after an
@@ -68,6 +68,9 @@ When filling in its templates, use these Film Tracker values:
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
 | Delivery | `delivery` (CI, hosting, versioning, deployment, templates) | mucsi96/delivery-skill |
+
+Test infrastructure (PostgreSQL, mocks of external services) runs in Podman pods described as Kubernetes
+YAML and started with `podman kube play`, locally and in CI. Don't use testcontainers or Docker Compose.
 
 ## Design
 
