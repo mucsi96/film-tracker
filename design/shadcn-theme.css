@@ -1,0 +1,190 @@
+/*
+ * shadcn/ui theme (Tailwind v4) mapped onto the --bt-* palette shared by
+ * @mucsi96/react-ui and @mucsi96/angular-material-theme. See ../DESIGN.md.
+ *
+ * Usage: after `npx shadcn@latest init`, replace the generated :root/.dark
+ * variables and @theme inline block in the app's tailwindCssFile with this
+ * file (or `@import "../design/shadcn-theme.css";` after `@import "tailwindcss";`).
+ *
+ * The --bt-* values mirror react-ui packages/ui/src/styles/theme.css. Keep them
+ * in sync with upstream; every shadcn variable below only references --bt-*.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* --bt-* palette (source: @mucsi96/react-ui) */
+  --bt-surface-0: hsl(221, 39%, 11%);
+  --bt-surface-1: hsl(215, 28%, 17%);
+  --bt-surface-2: hsl(217, 19%, 27%);
+  --bt-surface-3: hsl(216, 17%, 27%);
+  --bt-surface-4: hsl(218, 18%, 27%);
+  --bt-outline: hsl(215, 14%, 34%);
+  --bt-text-strong: white;
+  --bt-text-default: hsl(220, 13%, 91%);
+  --bt-text-muted: hsl(218, 11%, 65%);
+  --bt-text-muted-on-raised: #aab2bf;
+  --bt-text-on-brand: white;
+  --bt-surface-inverse: #e5e1e6;
+  --bt-text-inverse: #303034;
+  --bt-primary: hsl(220, 89%, 53%);
+  --bt-primary-hover: hsl(221, 79%, 48%);
+  --bt-link: hsl(218, 93%, 61%);
+  --bt-link-hint: hsl(217, 93%, 72%);
+  --bt-success: hsl(161, 92%, 25%);
+  --bt-success-hover: hsl(163, 93%, 22%);
+  --bt-success-soft: hsl(145, 78%, 68%);
+  --bt-success-on: hsl(145, 100%, 14%);
+  --bt-warn: hsl(42, 93%, 46%);
+  --bt-warn-hover: hsl(37, 97%, 39%);
+  --bt-warn-soft: hsl(56, 62%, 70%);
+  --bt-error: hsl(0, 75%, 51%);
+  --bt-error-hover: hsl(0, 74%, 45%);
+  --bt-error-soft: hsl(0, 96%, 77%);
+  --bt-error-on: hsl(0, 74%, 16%);
+  --bt-font: system-ui;
+  --bt-radius: 0.5rem;
+  --bt-radius-lg: 0.75rem;
+  --bt-shadow: 0 8px 32px rgb(0 0 0 / 25%);
+
+  /* shadcn semantic roles */
+  --radius: var(--bt-radius);
+  --background: var(--bt-surface-0);
+  --foreground: var(--bt-text-default);
+  --card: var(--bt-surface-1);
+  --card-foreground: var(--bt-text-default);
+  --popover: var(--bt-surface-1);
+  --popover-foreground: var(--bt-text-default);
+  --primary: var(--bt-primary);
+  --primary-foreground: var(--bt-text-on-brand);
+  --primary-active: var(--bt-primary-hover);
+  --secondary: var(--bt-surface-2);
+  --secondary-foreground: var(--bt-text-strong);
+  --muted: var(--bt-surface-1);
+  --muted-foreground: var(--bt-text-muted);
+  --accent: var(--bt-surface-2);
+  --accent-foreground: var(--bt-text-strong);
+  --destructive: var(--bt-error);
+  --destructive-foreground: var(--bt-text-on-brand);
+  --destructive-active: var(--bt-error-hover);
+  --border: var(--bt-outline);
+  --input: var(--bt-outline);
+  --ring: var(--bt-link-hint);
+
+  /* extra roles from DESIGN.md */
+  --strong-foreground: var(--bt-text-strong);
+  --link: var(--bt-link);
+  --success: var(--bt-success);
+  --success-foreground: var(--bt-text-on-brand);
+  --success-active: var(--bt-success-hover);
+  --success-soft: var(--bt-success-soft);
+  --success-soft-foreground: var(--bt-success-on);
+  --warn: var(--bt-warn);
+  --warn-foreground: var(--bt-surface-0);
+  --warn-active: var(--bt-warn-hover);
+  --warn-soft: var(--bt-warn-soft);
+  --warn-soft-foreground: var(--bt-surface-0);
+  --destructive-soft: var(--bt-error-soft);
+  --destructive-soft-foreground: var(--bt-error-on);
+  --inverse: var(--bt-surface-inverse);
+  --inverse-foreground: var(--bt-text-inverse);
+
+  /* data visualization only */
+  --chart-1: var(--bt-primary);
+  --chart-2: var(--bt-success-soft);
+  --chart-3: var(--bt-warn);
+  --chart-4: var(--bt-error-soft);
+  --chart-5: var(--bt-link-hint);
+
+  --sidebar: var(--bt-surface-1);
+  --sidebar-foreground: var(--bt-text-default);
+  --sidebar-primary: var(--bt-primary);
+  --sidebar-primary-foreground: var(--bt-text-on-brand);
+  --sidebar-accent: var(--bt-surface-2);
+  --sidebar-accent-foreground: var(--bt-text-strong);
+  --sidebar-border: var(--bt-outline);
+  --sidebar-ring: var(--bt-link-hint);
+}
+
+/* Dark-only palette: .dark is the same as :root. */
+.dark {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--bt-font);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-active: var(--primary-active);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-active: var(--destructive-active);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-soft-foreground: var(--destructive-soft-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-strong-foreground: var(--strong-foreground);
+  --color-link: var(--link);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-active: var(--success-active);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-warn: var(--warn);
+  --color-warn-foreground: var(--warn-foreground);
+  --color-warn-active: var(--warn-active);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-soft-foreground: var(--warn-soft-foreground);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* DESIGN.md radius steps pinned to the classes shadcn components use */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: var(--bt-radius); /* 8px: buttons, inputs, menus */
+  --radius-xl: var(--bt-radius-lg); /* 12px: cards, dialogs */
+  --radius-2xl: 16px;
+  --radius-3xl: 16px;
+  --radius-4xl: 9999px;
+
+  --shadow-overlay: var(--bt-shadow);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+}
