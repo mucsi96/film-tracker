@@ -4,7 +4,7 @@ skillsScope: project
 context: |
   Backend: Rust on Tokio (async HTTP service). Follow the rust-* skills.
   Persistence: SeaORM 2.x on PostgreSQL, following the sea-orm skill.
-  CI, hosting, versioning and deployment follow the skeleton-app-delivery skill.
+  CI, hosting, versioning and deployment follow the delivery skill.
   Frontend: React with TanStack Query for all server state, and shadcn/ui
   themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.
   Testing follows the Testing Trophy: mostly integration tests on observable

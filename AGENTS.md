@@ -38,11 +38,11 @@ principles: KISS, no over-engineering or premature design or optimization, DRY, 
 modular design, strategic programming, TDD, functional style and the Boy Scout Rule. It also says
 which wins when the installed skills disagree. Follow it for every change.
 
-The second committed skill, `.agents/skills/skeleton-app-delivery`, makes the app follow the CI,
-hosting, versioning and deployment patterns of [skeleton-app](https://github.com/mucsi96/skeleton-app):
-the GitHub Actions pipeline, `get-next-version` releases, GHCR images, the `rust-app` and
-`static-client-app` Helm charts, Azure Storage static hosting, Key Vault and the Podman E2E pod.
-Use it for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
+The second committed skill, `.agents/skills/delivery`, is the CI, hosting, versioning and
+deployment contract: the GitHub Actions pipeline, `get-next-version` releases, GHCR images, the
+`rust-app` and `static-client-app` Helm charts, Azure Storage static hosting, Key Vault and the
+Podman E2E pod. It ships templates for the workflow and scripts. Use it for any change to
+`.github/`, `scripts/`, Dockerfiles or deployment.
 
 | Area | Skills | Source |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Use it for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
-| Delivery | `skeleton-app-delivery` (CI, hosting, versioning, deployment; committed) | this repo, from mucsi96/skeleton-app |
+| Delivery | `delivery` (CI, hosting, versioning, deployment, templates; committed) | this repo |
 
 ## Design
 
