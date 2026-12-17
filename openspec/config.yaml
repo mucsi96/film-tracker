@@ -2,14 +2,18 @@ schema: spec-driven
 skillsScope: project
 
 context: |
-  Backend: Rust on Tokio (async HTTP service). Follow the rust-* skills.
-  Persistence: SeaORM 2.x on PostgreSQL, following the sea-orm skill.
+  Backend: Rust with Actix Web 4 on Tokio, Serde for JSON. Follow the
+  rust-actix-web skill and the other rust-* skills.
+  Persistence: Diesel 2 on PostgreSQL (r2d2 pool behind web::block, generated
+  schema.rs, embedded forward-only migrations), following the rust-diesel skill.
   CI, hosting, versioning and deployment follow the delivery skill.
   Frontend: React with TanStack Query for all server state, and shadcn/ui
   themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.
-  Testing follows the Testing Trophy: mostly integration tests on observable
-  behavior. Frontend component and integration tests run in Vitest Browser Mode
-  with the Playwright provider (not jsdom).
+  Testing follows the testing skill (Testing Trophy, modelled on learn-language):
+  behavior is tested e2e against the Podman test pod (podman kube play), in Vitest
+  Browser Mode with the Playwright provider (not jsdom), with state reset before
+  every test and data arranged through database commands. The only other tests are unit tests for complex utilities
+  (Vitest on the client, cargo test on the server). No component tests, no MSW.
   Chrome extension: Manifest V3, following the chrome-extensions skill.
   Every design, task list and implementation follows the architecture skill:
   KISS, YAGNI (no speculative abstractions), deep modules, a functional core

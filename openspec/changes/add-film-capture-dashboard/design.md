@@ -3,7 +3,7 @@
 ## Context
 
 - The repo has no application code yet. `DESIGN.md`, `design/shadcn-theme.css` and the skills are all
-  there is. The `delivery` skill (PR #6) is the contract for CI, hosting and deployment. Its templates
+  there is. The `delivery` skill is the contract for CI, hosting and deployment. Its templates
   are copied, not rewritten.
 - The platform is described in the `p07` repo. Film Tracker is not registered there: it has no
   database schema, Key Vault, namespace, workload identity, app registrations, forward auth or volumes.
@@ -83,7 +83,7 @@ each, code is grouped by feature:
   needs no CORS configuration. Alternative considered: sending from the page. That would need CORS on
   the API and would expose the key to RTL+ page scripts, so it was rejected.
 
-### Data model (SeaORM migrations, schema `film_tracker`)
+### Data model (Diesel migrations, schema `film_tracker`)
 
 - `films`:
   - `id` uuid primary key
@@ -338,16 +338,40 @@ These follow learn-language, library and cooking exactly:
   re-created.
 - postgres-azure-backup mounts `film-tracker-backup` at `/app/storage/film-tracker`.
 
-### End-to-end tests
+### Testing
 
-The Podman test pod from the delivery skill also contains:
+Testing follows the `testing` skill, modelled on the learn-language e2e suite. Every behavior is
+verified by e2e tests in `test/` against the Podman test pod, which `podman kube play` starts
+(`scripts/pod_up.sh`). Unit tests exist only for the complex utilities: the RTL+ parsers (Vitest),
+`sentences.split` (pytest) and the TMDB query plan (`cargo test`). There are no component tests and no
+MSW.
+
+Besides what the delivery skill puts in it (Traefik, PostgreSQL, the server image, mock OIDC and
+nginx for `client/dist`), the test pod contains:
 - the real NLP service image, since it is ours and deterministic;
-- a mock TMDB (search and credits);
-- a mock RTL+ static server with the player page, the program page, TTML segments and a poster.
+- a mock TMDB (search and credits) that answers by title: a match, a fallback match, no match, and
+  two films sharing an actor. Control endpoints switch it to failing or to answering after the
+  budget;
+- a mock RTL+ static server with player and program pages for each capture scenario, TTML segments,
+  and poster responses (an image, an HTML page, an unavailable path).
 
-Playwright launches Chromium with the unpacked extension. Requests to `https://plus.rtl.de/**` are
-routed to the mock with `context.route`. The test then clicks the action and checks the result in the
-SPA.
+Each mock has `POST /reset`. PostgreSQL and the mocks' control ports are published on the host for the
+test commands. Traefik on `:8150` stays the only entry point to the app.
+
+The suite in `test/` has two Vitest projects, run one file at a time:
+- `ui` tests in Browser Mode with the Playwright provider. `openApp` loads the app into an iframe, and
+  the tests drive it with role-based locators. Extension tests load the unpacked extension and route
+  `https://plus.rtl.de/**` to the mock with `context.route`, in browser commands. Each test clicks
+  the action and checks the result in the toast and in the SPA;
+- `api` tests in Node, which call `http://localhost:8150/api` with `fetch` and a token from the mock
+  OIDC provider, or an extension key.
+
+Before every test, `resetState` truncates the `film_tracker` tables (except Diesel's migration table),
+empties poster storage and resets the mocks. `signIn` then stands in for the gateway with a real
+mock JWT. Tests arrange data with database commands such as `createFilm` and act through the UI or
+the API. They assert through the UI first, and with database commands for outcomes that are stored
+but not shown, such as sentences. The test for an unavailable NLP service pauses the NLP container
+and resumes it in `finally`.
 
 ### Work in other repositories
 
@@ -385,7 +409,7 @@ one-task-per-PR gate meaningful.
 
 The project is new, so there is no data to migrate.
 
-1. Merge PR #6.
+1. Merge the skills PR (#10).
 2. p07 apply.
 3. Deploy the NLP service, the API and the SPA through the pipeline.
 4. Create a key in the SPA.
