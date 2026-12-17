@@ -2,7 +2,7 @@
 // from `vitest/browser`. SQL and tokens stay here, out of the browser bundle.
 import type { BrowserCommand } from "vitest/node";
 import { getAccessToken } from "./auth.ts";
-import { createFilm, resetState, type FilmFixture } from "./db.ts";
+import { createFilm, createGenre, resetState, type FilmFixture } from "./db.ts";
 
 const apiRoutes = "**/api/**";
 const userInfoRoute = "**/oauth2/userinfo";
@@ -32,6 +32,7 @@ export const commands = {
   signIn,
   signOut,
   createFilm: (async (_context, film) => createFilm(film)) satisfies BrowserCommand<[FilmFixture]>,
+  createGenre: (async (_context, name) => createGenre(name)) satisfies BrowserCommand<[string]>,
 };
 
 declare module "vitest/browser" {
@@ -40,5 +41,6 @@ declare module "vitest/browser" {
     signIn: () => Promise<void>;
     signOut: () => Promise<void>;
     createFilm: (film: FilmFixture) => Promise<{ id: string }>;
+    createGenre: (name: string) => Promise<void>;
   }
 }

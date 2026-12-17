@@ -21,6 +21,18 @@ export async function openApp(path: string): Promise<FrameLocator> {
   return page.frameLocator(page.elementLocator(iframe));
 }
 
+/** Reloads the app opened with `openApp`, at the URL it shows now. */
+export async function reloadApp(): Promise<FrameLocator> {
+  const iframe = document.querySelector<HTMLIFrameElement>("iframe[data-app]");
+  if (!iframe?.contentWindow) {
+    throw new Error("Open the app with openApp before reloading it");
+  }
+  const loaded = new Promise((resolve) => iframe.addEventListener("load", resolve, { once: true }));
+  iframe.contentWindow.location.reload();
+  await loaded;
+  return page.frameLocator(page.elementLocator(iframe));
+}
+
 /** One object per body row, keyed by the column headers, with each cell's visible text. */
 export async function tableData(table: Locator): Promise<Record<string, string>[]> {
   await expect.element(table).toBeVisible();

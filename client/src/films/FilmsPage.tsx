@@ -1,0 +1,217 @@
+import { Film01Icon, Search01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Input } from "@/components/ui/input"
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select"
+import { Spinner } from "@/components/ui/spinner"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { useFilms, useGenres, type Film } from "./api"
+import { useFilmFilters, type FilmFilters } from "./filters"
+
+export function FilmsPage() {
+  const [filters, setFilters] = useFilmFilters()
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
+        Films
+      </h1>
+      <Toolbar filters={filters} onChange={setFilters} />
+      <FilmList
+        filters={filters}
+        onClear={() => setFilters({ q: "", genre: "" })}
+      />
+    </div>
+  )
+}
+
+function Toolbar({
+  filters,
+  onChange,
+}: {
+  filters: FilmFilters
+  onChange: (filters: FilmFilters) => void
+}) {
+  const genres = useGenres()
+
+  return (
+    <div role="search" className="flex flex-wrap gap-3">
+      <Input
+        type="search"
+        aria-label="Search"
+        placeholder="Search title, cast or description"
+        className="max-w-md flex-1"
+        value={filters.q}
+        onChange={(event) => onChange({ ...filters, q: event.target.value })}
+      />
+      <NativeSelect
+        aria-label="Genre"
+        className="min-w-48"
+        value={filters.genre}
+        onChange={(event) =>
+          onChange({ ...filters, genre: event.target.value })
+        }
+      >
+        <NativeSelectOption value="">All genres</NativeSelectOption>
+        {genres.data?.map((genre) => (
+          <NativeSelectOption key={genre} value={genre}>
+            {genre}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
+  )
+}
+
+function FilmList({
+  filters,
+  onClear,
+}: {
+  filters: FilmFilters
+  onClear: () => void
+}) {
+  const films = useFilms(filters)
+
+  if (films.isPending) {
+    return (
+      <div className="flex justify-center p-12">
+        <Spinner className="size-8" />
+      </div>
+    )
+  }
+
+  if (films.isError) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Could not load the films</AlertTitle>
+        <AlertDescription>Reload the page to try again.</AlertDescription>
+      </Alert>
+    )
+  }
+
+  if (films.data.length > 0) {
+    return <FilmTable films={films.data} />
+  }
+
+  if (filters.q || filters.genre) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HugeiconsIcon icon={Search01Icon} strokeWidth={2} />
+          </EmptyMedia>
+          <EmptyTitle>No films match</EmptyTitle>
+          <EmptyDescription>
+            No film matches this search and genre.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={onClear}>
+            Clear search
+          </Button>
+        </EmptyContent>
+      </Empty>
+    )
+  }
+
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <HugeiconsIcon icon={Film01Icon} strokeWidth={2} />
+        </EmptyMedia>
+        <EmptyTitle>No films yet</EmptyTitle>
+        <EmptyDescription>
+          Films are added with the Film Tracker browser extension, while they
+          play on RTL+.
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
+function FilmTable({ films }: { films: Film[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>
+            <span className="sr-only">Poster</span>
+          </TableHead>
+          <TableHead>Title</TableHead>
+          <TableHead>Year</TableHead>
+          <TableHead>Genres</TableHead>
+          <TableHead>Duration</TableHead>
+          <TableHead>Cast</TableHead>
+          <TableHead>Description</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {films.map((film) => (
+          <TableRow key={film.id}>
+            <TableCell>
+              <PosterPlaceholder />
+            </TableCell>
+            <TableCell className="font-medium whitespace-normal text-strong-foreground">
+              {film.title}
+            </TableCell>
+            <TableCell>{film.year}</TableCell>
+            <TableCell className="whitespace-normal">
+              {film.genres.join(", ")}
+            </TableCell>
+            <TableCell>{formatDuration(film.durationSeconds)}</TableCell>
+            <TableCell className="min-w-40 whitespace-normal">
+              {film.cast.join(", ")}
+            </TableCell>
+            <TableCell className="max-w-md min-w-64 whitespace-normal text-muted-foreground">
+              <p className="line-clamp-3">{film.description}</p>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  )
+}
+
+function PosterPlaceholder() {
+  return (
+    <div className="flex aspect-2/3 w-12 items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <HugeiconsIcon
+        icon={Film01Icon}
+        strokeWidth={2}
+        role="img"
+        aria-label="No poster"
+        aria-hidden={false}
+      />
+    </div>
+  )
+}
+
+/** "2 h 35 min", or "" when RTL+ gave no duration. */
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) {
+    return ""
+  }
+  const minutes = Math.round(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  return hours > 0 ? `${hours} h ${minutes % 60} min` : `${minutes} min`
+}

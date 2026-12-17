@@ -1,0 +1,12 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* The app's theme: shadcn variables mapped onto the --bt-* palette (see DESIGN.md). */
+@import "../../design/shadcn-theme.css";
+
+/* Dark-only: <html class="dark"> turns on the components' dark: variants. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-sans);
+}
