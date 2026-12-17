@@ -26,3 +26,11 @@
 /.agents/skills/vitest-testing
 /.agents/skills/web-design-guidelines
 # skills:end
+
+# Test suite
+/test/node_modules/
+/test/storage/
+/test/test-results/
+/test/.vitest/
+/test/__traces__/
+/client/dist/
