@@ -91,6 +91,13 @@
       "source": "dankosik/rust-backend-skills",
       "sourceType": "github"
     },
+    "sea-orm": {
+      "commit": "f4131d55916eec1a746cedd93ed93f47f2d9471f",
+      "computedHash": "d82828eb3384ca64668258dec672de266957acf2ebc853f423379bde31d41d6e",
+      "skillPath": "skills/sea-orm/SKILL.md",
+      "source": "pedromneto97/custom-skills",
+      "sourceType": "github"
+    },
     "shadcn": {
       "commit": "a934a52d241f9c6648a153680ea52bd13eb924a1",
       "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",

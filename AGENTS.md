@@ -38,10 +38,17 @@ principles: KISS, no over-engineering or premature design or optimization, DRY, 
 modular design, strategic programming, TDD, functional style and the Boy Scout Rule. It also says
 which wins when the installed skills disagree. Follow it for every change.
 
+The second committed skill, `.agents/skills/skeleton-app-delivery`, makes the app follow the CI,
+hosting, versioning and deployment patterns of [skeleton-app](https://github.com/mucsi96/skeleton-app):
+the GitHub Actions pipeline, `get-next-version` releases, GHCR images, the `rust-app` and
+`static-client-app` Helm charts, Azure Storage static hosting, Key Vault and the Podman E2E pod.
+Use it for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
+
 | Area | Skills | Source |
 | --- | --- | --- |
 | Rust | `rust-best-practices` | apollographql/skills |
 | Rust backend / Tokio | `rust-tokio`, `rust-axum`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
+| Rust ORM | `sea-orm` (SeaORM 2.x: entities, migrations, queries, transactions) | pedromneto97/custom-skills |
 | React | `vercel-react-best-practices`, `vercel-composition-patterns` | vercel-labs/agent-skills |
 | Server state | `react-query` (TkDodo's guides) | umxr/react-query-skills |
 | UI / design | `shadcn` | shadcn/ui (official) |
@@ -54,6 +61,7 @@ which wins when the installed skills disagree. Follow it for every change.
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
+| Delivery | `skeleton-app-delivery` (CI, hosting, versioning, deployment; committed) | this repo, from mucsi96/skeleton-app |
 
 ## Design
 

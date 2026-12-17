@@ -12,6 +12,7 @@
 /.agents/skills/rust-security
 /.agents/skills/rust-testing
 /.agents/skills/rust-tokio
+/.agents/skills/sea-orm
 /.agents/skills/shadcn
 /.agents/skills/software-design-philosophy
 /.agents/skills/tdd
