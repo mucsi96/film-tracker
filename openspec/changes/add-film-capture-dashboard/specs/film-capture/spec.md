@@ -1,0 +1,106 @@
+# Spec Delta
+
+## Purpose
+
+Lets the owner capture the RTL+ film they are watching with one action in the browser extension, so
+the film's metadata, poster and complete German subtitles are saved to Film Tracker.
+
+## ADDED Requirements
+
+### Requirement: Capture is triggered from the extension on an RTL+ player page
+
+The extension SHALL start a capture when the owner clicks its toolbar button on an RTL+ film player
+page, whose address has the form `https://plus.rtl.de/<slug>-p_<programId>/video/<slug>-c_<clipId>`.
+On any other page it SHALL do nothing except say that only RTL+ film player pages are supported.
+
+#### Scenario: Not a player page
+
+- **WHEN** the owner clicks the extension button on the RTL+ home page
+- **THEN** the extension reports that capture works only on an RTL+ film player page
+- **AND** nothing is sent to the API
+
+### Requirement: Metadata is collected from RTL+
+
+The extension SHALL collect the RTL+ program id, the page address, the title, the description,
+the duration and the poster image address from the player page. It SHALL collect the release year
+and genres from the film's RTL+ program page.
+
+#### Scenario: Metadata of a playing film
+
+- **GIVEN** "The Royal Nanny - Ein königlicher Geheimauftrag" is playing at program id 277130
+- **WHEN** the owner triggers a capture
+- **THEN** the submitted capture has program id 277130, that title, a duration of 5021 seconds, the
+  poster address, and the year and genres shown on the program page
+
+#### Scenario: Program page has no year or genre
+
+- **GIVEN** the program page shows no year or no genre
+- **WHEN** the owner triggers a capture
+- **THEN** the capture is submitted without the missing values instead of failing
+
+### Requirement: All German subtitle cues are collected
+
+The extension SHALL collect every German subtitle cue of the whole film, each with an id, start and
+end time in milliseconds and its text, with line breaks turned into spaces and whitespace
+collapsed. It SHALL NOT include duplicates, and SHALL order cues by start time.
+
+#### Scenario: Subtitles were shown at least once
+
+- **GIVEN** German subtitles have been turned on during playback
+- **WHEN** the owner triggers a capture
+- **THEN** cues covering the whole film duration are submitted, ordered by start time
+
+#### Scenario: Subtitles were never turned on
+
+- **GIVEN** no subtitle segment has been loaded on this page
+- **WHEN** the owner triggers a capture
+- **THEN** the extension asks the owner to turn on German subtitles, play a few seconds and retry
+- **AND** nothing is sent to the API
+
+#### Scenario: Cue with a line break
+
+- **GIVEN** a cue whose text is "So schworen sie, das Königreich aus den" then a line break then
+  "Schatten heraus zu beschützen, behutsam"
+- **WHEN** the cue is collected
+- **THEN** its text is "So schworen sie, das Königreich aus den Schatten heraus zu beschützen,
+  behutsam"
+
+### Requirement: Capture is saved through the API
+
+The API SHALL validate a submitted capture and save the film and its subtitle cues in one
+transaction. It SHALL reject a capture without a program id, a title or any cue, with a validation
+error.
+
+#### Scenario: Successful capture
+
+- **WHEN** a valid capture is submitted
+- **THEN** the API confirms it with the film id and the number of saved cues
+- **AND** the film appears in the film list
+
+#### Scenario: Invalid capture
+
+- **WHEN** a capture without a title is submitted
+- **THEN** the API rejects it with a validation error naming the missing field
+- **AND** nothing is saved
+
+### Requirement: Re-capturing a film replaces it
+
+A capture for a program id that is already stored SHALL update that film's metadata and replace all
+of its subtitle cues, without creating a second film.
+
+#### Scenario: Same film captured twice
+
+- **GIVEN** program id 277130 has been captured
+- **WHEN** it is captured again
+- **THEN** the film list still contains one entry for it, showing the latest metadata
+- **AND** only the cues of the latest capture are stored
+
+### Requirement: Owner sees the capture result
+
+The extension SHALL show progress while it collects subtitles and SHALL show the outcome: the saved
+title and cue count on success, or the reason on failure.
+
+#### Scenario: API rejects the key
+
+- **WHEN** the API rejects a capture as unauthorized
+- **THEN** the extension says the key is invalid or revoked and links to its options page
