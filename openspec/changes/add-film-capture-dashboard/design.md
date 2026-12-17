@@ -22,6 +22,12 @@
   - The player page has `schema.org/Movie` JSON-LD with `name`, `description`, `duration` (ISO 8601)
     and `image` (on `images-fio.rtlde.bedrock.tech`).
   - The public program page (`/<slug>-p_<id>`) shows `Film • <genre…> • <year> • <runtime>`.
+  - Whether a video is a film or a series episode shows in two places the extension already reads:
+    the JSON-LD `@type` on the player page (`Movie` for a film) and the first word of the program
+    page line (`Film`). RTL+'s own page data agrees: a film has `programType` `Film | <genre>`,
+    `programNature` `Unitary` and no season or episode. Only a film page has been checked so far;
+    the series markers are assumed to be the JSON-LD types `TVEpisode`/`TVSeries` and a program page
+    line that does not start with `Film`, and are confirmed with a real series fixture in task 7.3.
   - Subtitles are TTML inside `textstream_<lang>=<n>-<startMs>.dash` segments, already parsed by the
     owner's existing script.
   - RTL+ has no cast data.
@@ -182,6 +188,11 @@ salted hash.
 
 The parsing code is pure functions over strings or `Document` and holds the RTL+ knowledge:
 - the player URL pattern;
+- the kind of video: `film`, `series` or `unknown`. It is `film` only when the JSON-LD `@type` is
+  `Movie` and the program page line starts with `Film`. It is `series` when the JSON-LD `@type` is
+  `TVEpisode`, `TVSeason` or `TVSeries`, or the JSON-LD has a season or an episode number. Anything
+  else, including the two sources disagreeing, is `unknown`. The kind is decided before any subtitle
+  segment is fetched, so a series capture fails at once;
 - JSON-LD to metadata, including ISO 8601 durations;
 - the program page line to year and genres. A page without a year or without a genre is a capture
   error that names the missing value, because the catalog's genre filter and the TMDB match rely on
@@ -195,11 +206,24 @@ Cue ids are only used in the extension, for de-duplication.
 These functions are tested in Vitest Browser Mode against trimmed HTML and TTML fixtures taken from
 real pages. Chrome API calls stay in a thin shell.
 
+### Films and series
+
+Films and series episodes are told apart in the extension, because only the RTL+ pages say which is
+which. Series need different handling later: an episode belongs to a season and a series, the poster
+and cast belong to the series, and the TMDB lookup goes through TV search. For now only films are
+handled:
+- the extension stops a series or unknown capture with an error and sends nothing;
+- the capture payload carries `kind: "film"`, and the API rejects any other kind, so the contract
+  already names the kind when series are added.
+
+The database has no kind column yet. Every stored row is a film, and the series story will add its
+own tables (series, season, episode) rather than a flag on `films`.
+
 ### Ingest on the API
 
 The handler is one deep module, `films::capture`.
 
-1. It validates the payload: the program id, title, year, at least one genre and at least one cue
+1. It validates the payload: the `kind` is `film`, the program id, title, year, at least one genre and at least one cue
    with non-empty text are present, every cue has `startMs <= endMs`, and the poster URL is HTTPS on the configured host. It
    turns the cues into sentences through the NLP service (see below). If the NLP service fails or
    does not answer within 30 s, the capture fails with a clear error and nothing is saved, because
@@ -365,6 +389,9 @@ The project is new, so there is no data to migrate.
 Rollback: redeploy the previous image tags. Migrations are forward-only and additive.
 
 ## Open Questions
+
+- The series markers on RTL+ pages (see Context) are assumed until task 7.3 captures a fixture from a
+  real series episode.
 
 - Subdomain prefix for the app, for example `films.<dns zone>`. This is set only in
   `film_tracker.tf`, and nothing in this repo depends on its value.

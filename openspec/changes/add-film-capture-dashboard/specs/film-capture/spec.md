@@ -20,6 +20,39 @@ On any other page it SHALL do nothing except say that only RTL+ film player page
 - **THEN** the extension reports that capture works only on an RTL+ film player page
 - **AND** nothing is sent to the API
 
+### Requirement: Only films are captured
+
+The extension SHALL tell from the player page and the program page whether the video is a film or an
+episode of a series, before it collects any subtitles. It SHALL capture only films. For a series
+episode, or when it cannot tell, it SHALL stop with an error and send nothing to the API. The API
+SHALL reject a capture whose kind is not film.
+
+#### Scenario: Film is captured
+
+- **GIVEN** the player page describes a movie and the program page line starts with "Film"
+- **WHEN** the owner triggers a capture
+- **THEN** the capture continues and is submitted as a film
+
+#### Scenario: Series episode is refused
+
+- **GIVEN** an episode of a series is playing
+- **WHEN** the owner triggers a capture
+- **THEN** the extension reports that series are not supported yet, only films
+- **AND** no subtitles are fetched and nothing is sent to the API
+
+#### Scenario: Kind cannot be told
+
+- **GIVEN** the player page and the program page do not both say the video is a film
+- **WHEN** the owner triggers a capture
+- **THEN** the extension reports that it could not tell whether the video is a film
+- **AND** nothing is sent to the API
+
+#### Scenario: API refuses a series
+
+- **WHEN** a capture with the kind "series" is submitted to the API
+- **THEN** the API rejects it with a validation error saying only films are supported
+- **AND** nothing is saved
+
 ### Requirement: Metadata is collected from RTL+
 
 The extension SHALL collect the RTL+ program id, the page address, the title, the description,
