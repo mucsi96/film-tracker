@@ -320,6 +320,12 @@ Settings:
 `POSTER_HOST` and `TMDB_BASE_URL` let the end-to-end pod point at mocks. The image is the same in
 every environment.
 
+### Hostname
+
+The app is served at `film.<dns zone>`. p07's `film_tracker.tf` sets it, like
+`language.<dns zone>` in `learn_language.tf`. Nothing in this repo depends on the value: deployment
+reads `hostname` from Key Vault.
+
 ### Storage and backup
 
 These follow learn-language, library and cooking exactly:
@@ -392,6 +398,3 @@ Rollback: redeploy the previous image tags. Migrations are forward-only and addi
 
 - The series markers on RTL+ pages (see Context) are assumed until task 7.3 captures a fixture from a
   real series episode.
-
-- Subdomain prefix for the app, for example `films.<dns zone>`. This is set only in
-  `film_tracker.tf`, and nothing in this repo depends on its value.
