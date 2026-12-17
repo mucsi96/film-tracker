@@ -3,7 +3,8 @@
 Film Tracker helps me learn German by watching films on RTL+.
 
 While a film plays on RTL+, a Chrome extension captures it with one click: its metadata, its poster
-and all of its German subtitles. The subtitles are stored as German sentences. The goal is to find out,
+and all of its German subtitles. The subtitles are stored as German sentences with their timings, split by spaCy's German model so
+that abbreviations like "Dr." or "z. B." don't break a sentence. The goal is to find out,
 from the words in those sentences, how hard a film is for my German, so that I can pick films that
 match my level and learn the words I don't know yet.
 

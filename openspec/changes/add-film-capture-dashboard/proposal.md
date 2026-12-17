@@ -18,7 +18,10 @@ also brings up the API, the web app, the extension and their hosting.
 - New Chrome MV3 extension (`extension/`), loaded unpacked from a zip attached to each release. When
   triggered on an RTL+ player page it collects the film metadata, the poster URL and all German subtitle
   cues, and sends them to the API with an extension key.
-- The API saves the film, turns its subtitles into German sentences and stores them, downloads the
+- New German language service (`nlp/`, Python with spaCy and its German model), reachable only inside
+  the cluster. It splits subtitles into sentences without breaking at abbreviations like "Dr." or
+  "z. B.". A later story uses it to turn words into their base forms, including separable verbs.
+- The API saves the film, turns its subtitles into German sentences with their timings and stores them, downloads the
   poster to the local file system, and looks up the main cast on TMDB. Genres, actors and sentences
   are stored in their own tables.
 - Platform work outside this repo:
@@ -26,6 +29,8 @@ also brings up the API, the web app, the extension and their hosting.
     app registrations, forward auth with an excluded route for the extension endpoint, persistent
     volumes, backup entry for the database and the poster folder).
   - `postgres-azure-backup`: mount the Film Tracker backup volume so backups include the posters.
+  - `k8s-helm-charts`: a `python-app` chart whose public route can be turned off, for the language
+    service.
 - Scope: RTL+ only, German subtitles only, films only (no series).
 
 ## Capabilities
@@ -54,5 +59,7 @@ None. There are no existing specs.
   skill templates.
 - New external dependencies: RTL+ pages and subtitle segments (read in the browser only), the RTL+ image
   host (poster download from the API) and the TMDB API (needs a free API key).
-- Other repositories: `p07` (infrastructure as code) and `postgres-azure-backup` (backup volume mount).
+- New code also includes `nlp/` (Python, FastAPI, spaCy with `de_core_news_md`).
+- Other repositories: `p07` (infrastructure as code), `postgres-azure-backup` (backup volume mount) and
+  `k8s-helm-charts` (`python-app` chart).
 - Before work starts, PR #6, which adds the `sea-orm` and `delivery` skills, needs to be merged.

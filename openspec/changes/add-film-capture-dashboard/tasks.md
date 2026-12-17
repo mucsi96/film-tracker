@@ -2,7 +2,7 @@
 
 ## 1. Film list, end to end in CI
 
-- [ ] 1.1 Add `server/` from the delivery templates (axum on Tokio, `--version`, `/healthz` checking DB access and migrations), with a SeaORM migration for `films`, `genres`, `film_genres`, `actors`, `film_actors` and `film_sentences`; verify `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` pass
+- [ ] 1.1 Add `server/` from the delivery templates (axum on Tokio, `--version`, `/healthz` checking DB access and migrations), with a SeaORM migration for `films`, `genres`, `film_genres`, `actors`, `film_actors` and `film_sentences` (identity id, `start_ms`, `end_ms`, index on `(film_id, start_ms)`); verify `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` pass
 - [ ] 1.2 Implement `GET /api/films?q=&genre=` and `GET /api/genres` with platform JWT validation (signature, issuer, audience, expiry, role `readFilms`), test-first against a real PostgreSQL: ordering, genres and cast in billing order per film, case-insensitive search over title, description and actor names, genre filter, genre list without genres no film has, combination of both, no sentence text in responses, request without a valid JWT rejected
 - [ ] 1.3 Add `client/` (React, Vite `base: './'`, TanStack Query, shadcn/ui themed from `design/shadcn-theme.css`) with the film list page: poster placeholder, title, year, genres, duration, cast, empty state, "no films match" state, search box and genre select kept in the URL; verify with Vitest Browser Mode tests for each `film-catalog` scenario
 - [ ] 1.4 Add the Podman test pod, `scripts/pod_up.sh` / `pod_down.sh`, `scripts/install_dependencies.sh`, `rust-toolchain.toml`, `.nvmrc` and `test/` from the delivery templates (mock OIDC, PostgreSQL, Traefik, nginx for `client/dist`); write an e2e test that inserts two films and checks the list, search and genre filter in the browser; verify `npm test` in `test/` passes locally
@@ -25,28 +25,38 @@
 - [ ] 4.2 Add the extractor that authenticates extension endpoints by bearer key (identical rejection for missing, malformed, unknown and revoked keys, updates `last_used_at`) and a placeholder `POST /api/extension/films` that only authenticates; verify with API tests for every `extension-auth` rejection scenario
 - [ ] 4.3 Add the "Extension keys" page in the SPA (create with copy-once dialog, list, revoke with confirmation); verify with Vitest Browser Mode tests and an e2e test creating, using and revoking a key
 
-## 5. Capture a film from the extension
+## 5. Chart for internal Python services (k8s-helm-charts PR)
 
-- [ ] 5.1 Implement `films::sentences` as a pure function from ordered cue texts to sentences (joining across cues, splitting after `.`, `!`, `?`, `…`, speaker dashes, continuation ellipses, whitespace); verify with unit tests for each `Subtitles are stored as sentences` scenario
-- [ ] 5.2 Implement `POST /api/extension/films` ingest (validation, upsert on `rtl_program_id`, genre upsert and `film_genres` replacement, sentence replacement, all in one transaction, 5 MB body limit, response with film id and sentence count); verify with API tests for successful capture, invalid capture and re-capture (genres and sentences replaced)
-- [ ] 5.3 Add `extension/` (MV3) with the pure RTL+ parsers (player URL, JSON-LD and ISO 8601 duration, program page year and genres, TTML to normalized cues, de-duplication and ordering, capture payload with the ordered cue texts); verify with Vitest Browser Mode tests against trimmed fixtures from real RTL+ pages
-- [ ] 5.4 Add the extension shell: options page (API address with optional host permission, key in `chrome.storage.local`), toolbar action running the collector in the `MAIN` world, in-page progress and result toast, and the POST from the service worker; verify the "not a player page", "subtitles never turned on", "not configured" and "key rejected" scenarios with tests
-- [ ] 5.5 Add a mock RTL+ server to the test pod and an e2e test that loads the unpacked extension in Chromium, captures the mock film and sees it in the SPA list; add `build-extension` and `publish-extension` (zip attached to the `extension-<N>` release) to the pipeline; verify the zip loads with "Load unpacked"
-- [ ] 5.6 Document installing and configuring the extension in `README.md`; verify by following the steps on Windows Chrome against production with a real film
+- [ ] 5.1 In `k8s-helm-charts`, add a `python-app` chart on the shared app library (non-root, read-only root filesystem, `/healthz` probes, like `rust-app`) whose HTTPRoute can be turned off, and publish it to the chart index; verify `helm template` with the route off renders no HTTPRoute, and tick this group in a Film Tracker PR that links the chart PR
 
-## 6. Posters
+## 6. German sentence splitting service
 
-- [ ] 6.1 Download the poster during ingest (HTTPS on `POSTER_HOST` only, `image/*` only, 10 MB cap, 10 s timeout), write via temp file and rename to `posters/<programId>-<hash>.<ext>`, delete the previous file after commit, keep the capture when the download fails, and report `posterSaved`; verify with API tests using a mock image host, including wrong host, HTML response, unavailable host and re-capture
-- [ ] 6.2 Serve `GET /api/films/{id}/poster` with immutable caching and return a versioned `posterUrl` in the film list; show posters in the SPA with the placeholder fallback; verify with API, component and e2e tests
+- [ ] 6.1 Add `nlp/` (Python, FastAPI, spaCy and `de_core_news_md` at pinned versions, model wheel installed at image build) with `sentences.split(nlp, cue_texts)` returning each sentence's text and first and last cue index, `POST /sentences` and `GET /healthz`; verify with pytest against the real model for each `Subtitles are stored as sentences` scenario, including abbreviations, ordinals and dates
+- [ ] 6.2 Add the `nlp/` Dockerfile (slim Python base, non-root, read-only root filesystem, no runtime downloads), add it to the test pod, and add check-nlp, build-nlp-image and publish-nlp jobs to the pipeline; verify the image starts with a read-only root filesystem and answers `/healthz`
+- [ ] 6.3 Deploy it from `scripts/deploy.sh` as release `film-tracker-nlp` with the `python-app` chart (route off, memory requests and limits from measured usage, with a comment); verify the pod is ready in production and is not reachable from outside the cluster
 
-## 7. Back up posters with the database (postgres-azure-backup PR)
+## 7. Capture a film from the extension
 
-- [ ] 7.1 In `postgres-azure-backup` `scripts/deploy.sh`, mount PVC `film-tracker-backup-pvc` (volume `film-tracker-backup`) at `/app/storage/film-tracker`; after deploy, verify that a new Film Tracker backup contains the database dump and the poster files, and tick this group in a Film Tracker PR that links that PR
+- [ ] 7.1 Add the API's `nlp` client (`NLP_URL` required at startup, 30 s timeout) and the pure mapping from returned sentences to rows (`start_ms` of the first cue, `end_ms` of the last cue); verify with unit tests for the mapping and an API test against the NLP service in the test pod
+- [ ] 7.2 Implement `POST /api/extension/films` ingest (validation, upsert on `rtl_program_id`, genre upsert and `film_genres` replacement, sentence replacement, all in one transaction, 5 MB body limit, response with film id and sentence count); verify with API tests for successful capture, invalid capture (including a cue ending before it starts), NLP service unavailable (nothing saved) and re-capture (genres and sentences replaced)
+- [ ] 7.3 Add `extension/` (MV3) with the pure RTL+ parsers (player URL, JSON-LD and ISO 8601 duration, program page year and genres, TTML to normalized cues, de-duplication and ordering, capture payload with the ordered cues: `startMs`, `endMs` and `text`); verify with Vitest Browser Mode tests against trimmed fixtures from real RTL+ pages
+- [ ] 7.4 Add the extension shell: options page (API address with optional host permission, key in `chrome.storage.local`), toolbar action running the collector in the `MAIN` world, in-page progress and result toast, and the POST from the service worker; verify the "not a player page", "subtitles never turned on", "not configured" and "key rejected" scenarios with tests
+- [ ] 7.5 Add a mock RTL+ server to the test pod and an e2e test that loads the unpacked extension in Chromium, captures the mock film and sees it in the SPA list; add `build-extension` and `publish-extension` (zip attached to the `extension-<N>` release) to the pipeline; verify the zip loads with "Load unpacked"
+- [ ] 7.6 Document installing and configuring the extension in `README.md`; verify by following the steps on Windows Chrome against production with a real film
 
-## 8. Main cast from TMDB
+## 8. Posters
 
-- [ ] 8.1 Implement the TMDB lookup after ingest commit (query plan as a pure function, search with title, year and `de-DE`, fallback to the part before " - ", first 5 cast by billing order, actors upserted on TMDB person id and the film's `film_actors` replaced in one transaction, 10 s budget, `castFound` in the response, refuse to start without `tmdb-api-key` and `TMDB_BASE_URL`); verify with unit tests for the query plan and API tests against the mock TMDB for match, fallback match, no match, timeout, an actor shared by two films and a re-capture with a changed cast
-- [ ] 8.2 Add the mock TMDB to the test pod and extend the capture e2e test to see the cast in the SPA; verify with a real capture in production that the cast appears
+- [ ] 8.1 Download the poster during ingest (HTTPS on `POSTER_HOST` only, `image/*` only, 10 MB cap, 10 s timeout), write via temp file and rename to `posters/<programId>-<hash>.<ext>`, delete the previous file after commit, keep the capture when the download fails, and report `posterSaved`; verify with API tests using a mock image host, including wrong host, HTML response, unavailable host and re-capture
+- [ ] 8.2 Serve `GET /api/films/{id}/poster` with immutable caching and return a versioned `posterUrl` in the film list; show posters in the SPA with the placeholder fallback; verify with API, component and e2e tests
+
+## 9. Back up posters with the database (postgres-azure-backup PR)
+
+- [ ] 9.1 In `postgres-azure-backup` `scripts/deploy.sh`, mount PVC `film-tracker-backup-pvc` (volume `film-tracker-backup`) at `/app/storage/film-tracker`; after deploy, verify that a new Film Tracker backup contains the database dump and the poster files, and tick this group in a Film Tracker PR that links that PR
+
+## 10. Main cast from TMDB
+
+- [ ] 10.1 Implement the TMDB lookup after ingest commit (query plan as a pure function, search with title, year and `de-DE`, fallback to the part before " - ", first 5 cast by billing order, actors upserted on TMDB person id and the film's `film_actors` replaced in one transaction, 10 s budget, `castFound` in the response, refuse to start without `tmdb-api-key` and `TMDB_BASE_URL`); verify with unit tests for the query plan and API tests against the mock TMDB for match, fallback match, no match, timeout, an actor shared by two films and a re-capture with a changed cast
+- [ ] 10.2 Add the mock TMDB to the test pod and extend the capture e2e test to see the cast in the SPA; verify with a real capture in production that the cast appears
 
 ## Workflow follow-up
 

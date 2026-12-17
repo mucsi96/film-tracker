@@ -68,24 +68,32 @@ collapsed. It SHALL NOT include duplicates, and SHALL order cues by start time.
 
 ### Requirement: Subtitles are stored as sentences
 
-The API SHALL turn the submitted subtitle texts, in film order, into German sentences and store each
-sentence with its position in the film. A sentence MAY span several subtitle cues, and a cue MAY
-hold several sentences. Speaker dashes and continuation ellipses SHALL be removed. Subtitle cue ids
-and timings SHALL NOT be stored.
+The API SHALL turn the submitted subtitle cues, in film order, into German sentences and store each
+sentence with its text, the start time of its first cue and the end time of its last cue. A sentence
+MAY span several subtitle cues, and a cue MAY hold several sentences. Abbreviations, ordinals and
+dates SHALL NOT end a sentence. Speaker dashes and continuation ellipses SHALL be removed. Subtitle
+cue ids SHALL NOT be stored.
 
 #### Scenario: Sentence spread over two cues
 
-- **GIVEN** the cues "So schworen sie, das Königreich aus den Schatten heraus zu beschützen, behutsam"
-  and "und im Verborgenen."
+- **GIVEN** the cue "So schworen sie, das Königreich aus den Schatten heraus zu beschützen, behutsam"
+  from 10000 to 13000 ms and the cue "und im Verborgenen." from 13200 to 15000 ms
 - **WHEN** the capture is saved
 - **THEN** one sentence is stored: "So schworen sie, das Königreich aus den Schatten heraus zu
-  beschützen, behutsam und im Verborgenen."
+  beschützen, behutsam und im Verborgenen.", from 10000 to 15000 ms
 
 #### Scenario: Two sentences in one cue
 
 - **GIVEN** the cue "Komm her! Wir müssen los."
 - **WHEN** the capture is saved
 - **THEN** two sentences are stored in this order: "Komm her!" and "Wir müssen los."
+- **AND** both have the start and end time of that cue
+
+#### Scenario: Abbreviations do not end a sentence
+
+- **GIVEN** the cue "Dr. Müller kommt am 3. Mai, z. B. mit dem Zug."
+- **WHEN** the capture is saved
+- **THEN** one sentence is stored: "Dr. Müller kommt am 3. Mai, z. B. mit dem Zug."
 
 #### Scenario: Dialogue cue with speaker dashes
 
@@ -99,11 +107,23 @@ and timings SHALL NOT be stored.
 - **WHEN** the capture is saved
 - **THEN** one sentence is stored: "Ich wollte dir sagen dass ich gehe."
 
+### Requirement: Capture fails when sentences cannot be produced
+
+If the subtitles cannot be split into sentences, the API SHALL reject the capture with a clear error
+and SHALL NOT save any part of it.
+
+#### Scenario: Sentences cannot be produced
+
+- **GIVEN** the language processing does not answer within 30 seconds
+- **WHEN** a capture is submitted
+- **THEN** the API rejects it with an error saying the subtitles could not be split into sentences
+- **AND** nothing is saved
+
 ### Requirement: Capture is saved through the API
 
 The API SHALL validate a submitted capture and save the film and its sentences in one transaction.
-It SHALL reject a capture without a program id, a title or any non-empty subtitle text, with a
-validation error.
+It SHALL reject a capture without a program id, a title or any subtitle cue with text, or with a cue
+that ends before it starts, with a validation error.
 
 #### Scenario: Successful capture
 

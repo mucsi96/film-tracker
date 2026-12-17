@@ -50,10 +50,12 @@
 
 ### Repository layout and modules
 
-`server/`, `client/`, `extension/`, `test/`, `scripts/` and `.github/` follow the delivery skill. Inside
+`server/`, `client/`, `extension/`, `test/`, `scripts/` and `.github/` follow the delivery skill.
+`nlp/` is a small Python service for German language processing (see "Subtitles to sentences"). Inside
 each, code is grouped by feature:
 
-- server: `films`, `extension_keys`, `posters`, `tmdb`
+- server: `films`, `extension_keys`, `posters`, `tmdb`, `nlp` (the client for the NLP service)
+- nlp: `sentences`
 - client: `films`, `extension-keys`
 - extension: `capture`, `options`
 
@@ -110,15 +112,19 @@ each, code is grouped by feature:
   - Alternative considered: a `main_cast` text[] column on `films`. It repeats names across films and
     cannot tell two actors with the same name apart, so it was rejected.
 - `film_sentences`:
+  - `id` bigint generated as identity, primary key
   - `film_id` foreign key with `on delete cascade`
-  - `position` int, the sentence's order in the film, from 0
+  - `start_ms` int, the start of the first cue the sentence comes from
+  - `end_ms` int, the end of the last cue the sentence comes from
   - `text` text
-  - primary key `(film_id, position)`
+  - index `(film_id, start_ms)`, for reading a film's sentences in order and for replacing them
+  - A film's sentences are ordered by `(start_ms, id)`. Two sentences from the same cue share a
+    `start_ms`; they are inserted in film order, so `id` keeps their order.
   - The German subtitles are stored as sentences, not as subtitle cues. A later story extracts the
     words of each film from these sentences to rate how hard the film is for a language learner.
     A cue is a display unit: it often holds half a sentence, or the ends and starts of two. A
-    sentence is the unit that later word extraction and examples need. Cue ids and timings are not
-    stored, because nothing uses them.
+    sentence is the unit that later word extraction and examples need. The timings let a later
+    feature point to the moment in the film where a sentence is spoken. Cue ids are not stored.
   - Rows rather than one JSONB document, so the later story can query sentences without a data
     migration. Writing about 1,000 rows per capture with one batched insert is cheap.
 - `extension_keys`:
@@ -172,8 +178,8 @@ The parsing code is pure functions over strings or `Document` and holds the RTL+
 - TTML to cues, including whitespace and line-break normalization;
 - de-duplication and ordering of cues.
 
-The capture sends the subtitles as the ordered list of cue texts. Cue ids and timings are only used in
-the extension, for de-duplication and ordering.
+The capture sends the subtitles as the ordered list of cues, each with `startMs`, `endMs` and `text`.
+Cue ids are only used in the extension, for de-duplication.
 
 These functions are tested in Vitest Browser Mode against trimmed HTML and TTML fixtures taken from
 real pages. Chrome API calls stay in a thin shell.
@@ -182,9 +188,11 @@ real pages. Chrome API calls stay in a thin shell.
 
 The handler is one deep module, `films::capture`.
 
-1. It validates the payload: the program id, title and at least one non-empty subtitle text are
-   present, and the poster URL is HTTPS on the configured host. It turns the subtitle texts into
-   sentences (see below).
+1. It validates the payload: the program id, title and at least one cue with non-empty text are
+   present, every cue has `startMs <= endMs`, and the poster URL is HTTPS on the configured host. It
+   turns the cues into sentences through the NLP service (see below). If the NLP service fails or
+   does not answer within 30 s, the capture fails with a clear error and nothing is saved, because
+   a film without its sentences is of no use; the owner captures again.
 2. It downloads the poster before the transaction, with a 10 s timeout, a 10 MB cap and an
    `image/*` content-type check. The file is written to a temporary file in `posters/` and renamed
    to `posters/<programId>-<sha256 prefix>.<ext>`. The content hash in the name gives each poster
@@ -196,7 +204,7 @@ The handler is one deep module, `films::capture`.
    and replaces the film's `film_actors` rows. Actors left without films are kept; they are a few
    rows and may come back in a later capture.
 
-The request takes up to about 20 s, which is fine for a one-click personal tool.
+The request takes up to about 25 s, which is fine for a one-click personal tool.
 
 The response reports the film id, the sentence count, `posterSaved` and `castFound`.
 
@@ -211,19 +219,48 @@ TMDB matching is a pure function from a film to a list of search queries, plus a
 
 ### Subtitles to sentences
 
-`films::sentences` is a pure function from the ordered cue texts to sentences. It is RTL+-agnostic
-and lives in the API, so a better splitting rule needs no new extension zip, which the owner installs
-by hand. The rules, the same idea as the owner's existing script:
-- cue texts are joined with a space, so a sentence can run across cues;
-- a sentence ends after `.`, `!`, `?` or `…`, optionally followed by a closing quote, when whitespace
-  or the end of the text follows;
-- a speaker dash (`- ` or `– `) at the start of a cue or after a sentence end starts a new sentence and
-  is removed;
-- an ellipsis that ends a cue and one that starts the next cue (`…`/`...`) mean the sentence continues;
-  both are removed and the sentence does not end there;
-- whitespace is collapsed and empty sentences are dropped.
+Splitting on `.`, `!` and `?` alone cuts "Dr. Müller", "z. B." or "am 3. Mai" into two sentences.
+German abbreviations, ordinals and dates need a trained model, so sentence splitting uses spaCy with
+its German pipeline `de_core_news_md`. Its parser decides the sentence boundaries, and its tokenizer
+knows German abbreviations.
 
-Unit tests cover each rule with real German subtitle lines.
+spaCy runs in its own service, `nlp/`, because it is a Python library:
+- Python with FastAPI, spaCy and `de_core_news_md`, at pinned versions. The model is installed into
+  the image at build time from its release wheel, so the service never downloads anything at runtime.
+- There is no official spaCy Docker image: Explosion's own `spacy-services` repository is archived,
+  and the community images are on old spaCy versions. The image is built in this repo from a
+  `python:<version>-slim` base, runs as a non-root user with a read-only root filesystem, like the API.
+- `POST /sentences` takes the ordered cue texts and returns the sentences, each with its text and the
+  index of its first and last cue. `GET /healthz` reports healthy once the model is loaded.
+- It is only reachable inside the cluster, from the API. It has no route, no sign-in and no database.
+  `deploy.sh` deploys it as release `film-tracker-nlp` with the `python-app` chart (see Risks), and
+  the API reaches it through that release's Service.
+
+The splitting is a function `sentences.split(nlp, cue_texts)`:
+1. Cue texts are joined with a space, remembering where each cue starts in the joined text, so a
+   sentence can run across cues.
+2. Before parsing, an ellipsis that ends a cue and one that starts the next cue (`…`/`...`) are
+   removed, because they mean the sentence continues. A speaker dash (`- ` or `– `) at the start of a
+   cue, or after `.`, `!`, `?` or `…`, is replaced by a sentence break, because a new speaker starts a
+   new sentence.
+3. spaCy splits the text into sentences. Each sentence's first and last character are mapped back to
+   cue indexes.
+4. Whitespace is collapsed and sentences without letters or digits are dropped.
+
+It is tested with pytest against the real model, with real German subtitle lines, one test per rule
+and per abbreviation case.
+
+The API's `nlp` module is a thin HTTP client. `films::capture` turns each returned sentence into a
+row: `start_ms` from its first cue, `end_ms` from its last cue.
+
+Alternatives considered:
+- Rules in Rust, by hand or with LanguageTool's SRX rules (the `srx` crate). They need no extra
+  service but handle abbreviations only from a fixed list, and the `srx` crate is no longer updated.
+- SaT (`wtpsplit`), a transformer model that splits sentences. It is more accurate on text without
+  punctuation, which subtitles rarely are, but the model is much larger and only splits sentences.
+- spaCy is the one tool that also gives what the later word-extraction story needs: each word's
+  lemma, its part of speech and the separable verb particles (`svp`), so "ruft … an" can become
+  "anrufen". That story adds an endpoint to the same service.
 
 ### Configuration
 
@@ -236,6 +273,7 @@ Settings:
 - `STORAGE_DIRECTORY`
 - `POSTER_HOST` (`images-fio.rtlde.bedrock.tech` in production)
 - `TMDB_BASE_URL`
+- `NLP_URL` (the in-cluster address of the NLP service)
 
 `POSTER_HOST` and `TMDB_BASE_URL` let the end-to-end pod point at mocks. The image is the same in
 every environment.
@@ -255,6 +293,7 @@ These follow learn-language, library and cooking exactly:
 ### End-to-end tests
 
 The Podman test pod from the delivery skill also contains:
+- the real NLP service image, since it is ours and deterministic;
 - a mock TMDB (search and credits);
 - a mock RTL+ static server with the player page, the program page, TTML segments and a poster.
 
@@ -264,7 +303,7 @@ SPA.
 
 ### Work in other repositories
 
-Tasks for `p07` and `postgres-azure-backup` are carried out as PRs in those repos. Their task group
+Tasks for `p07`, `k8s-helm-charts` and `postgres-azure-backup` are carried out as PRs in those repos. Their task group
 here is ticked in a small Film Tracker PR that links the external PR. That keeps the
 one-task-per-PR gate meaningful.
 
@@ -283,9 +322,15 @@ one-task-per-PR gate meaningful.
   owner's own session, right after playback, the same way as the proven script.
 - [Large capture payloads (about 1,500 cue texts, roughly 100 KB)] → Raise the JSON body limit for
   the ingest route to 5 MB.
-- [Sentence splitting is wrong after abbreviations like "Dr." or "z.B."] → Such a split only makes
-  two short sentences; the words are the same. The rules are one pure function with tests, and a
-  re-capture re-splits the film after a fix.
+- [spaCy splits a sentence wrongly, for example in short, colloquial subtitle lines] → Its German
+  parser scores about 95% F1 on sentence boundaries. A wrong split keeps the same words, so the later
+  difficulty rating is barely affected. A re-capture re-splits the film after a model upgrade.
+- [The NLP service needs much more memory than the API (spaCy and the model take a few hundred MB)]
+  → The model is loaded once at startup; memory requests and limits are set from measured usage, as
+  the delivery skill requires.
+- [No platform chart for an internal Python service: the existing app charts always create a public
+  route] → A `k8s-helm-charts` PR adds a `python-app` chart on the shared app library, whose route can
+  be turned off.
 - [Losing an extension key] → It is shown once. The owner revokes it and creates a new one.
 
 ## Migration Plan
@@ -294,7 +339,7 @@ The project is new, so there is no data to migrate.
 
 1. Merge PR #6.
 2. p07 apply.
-3. Deploy the API and SPA through the pipeline.
+3. Deploy the NLP service, the API and the SPA through the pipeline.
 4. Create a key in the SPA.
 5. Install the extension from the release zip and configure it.
 6. Merge the postgres-azure-backup PR.
