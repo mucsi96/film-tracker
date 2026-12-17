@@ -47,9 +47,10 @@ The project's own skills are committed:
 - `.agents/skills/rust-actix-web` fixes the server stack: Actix Web 4 on Tokio, Diesel on PostgreSQL
   and Serde. It's the only Rust web stack covered by a Pluralsight path (Rust 2021). Follow it for
   every change in `server/`.
-- `.agents/skills/testing` is the testing strategy: the Testing Trophy, with Vitest Browser Mode and
-  the Playwright provider for the client, the extension and e2e, and HTTP tests against the Podman test
-  pod for the server. Follow it for every test.
+- `.agents/skills/testing` is the testing strategy: the Testing Trophy, where most tests are e2e tests
+  against the Podman test pod (`podman kube play`), written in Vitest Browser Mode with the Playwright
+  provider. Component tests with MSW are few, and unit tests cover pure functions. Follow it for
+  every test.
 
 Follow the `delivery` skill for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
 When filling in its templates, use these Film Tracker values:
@@ -70,7 +71,7 @@ When filling in its templates, use these Film Tracker values:
 | UI / design | `shadcn` | shadcn/ui (official) |
 | UI / design | `frontend-design` | anthropics/skills |
 | UI / design | `web-design-guidelines` | vercel-labs/agent-skills |
-| Testing | `testing` (Testing Trophy, Vitest Browser Mode with Playwright, committed) | this repo |
+| Testing | `testing` (Testing Trophy, mostly e2e against the Podman test pod, Vitest Browser Mode with Playwright, committed) | this repo |
 | Testing | `vitest-testing` (Vitest 4 runner mechanics, Browser Mode, Playwright provider) | axross/skills |
 | Testing | `tdd` (red-green-refactor) | mattpocock/skills |
 | Chrome extension | `chrome-extensions` (Manifest V3, official) | googlechrome/modern-web-guidance |

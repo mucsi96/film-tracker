@@ -9,10 +9,10 @@ context: |
   CI, hosting, versioning and deployment follow the delivery skill.
   Frontend: React with TanStack Query for all server state, and shadcn/ui
   themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.
-  Testing follows the testing skill (Testing Trophy): mostly integration tests on
-  observable behavior. Frontend, extension and e2e tests run in Vitest Browser Mode
-  with the Playwright provider (not jsdom). Server integration tests are HTTP tests
-  against the Podman test pod.
+  Testing follows the testing skill (Testing Trophy): most tests are e2e tests on
+  observable behavior against the Podman test pod (podman kube play), in Vitest
+  Browser Mode with the Playwright provider (not jsdom). Component tests with MSW
+  are few. Unit tests cover pure functions, and cargo test needs no database.
   Chrome extension: Manifest V3, following the chrome-extensions skill.
   Every design, task list and implementation follows the architecture skill:
   KISS, YAGNI (no speculative abstractions), deep modules, a functional core

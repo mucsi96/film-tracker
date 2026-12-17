@@ -163,24 +163,21 @@ There is one `AppError` enum (`thiserror`) that implements `ResponseError`:
 
 ## Testing
 
-Follow the `testing` skill.
+Follow the `testing` skill. Most server behavior is tested e2e, against the Podman test pod that
+`podman kube play` starts (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server image
+with its PostgreSQL and mocks for OIDC and the external APIs (such as TMDB).
 
+- **E2E tests** in `test/` reach the server through the UI or directly at
+  `http://localhost:8150/api`. They cover routing, extractor rejections, error mapping, auth,
+  migrations and constraints, because the server they talk to is the real one.
 - **Unit tests:** pure domain functions get plain `#[test]` unit tests next to the code. `cargo test`
-  needs no database or other running service.
-- **Integration tests** run against the Podman test pod (`scripts/pod_up.sh`, see `delivery`). The
-  pod runs the real server image, its PostgreSQL, and mocks for OIDC and the external APIs (such as
-  TMDB). The tests live in `test/`, send HTTP requests to `http://localhost:8150/api` with a token
-  from the mock OIDC provider, and check the status and the JSON body. They read persistence back
-  through the API. They cover routing, extractor rejections, error mapping, migrations and
-  constraints, because the server they talk to is the real one.
-- Each test creates its own data with unique values, so tests don't depend on order or on each
-  other, and nothing needs cleaning up.
-- Don't mock the database or add a test-only database setup to `cargo test`.
+  runs only these, and it needs no database or other running service.
+- Don't mock the database, and don't add a test-only database setup to `cargo test`.
 
 ## Before you finish
 
 - [ ] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass.
 - [ ] New migrations have only `up.sql`, and `src/schema.rs` is regenerated and committed with them.
 - [ ] No Diesel call runs outside `db::run`.
-- [ ] New routes are registered through `configure` and covered by an API test against the test pod.
+- [ ] New routes are registered through `configure` and covered by an e2e test against the test pod.
 - [ ] Every error path returns the shared JSON error shape, and nothing internal leaks.
