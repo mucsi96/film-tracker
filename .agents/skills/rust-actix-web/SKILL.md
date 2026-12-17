@@ -163,15 +163,16 @@ There is one `AppError` enum (`thiserror`) that implements `ResponseError`:
 
 ## Testing
 
-Follow the `testing` skill. Most server behavior is tested e2e, against the Podman test pod that
+Follow the `testing` skill. All server behavior is tested e2e, against the Podman test pod that
 `podman kube play` starts (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server image
 with its PostgreSQL and mocks for OIDC and the external APIs (such as TMDB).
 
 - **E2E tests** in `test/` reach the server through the UI or directly at
   `http://localhost:8150/api`. They cover routing, extractor rejections, error mapping, auth,
   migrations and constraints, because the server they talk to is the real one.
-- **Unit tests:** pure domain functions get plain `#[test]` unit tests next to the code. `cargo test`
-  runs only these, and it needs no database or other running service.
+- **Unit tests** are only for complex utilities, such as the sentence-to-row mapping or the TMDB
+  query plan. They are plain `#[test]` functions next to the code, and `cargo test` needs no database
+  or other running service. Handlers, store functions and wiring are covered e2e only.
 - Don't mock the database, and don't add a test-only database setup to `cargo test`.
 
 ## Before you finish
