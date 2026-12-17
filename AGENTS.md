@@ -11,6 +11,11 @@
 This repo uses [OpenSpec](https://github.com/Fission-AI/OpenSpec) with OpenCode as the tool.
 Specs live in `openspec/specs/` and proposals in `openspec/changes/`. Start a change with
 `openspec-propose`, implement it with `openspec-apply-change`, and finish with `openspec-archive-change`.
+
+Implementation goes one task at a time: one task (a `## N.` group in `tasks.md`) per session and per pull
+request. Apply checks that no PR for the change is still open, branches from an up-to-date `main`, implements
+only the next task, opens a PR and stops. After the PR is merged, start a new session for the next task.
+This is set in `openspec/config.yaml` (`rules.tasks`, `operations.apply` and the `lifecycle` gate).
 The OpenSpec workflow skills are committed in `.agents/skills/openspec*`. To refresh them after an
 OpenSpec upgrade, run `npx @fission-ai/openspec@latest update` and commit the result.
 

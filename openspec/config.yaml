@@ -13,24 +13,44 @@ context: |
   KISS, YAGNI (no speculative abstractions), deep modules, a functional core
   with an imperative shell, and TDD in vertical slices.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+# One task = one session = one pull request.
+# A "task" is one top-level numbered group in tasks.md (`## 1. ...`) with its
+# sub-checkboxes. The agent implements one task, opens a PR and stops. The next
+# task starts only in a new session, after a human has merged that PR.
+rules:
+  tasks:
+    - Each top-level numbered group (`## N. ...`) is one task. Each task is a vertical slice that can be reviewed and merged as its own pull request, and leaves main green.
+    - Order tasks so each one builds only on tasks before it. Avoid tasks that are only scaffolding or only tests.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Implement exactly one task, the first top-level group in tasks.md that still has unchecked items. Do not start any later group, even if it looks small.
+      - When that group's checkboxes are all ticked, run the tests, commit on the task branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - task <N> - <task title>". In the body, list the ticked items and say it is task N of M.
+      - Then stop. Report the PR URL and tell the user to review and merge it, then start the next task in a new session. Do not continue in this session, even if the user just says "continue"; ask them to open a new session instead.
+
+lifecycle:
+  actions:
+    one-task-per-pr-gate:
+      title: One task per session and pull request
+      description: Checks that the previous task's PR is merged and starts the next task on a fresh branch.
+      instructions: |
+        This is a standing instruction from the project owner. Pause and report
+        to the user, without changing files, if any check below fails.
+        1. If you already implemented or ticked a task in this session, stop.
+           Each task needs a new session.
+        2. Run `gh pr list --state open --search "<change-name> - task in:title"`.
+           If a PR for this change is open, stop. Tell the user to merge it
+           (or close it) first, and give its URL.
+        3. Make sure the working tree is clean. Then run
+           `git fetch origin && git switch main && git pull --ff-only`.
+           Merged PRs land on main, so its tasks.md shows the real progress.
+        4. Find task N, the first top-level group in tasks.md with unchecked
+           items. Create its branch with
+           `git switch -c openspec/<change-name>/task-<N>`.
+        5. Announce "Implementing task N of M: <task title>" and implement only
+           that task, following the apply guidance.
+  triggers:
+    - on: change.apply.before
+      action: one-task-per-pr-gate
+      mode: auto
