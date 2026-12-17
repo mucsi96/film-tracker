@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Film Tracker's testing strategy, based on the Testing Trophy. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the e2e suite in test/. Covers which layer a test belongs to, Vitest Browser Mode with the Playwright provider (never jsdom), vitest-browser-react, locators and `expect.element`, MSW at the network boundary, Actix Web + Diesel integration tests against real PostgreSQL, and what not to test. `vitest-testing` covers Vitest runner mechanics, `rust-testing` covers async Rust test mechanics, and `tdd` covers the red-green-refactor loop.
+description: Film Tracker's testing strategy, based on the Testing Trophy. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the e2e suite in test/. Covers which layer a test belongs to, Vitest Browser Mode with the Playwright provider (never jsdom), vitest-browser-react, locators and `expect.element`, MSW at the network boundary, server integration tests over HTTP against the Podman test pod, and what not to test. `vitest-testing` covers Vitest runner mechanics, `rust-testing` covers async Rust test mechanics, and `tdd` covers the red-green-refactor loop.
 ---
 
 # Testing: the Testing Trophy
@@ -122,20 +122,24 @@ test("filters the film list by genre", async () => {
 });
 ```
 
-### Server: mounted Actix app + real PostgreSQL
+### Server: HTTP tests against the Podman test pod
 
-Server integration tests build the real app through `configure` (see `rust-actix-web`), so they
-include the extractor configs, error mapping and routing. Each test gets a one-connection pool on the
-migrated PostgreSQL, inside a Diesel test transaction that is never committed. Requests go in
-through `actix_web::test`, and the test checks the status and the JSON body. To check persistence, read it back through the API, not with SQL,
-unless the contract is the database itself (a constraint or migration).
+Server integration tests run against the Podman test pod from the `delivery` skill
+(`scripts/pod_up.sh`). It runs the real server image, PostgreSQL and the mocks behind Traefik on
+`:8150`, and CI runs the same pod in its `test-e2e` job.
 
-Never replace PostgreSQL with SQLite, an in-memory store or a mocked trait. Locally, `DATABASE_URL`
-points at a disposable PostgreSQL. CI provides one (`delivery`).
+- The tests live in `test/`, in a Vitest project that runs in Node, next to the browser project for
+  e2e. They don't need a DOM, so this isn't a jsdom exception. They call `http://localhost:8150/api`
+  with `fetch` and a token from the mock OIDC provider.
+- Assert on the status and the JSON body. Check persistence by reading it back through the API, not
+  with SQL.
+- Each test creates its own data with unique values, so tests don't depend on order or on each other.
+- Never replace PostgreSQL with SQLite, an in-memory store or a mocked trait. `cargo test` runs only
+  unit tests and needs no running service.
 
 ## End-to-end tests (the tip)
 
-The `test/` suite is defined by the `delivery` skill. It also runs in Vitest Browser Mode with the
+The `test/` suite is defined by the `delivery` skill. Its e2e project also runs in Vitest Browser Mode with the
 Playwright provider, against the whole Podman pod: Traefik on `:8150`, the server image, PostgreSQL,
 the built client, and mocks for OIDC and the external APIs.
 
@@ -153,7 +157,7 @@ the built client, and mocks for OIDC and the external APIs.
 - [ ] Each new behavior or spec scenario has a test at the highest fast layer, and nothing duplicates it.
 - [ ] Tests assert on what users or callers observe. No assertions on internal state, call counts
       (unless the count is the contract) or private functions.
-- [ ] No `vi.mock` of our own modules. Network mocks go through MSW, and the database is real.
+- [ ] No `vi.mock` of our own modules. Network mocks go through MSW, and server tests use the pod's real database.
 - [ ] Every DOM assertion uses `await expect.element(...)` with accessible locators.
 - [ ] No jsdom or happy-dom, no snapshot tests (unless the output is a serialization), and no sleeps.
 - [ ] Test names describe behavior ("shows an empty state when no film matches"), not code

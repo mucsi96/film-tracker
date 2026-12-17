@@ -48,8 +48,8 @@ The project's own skills are committed:
   and Serde. It's the only Rust web stack covered by a Pluralsight path (Rust 2021). Follow it for
   every change in `server/`.
 - `.agents/skills/testing` is the testing strategy: the Testing Trophy, with Vitest Browser Mode and
-  the Playwright provider for the client, the extension and e2e, and Actix + real PostgreSQL for the
-  server. Follow it for every test.
+  the Playwright provider for the client, the extension and e2e, and HTTP tests against the Podman test
+  pod for the server. Follow it for every test.
 
 Follow the `delivery` skill for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
 When filling in its templates, use these Film Tracker values:

@@ -1,6 +1,6 @@
 ---
 name: rust-actix-web
-description: Film Tracker's server stack, Actix Web 4 on Tokio with Diesel (PostgreSQL) and Serde. Use when creating or changing anything in server/, including startup and `main`, routes, extractors, app state, middleware, error-to-HTTP mapping, JSON shapes, the Diesel pool, `schema.rs`, queries, migrations, `/healthz`, and the server's integration tests. Says how the stack fits together here; `rust-diesel`, `rust-serde`, `rust-tokio`, `rust-errors` and `rust-testing` go deeper on single topics.
+description: Film Tracker's server stack, Actix Web 4 on Tokio with Diesel (PostgreSQL) and Serde. Use when creating or changing anything in server/, including startup and `main`, routes, extractors, app state, middleware, error-to-HTTP mapping, JSON shapes, the Diesel pool, `schema.rs`, queries, migrations, `/healthz`, and the server's tests. Says how the stack fits together here; `rust-diesel`, `rust-serde`, `rust-tokio`, `rust-errors` and `rust-testing` go deeper on single topics.
 ---
 
 # Rust server: Actix Web + Tokio + Diesel + Serde
@@ -163,37 +163,24 @@ There is one `AppError` enum (`thiserror`) that implements `ResponseError`:
 
 ## Testing
 
-Follow the `testing` skill. For the server, the bulk of the tests are integration tests through the
-real `configure`, against a real PostgreSQL (`DATABASE_URL`):
+Follow the `testing` skill.
 
-- A shared test helper runs the migrations once per test binary (`std::sync::OnceLock`). Then, for
-  each test, it builds a pool with `max_size(1)` and a connection customizer whose `on_acquire`
-  calls `begin_test_transaction()`. Each test sees its own writes, and nothing is ever committed.
-- Requests go in through `actix_web::test`:
-
-```rust
-#[actix_web::test]
-async fn returns_404_for_an_unknown_film() {
-    let app = test::init_service(
-        App::new().app_data(web::Data::new(test_pool())).configure(configure),
-    ).await;
-    let req = test::TestRequest::get().uri("/films/00000000-0000-0000-0000-000000000000").to_request();
-    let res = test::call_service(&app, req).await;
-    assert_eq!(res.status(), StatusCode::NOT_FOUND);
-}
-```
-
-A test transaction can't show what other connections see after a commit. When that is the
-behavior under test, such as a concurrent capture racing a unique constraint, use a real committing
-pool with unique test data, and say so in the test.
-
-Don't mock the database. Pure domain functions get plain `#[test]` unit tests next to the code.
-External HTTP APIs, such as TMDB, are mocked at the network boundary in the e2e pod (`delivery`).
+- **Unit tests:** pure domain functions get plain `#[test]` unit tests next to the code. `cargo test`
+  needs no database or other running service.
+- **Integration tests** run against the Podman test pod (`scripts/pod_up.sh`, see `delivery`). The
+  pod runs the real server image, its PostgreSQL, and mocks for OIDC and the external APIs (such as
+  TMDB). The tests live in `test/`, send HTTP requests to `http://localhost:8150/api` with a token
+  from the mock OIDC provider, and check the status and the JSON body. They read persistence back
+  through the API. They cover routing, extractor rejections, error mapping, migrations and
+  constraints, because the server they talk to is the real one.
+- Each test creates its own data with unique values, so tests don't depend on order or on each
+  other, and nothing needs cleaning up.
+- Don't mock the database or add a test-only database setup to `cargo test`.
 
 ## Before you finish
 
 - [ ] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass.
 - [ ] New migrations have only `up.sql`, and `src/schema.rs` is regenerated and committed with them.
 - [ ] No Diesel call runs outside `db::run`.
-- [ ] New routes are registered through `configure` and covered by a mounted-app test.
+- [ ] New routes are registered through `configure` and covered by an API test against the test pod.
 - [ ] Every error path returns the shared JSON error shape, and nothing internal leaks.

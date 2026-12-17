@@ -11,8 +11,8 @@ context: |
   themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.
   Testing follows the testing skill (Testing Trophy): mostly integration tests on
   observable behavior. Frontend, extension and e2e tests run in Vitest Browser Mode
-  with the Playwright provider (not jsdom). Server tests run against a mounted
-  Actix app and a real PostgreSQL inside Diesel test transactions.
+  with the Playwright provider (not jsdom). Server integration tests are HTTP tests
+  against the Podman test pod.
   Chrome extension: Manifest V3, following the chrome-extensions skill.
   Every design, task list and implementation follows the architecture skill:
   KISS, YAGNI (no speculative abstractions), deep modules, a functional core
