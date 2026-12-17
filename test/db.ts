@@ -1,0 +1,104 @@
+// Node only: direct access to the test pod's PostgreSQL and the server's
+// storage directory, for arranging and resetting state.
+import { mkdir, readdir, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+const pool = new pg.Pool({
+  host: "localhost",
+  port: 8152,
+  database: "test",
+  user: "postgres",
+  password: "postgres",
+});
+
+/** Host directory the server's STORAGE_DIRECTORY is mounted from. */
+const storageDirectory = fileURLToPath(new URL("./storage", import.meta.url));
+
+export type FilmFixture = {
+  title: string;
+  year: number;
+  genres: string[];
+  /** Actor names in billing order. */
+  cast?: string[];
+  description?: string;
+  durationSeconds?: number;
+};
+
+/** Empties every app table (keeping Diesel's migration table) and the storage directory. */
+export async function resetState(): Promise<void> {
+  const { rows } = await pool.query<{ table_name: string }>(
+    `SELECT table_name FROM information_schema.tables
+     WHERE table_schema = 'film_tracker' AND table_name <> '__diesel_schema_migrations'`,
+  );
+  if (rows.length > 0) {
+    const tables = rows.map(({ table_name }) => `film_tracker."${table_name}"`).join(", ");
+    await pool.query(`TRUNCATE ${tables} RESTART IDENTITY CASCADE`);
+  }
+
+  // Empty, not delete: the directory is mounted into the server container.
+  await mkdir(storageDirectory, { recursive: true });
+  for (const entry of await readdir(storageDirectory)) {
+    await rm(`${storageDirectory}/${entry}`, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Inserts a film with its genres and cast, as a capture would store it.
+ * Program ids and TMDB person ids are assigned in insertion order; an actor
+ * already stored under the same name is reused.
+ */
+export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const {
+      rows: [{ id }],
+    } = await client.query<{ id: string }>(
+      `INSERT INTO film_tracker.films
+         (rtl_program_id, rtl_url, title, description, year, duration_seconds)
+       SELECT next_id, 'https://plus.rtl.de/video-tv/filme/film-p_' || next_id, $1, $2, $3, $4
+       FROM (SELECT coalesce(max(rtl_program_id), 0) + 1 AS next_id FROM film_tracker.films) AS next
+       RETURNING id`,
+      [film.title, film.description ?? null, film.year, film.durationSeconds ?? null],
+    );
+
+    for (const [position, name] of film.genres.entries()) {
+      await client.query(
+        `WITH genre AS (
+           INSERT INTO film_tracker.genres (name) VALUES ($2)
+           ON CONFLICT (name) DO UPDATE SET name = excluded.name
+           RETURNING id
+         )
+         INSERT INTO film_tracker.film_genres (film_id, genre_id, position)
+         SELECT $1, id, $3 FROM genre`,
+        [id, name, position],
+      );
+    }
+
+    for (const [billingOrder, name] of (film.cast ?? []).entries()) {
+      await client.query(
+        `WITH existing AS (
+           SELECT id FROM film_tracker.actors WHERE name = $2
+         ), created AS (
+           INSERT INTO film_tracker.actors (tmdb_person_id, name)
+           SELECT next_id, $2
+           FROM (SELECT coalesce(max(tmdb_person_id), 0) + 1 AS next_id FROM film_tracker.actors) AS next
+           WHERE NOT EXISTS (SELECT 1 FROM existing)
+           RETURNING id
+         )
+         INSERT INTO film_tracker.film_actors (film_id, actor_id, billing_order)
+         SELECT $1, id, $3 FROM (SELECT id FROM existing UNION ALL SELECT id FROM created) AS actor`,
+        [id, name, billingOrder],
+      );
+    }
+
+    await client.query("COMMIT");
+    return { id };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
