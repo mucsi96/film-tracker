@@ -3,7 +3,7 @@
 ## Context
 
 - The repo has no application code yet. `DESIGN.md`, `design/shadcn-theme.css` and the skills are all
-  there is. The `delivery` skill (PR #6) is the contract for CI, hosting and deployment. Its templates
+  there is. The `delivery` skill is the contract for CI, hosting and deployment. Its templates
   are copied, not rewritten.
 - The platform is described in the `p07` repo. Film Tracker is not registered there: it has no
   database schema, Key Vault, namespace, workload identity, app registrations, forward auth or volumes.
@@ -338,16 +338,35 @@ These follow learn-language, library and cooking exactly:
   re-created.
 - postgres-azure-backup mounts `film-tracker-backup` at `/app/storage/film-tracker`.
 
-### End-to-end tests
+### Testing
 
-The Podman test pod from the delivery skill also contains:
+Testing follows the `testing` skill. Every behavior is verified by e2e tests in `test/` against the
+Podman test pod, which `podman kube play` starts (`scripts/pod_up.sh`). Unit tests exist only for the
+complex utilities: the RTL+ parsers (Vitest), `sentences.split` (pytest) and the TMDB query plan
+(`cargo test`). There are no component tests and no MSW.
+
+Besides what the delivery skill puts in it (Traefik, PostgreSQL, the server image, mock OIDC and
+nginx for `client/dist`), the test pod contains:
 - the real NLP service image, since it is ours and deterministic;
-- a mock TMDB (search and credits);
-- a mock RTL+ static server with the player page, the program page, TTML segments and a poster.
+- a mock TMDB (search and credits) that answers by title: a match, a fallback match, no match, a slow
+  answer beyond the budget, and two films sharing an actor;
+- a mock RTL+ static server with player and program pages for each capture scenario, TTML segments,
+  and poster responses (an image, an HTML page, an unavailable path).
 
-Playwright launches Chromium with the unpacked extension. Requests to `https://plus.rtl.de/**` are
-routed to the mock with `context.route`. The test then clicks the action and checks the result in the
-SPA.
+The suite in `test/` has two Vitest projects:
+- browser tests in Browser Mode with the Playwright provider, against `http://localhost:8150`.
+  Extension tests load the unpacked extension and route `https://plus.rtl.de/**` to the mock with
+  `context.route`, in Vitest browser custom commands. Each test clicks the action and checks the
+  result in the toast and in the SPA;
+- API tests in Node, which call `http://localhost:8150/api` with `fetch` and a token from the mock
+  OIDC provider, or an extension key.
+
+Each test creates its own data with unique values, and the database is never reset. Until capture
+exists (task 7.2), catalog tests seed films through a helper that inserts rows into the pod's
+PostgreSQL with `podman exec`. "No films yet" needs an empty catalog, so it runs in a project that
+Vitest orders before all others (`sequence.groupOrder`), on the freshly started pod. The test for an
+unavailable NLP service pauses the NLP container and resumes it afterwards. It runs in a project
+ordered after all others, so it can't break captures in parallel tests.
 
 ### Work in other repositories
 
@@ -385,7 +404,7 @@ one-task-per-PR gate meaningful.
 
 The project is new, so there is no data to migrate.
 
-1. Merge PR #6.
+1. Merge the skills PR (#10).
 2. p07 apply.
 3. Deploy the NLP service, the API and the SPA through the pipeline.
 4. Create a key in the SPA.
