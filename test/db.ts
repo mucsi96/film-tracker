@@ -23,6 +23,8 @@ export type FilmFixture = {
   cast?: string[];
   description?: string;
   durationSeconds?: number;
+  /** Subtitle sentence texts in film order, two seconds apart. */
+  sentences?: string[];
 };
 
 /** Empties every app table (keeping Diesel's migration table) and the storage directory. */
@@ -41,6 +43,11 @@ export async function resetState(): Promise<void> {
   for (const entry of await readdir(storageDirectory)) {
     await rm(`${storageDirectory}/${entry}`, { recursive: true, force: true });
   }
+}
+
+/** Inserts a genre linked to no film, as one left behind by a re-capture. */
+export async function createGenre(name: string): Promise<void> {
+  await pool.query("INSERT INTO film_tracker.genres (name) VALUES ($1)", [name]);
 }
 
 /**
@@ -90,6 +97,14 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
          INSERT INTO film_tracker.film_actors (film_id, actor_id, billing_order)
          SELECT $1, id, $3 FROM (SELECT id FROM existing UNION ALL SELECT id FROM created) AS actor`,
         [id, name, billingOrder],
+      );
+    }
+
+    for (const [index, text] of (film.sentences ?? []).entries()) {
+      await client.query(
+        `INSERT INTO film_tracker.film_sentences (film_id, start_ms, end_ms, text)
+         VALUES ($1, $2, $2 + 1500, $3)`,
+        [id, index * 2000, text],
       );
     }
 
