@@ -2,6 +2,7 @@
 /.agents/skills/chrome-extensions
 /.agents/skills/clean-code
 /.agents/skills/codebase-design
+/.agents/skills/delivery
 /.agents/skills/frontend-design
 /.agents/skills/react-query
 /.agents/skills/rust-axum

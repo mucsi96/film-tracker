@@ -21,6 +21,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "delivery": {
+      "commit": "01e6093b3e8d5ae1e976470ab7b91afe0862b143",
+      "computedHash": "b3ecb2f138ee4d9e0f5f0e84a8e5f99ff2c5e7ec494bdac9cc875246fb63ace6",
+      "skillPath": "skills/delivery/SKILL.md",
+      "source": "mucsi96/delivery-skill",
+      "sourceType": "github"
+    },
     "frontend-design": {
       "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
       "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",

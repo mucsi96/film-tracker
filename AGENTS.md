@@ -38,11 +38,12 @@ principles: KISS, no over-engineering or premature design or optimization, DRY, 
 modular design, strategic programming, TDD, functional style and the Boy Scout Rule. It also says
 which wins when the installed skills disagree. Follow it for every change.
 
-The second committed skill, `.agents/skills/delivery`, is the CI, hosting, versioning and
-deployment contract: the GitHub Actions pipeline, `get-next-version` releases, GHCR images, the
-`rust-app` and `static-client-app` Helm charts, Azure Storage static hosting, Key Vault and the
-Podman E2E pod. It ships templates for the workflow and scripts. Use it for any change to
-`.github/`, `scripts/`, Dockerfiles or deployment.
+Follow the `delivery` skill for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
+When filling in its templates, use these Film Tracker values:
+
+- App name (replaces the `my-app` placeholder): `film-tracker`
+- Owner (replaces `OWNER`): `mucsi96`
+- The optional `extension/` (Chrome MV3) component is in scope.
 
 | Area | Skills | Source |
 | --- | --- | --- |
@@ -61,7 +62,7 @@ Podman E2E pod. It ships templates for the workflow and scripts. Use it for any 
 | Architecture | `software-design-philosophy` (deep modules, strategic programming), `clean-code` | wondelai/skills |
 | Architecture | `codebase-design` (deep-module vocabulary, used by `tdd`) | mattpocock/skills |
 | Architecture | `architecture` (house principles, committed) | this repo |
-| Delivery | `delivery` (CI, hosting, versioning, deployment, templates; committed) | this repo |
+| Delivery | `delivery` (CI, hosting, versioning, deployment, templates) | mucsi96/delivery-skill |
 
 ## Design
 
