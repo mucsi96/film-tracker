@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Film Tracker's testing strategy, based on the Testing Trophy and modelled on the learn-language e2e suite. Behavior is tested e2e against the Podman test pod (`podman kube play`), with state reset before every test, and the only other tests are unit tests for complex utilities. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the suite in test/. Covers the e2e harness (Vitest Browser Mode with the Playwright provider, `openApp` iframe, browser commands for database, sign-in and mocks), state reset, arranging data through the database, mock control endpoints, table assertions, unit tests for complex utilities, and what not to test.
+description: Film Tracker's testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`), with state reset before every test, and the only other tests are unit tests for complex utilities. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the suite in test/. Covers the e2e harness (Vitest Browser Mode with the Playwright provider, `openApp` iframe, browser commands for database, sign-in and mocks), state reset, arranging data through the database, mock control endpoints, table assertions, unit tests for complex utilities, and what not to test.
 ---
 
 # Testing: the Testing Trophy
@@ -10,8 +10,7 @@ description: Film Tracker's testing strategy, based on the Testing Trophy and mo
 Behavior is tested e2e against the **Podman test pod**. `podman kube play` starts it from
 `test/test-pod.yaml` (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server image,
 PostgreSQL and the built client behind Traefik on `:8150`. Only systems we don't own are mocked:
-OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. This is the approach of the
-learn-language suite, ported to Vitest Browser Mode.
+OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. The suite runs in Vitest Browser Mode.
 
 ```
         _______________

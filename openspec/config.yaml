@@ -9,7 +9,7 @@ context: |
   CI, hosting, versioning and deployment follow the delivery skill.
   Frontend: React with TanStack Query for all server state, and shadcn/ui
   themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.
-  Testing follows the testing skill (Testing Trophy, modelled on learn-language):
+  Testing follows the testing skill (Testing Trophy):
   behavior is tested e2e against the Podman test pod (podman kube play), in Vitest
   Browser Mode with the Playwright provider (not jsdom), with state reset before
   every test and data arranged through database commands. The only other tests are unit tests for complex utilities

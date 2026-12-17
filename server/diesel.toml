@@ -1,0 +1,7 @@
+[print_schema]
+file = "src/schema.rs"
+schema = "film_tracker"
+filter = { except_tables = ["__diesel_schema_migrations"] }
+
+[migrations_directory]
+dir = "migrations"
