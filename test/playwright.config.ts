@@ -14,6 +14,9 @@ export default defineConfig({
   reporter: ci ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://localhost:8150",
+    // Fixed, so tests can compare the dates and times the app formats.
+    locale: "en-GB",
+    timezoneId: "Europe/Berlin",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

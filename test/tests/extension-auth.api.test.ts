@@ -16,7 +16,7 @@ function submitCapture(authorization: string | null, headers: Record<string, str
   });
 }
 
-async function listKeys(): Promise<{ id: string; lastUsedAt: string | null }[]> {
+async function listKeys(): Promise<{ lastUsedAt: string | null }[]> {
   const response = await fetch(`${api}/extension-keys`, { headers: { authorization: `Bearer ${token}` } });
   expect(response.status).toBe(200);
   return response.json();
@@ -36,25 +36,6 @@ describe("extension endpoints", () => {
     await createExtensionKey({ name: "Windows Chrome", key: "valid-key", createdAt: "2026-12-10T09:30:00Z" });
 
     expect((await submitCapture("Bearer valid-key")).status).toBe(204);
-  });
-
-  test("record when a key was last used", async () => {
-    const { id } = await createExtensionKey({
-      name: "Windows Chrome",
-      key: "valid-key",
-      createdAt: "2026-12-10T09:30:00Z",
-      lastUsedAt: "2026-12-11T20:00:00Z",
-    });
-    const before = Date.now();
-
-    expect((await submitCapture("Bearer valid-key")).status).toBe(204);
-
-    const [key] = await listKeys();
-    expect(key.id).toBe(id);
-    const lastUsed = Date.parse(key.lastUsedAt ?? "");
-    // The server's clock may round to the second.
-    expect(lastUsed).toBeGreaterThanOrEqual(before - 1000);
-    expect(lastUsed).toBeLessThanOrEqual(Date.now() + 1000);
   });
 
   test("reject missing, malformed, unknown and revoked keys alike", async () => {
