@@ -3,14 +3,13 @@
 
 mod store;
 
-use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
 
 use crate::AppState;
 use crate::auth::ReadFilms;
-use crate::db::{self, DbPool};
+use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract::Query;
 
@@ -30,19 +29,19 @@ struct ListQuery {
 
 async fn list(
     _: ReadFilms,
-    State(pool): State<DbPool>,
+    DbConn(mut conn): DbConn,
     Query(ListQuery { q, genre }): Query<ListQuery>,
 ) -> Result<Json<Vec<Film>>, AppError> {
     let filter = store::Filter {
         text: non_blank(q),
         genre: non_blank(genre),
     };
-    let films = db::run(&pool, move |conn| Ok(store::list(conn, &filter)?)).await?;
+    let films = store::list(&mut conn, &filter).await?;
     Ok(Json(films))
 }
 
-async fn genres(_: ReadFilms, State(pool): State<DbPool>) -> Result<Json<Vec<String>>, AppError> {
-    let genres = db::run(&pool, |conn| Ok(store::genres(conn)?)).await?;
+async fn genres(_: ReadFilms, DbConn(mut conn): DbConn) -> Result<Json<Vec<String>>, AppError> {
+    let genres = store::genres(&mut conn).await?;
     Ok(Json(genres))
 }
 

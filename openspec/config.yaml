@@ -6,8 +6,9 @@ context: |
   Cross-cutting concerns are Tower layers and maintained crates (axum-jwt-auth
   for tokens, tower-sec-fetch for CSRF). Follow the server-stack skill, the axum skill and
   the other rust-* skills.
-  Persistence: Diesel 2 on PostgreSQL (r2d2 pool behind spawn_blocking, generated
-  schema.rs, embedded forward-only migrations), following the rust-diesel skill.
+  Persistence: Diesel 2 on PostgreSQL through diesel-async (AsyncPgConnection,
+  bb8 pool, generated schema.rs, embedded forward-only migrations), following
+  the rust-diesel skill.
   CI, hosting, versioning and deployment follow the delivery skill.
   Frontend: React with TanStack Query for all server state, and shadcn/ui
   themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.

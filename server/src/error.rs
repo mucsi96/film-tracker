@@ -2,7 +2,7 @@ use axum::Json;
 use axum::extract::rejection::QueryRejection;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use diesel::r2d2::PoolError;
+use diesel_async::pooled_connection::bb8::RunError;
 use serde::Serialize;
 use tokio::task::JoinError;
 
@@ -33,8 +33,9 @@ impl AppError {
     }
 }
 
-impl From<PoolError> for AppError {
-    fn from(error: PoolError) -> Self {
+/// No connection within the pool's timeout, or the database refused one.
+impl From<RunError> for AppError {
+    fn from(error: RunError) -> Self {
         Self::unavailable(error)
     }
 }

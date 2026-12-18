@@ -47,7 +47,7 @@ The project's own skills are committed:
   functional style and the Boy Scout Rule. It also says which wins when the installed skills
   disagree. Follow it for every change.
 - `.agents/skills/server-stack` holds the project's rules for `server/`: Axum 0.8 on Tokio, Hyper and
-  Tower, Diesel on PostgreSQL and Serde. Axum is chosen for its tight integration with Tokio, Hyper
+  Tower, Diesel (through `diesel-async`) on PostgreSQL and Serde. Axum is chosen for its tight integration with Tokio, Hyper
   and Tower, so cross-cutting concerns such as token validation (`axum-jwt-auth`) and CSRF
   (`tower-sec-fetch`) come from maintained crates instead of in-house code. The installed `axum` and
   `rust-axum` skills cover the framework itself. Follow it for every change in `server/`.
@@ -68,7 +68,7 @@ When filling in its templates, use these Film Tracker values:
 | Rust server stack | `server-stack` (project rules for Axum 0.8 + Tower + Diesel on PostgreSQL + Serde, committed) | this repo |
 | Axum | `axum` (Axum 0.8 API: routing, extractors, middleware, tower-http, 0.7 → 0.8 migration) | melonask/axum-skills |
 | Rust backend / Tokio | `rust-tokio`, `rust-axum`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
-| Rust database | `rust-diesel` (schema, models, queries, transactions, migrations, r2d2 pool) | uswuth/rustoria |
+| Rust database | `rust-diesel` (schema, models, queries, transactions, migrations; the server runs them through `diesel-async`, see `server-stack`) | uswuth/rustoria |
 | Rust JSON | `rust-serde` (Serde at the wire boundary, `try_from` validation) | rewrite-rs/skills |
 | React | `vercel-react-best-practices`, `vercel-composition-patterns` | vercel-labs/agent-skills |
 | Server state | `react-query` (TkDodo's guides) | umxr/react-query-skills |
