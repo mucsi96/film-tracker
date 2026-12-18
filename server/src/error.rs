@@ -11,8 +11,10 @@ pub enum AppError {
     BadRequest,
     #[error("missing or invalid access token")]
     Unauthorized,
-    #[error("access token lacks the required scope or role")]
+    #[error("access token lacks the required scope or role, or the CSRF token is missing")]
     Forbidden,
+    #[error("not found")]
+    NotFound,
     #[error("a dependency is unavailable: {0}")]
     Unavailable(Source),
     #[error("internal error: {0}")]
@@ -58,6 +60,7 @@ impl ResponseError for AppError {
             Self::BadRequest => StatusCode::BAD_REQUEST,
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::NotFound => StatusCode::NOT_FOUND,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -68,6 +71,7 @@ impl ResponseError for AppError {
             Self::BadRequest => "Bad request",
             Self::Unauthorized => "Unauthorized",
             Self::Forbidden => "Forbidden",
+            Self::NotFound => "Not found",
             Self::Unavailable(_) => {
                 tracing::warn!(error = %self);
                 "Service unavailable"

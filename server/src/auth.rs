@@ -139,15 +139,37 @@ impl FromRequest for ReadFilms {
     type Future = Pin<Box<dyn Future<Output = Result<Self, AppError>>>>;
 
     fn from_request(req: &HttpRequest, _: &mut Payload) -> Self::Future {
-        let auth = req.app_data::<web::Data<Auth>>().cloned();
-        let token = bearer_token(req);
-        Box::pin(async move {
-            let auth = auth.ok_or_else(|| AppError::internal("Auth is not registered"))?;
-            auth.authorize(&token.ok_or(AppError::Unauthorized)?, "readFilms")
-                .await?;
-            Ok(ReadFilms)
-        })
+        require_role(req, "readFilms", ReadFilms)
     }
+}
+
+/// Extracting it proves the caller may manage extension keys (role
+/// `manageExtensionKeys`). An extension key is not a platform token, so it never passes.
+pub struct ManageExtensionKeys;
+
+impl FromRequest for ManageExtensionKeys {
+    type Error = AppError;
+    type Future = Pin<Box<dyn Future<Output = Result<Self, AppError>>>>;
+
+    fn from_request(req: &HttpRequest, _: &mut Payload) -> Self::Future {
+        require_role(req, "manageExtensionKeys", ManageExtensionKeys)
+    }
+}
+
+/// Resolves to `proof` once the request's bearer token is valid and grants `role`.
+fn require_role<T: 'static>(
+    req: &HttpRequest,
+    role: &'static str,
+    proof: T,
+) -> Pin<Box<dyn Future<Output = Result<T, AppError>>>> {
+    let auth = req.app_data::<web::Data<Auth>>().cloned();
+    let token = bearer_token(req);
+    Box::pin(async move {
+        let auth = auth.ok_or_else(|| AppError::internal("Auth is not registered"))?;
+        auth.authorize(&token.ok_or(AppError::Unauthorized)?, role)
+            .await?;
+        Ok(proof)
+    })
 }
 
 fn bearer_token(req: &HttpRequest) -> Option<String> {

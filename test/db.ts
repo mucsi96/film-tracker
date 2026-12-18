@@ -50,6 +50,22 @@ export async function createGenre(name: string): Promise<void> {
   await pool.query("INSERT INTO film_tracker.genres (name) VALUES ($1)", [name]);
 }
 
+export type StoredExtensionKey = {
+  id: string;
+  name: string;
+  key_hash: Buffer;
+  created_at: Date;
+  last_used_at: Date | null;
+};
+
+/** Every column of every stored extension key, as the database holds it. */
+export async function getStoredExtensionKeys(): Promise<StoredExtensionKey[]> {
+  const { rows } = await pool.query<StoredExtensionKey>(
+    "SELECT * FROM film_tracker.extension_keys ORDER BY created_at",
+  );
+  return rows;
+}
+
 /**
  * Inserts a film with its genres and cast, as a capture would store it.
  * Program ids and TMDB person ids are assigned in insertion order; an actor
