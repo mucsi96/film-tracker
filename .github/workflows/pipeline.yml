@@ -52,7 +52,9 @@ jobs:
           tags: localhost/film-tracker-server:test
           outputs: type=docker,dest=/tmp/server-image.tar
           cache-from: type=gha,scope=server
-          cache-to: type=gha,mode=max,scope=server
+          # Pull requests read the main branch cache but do not write their own:
+          # PR-scoped entries can't be reused after merge and evict main's layers.
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=server' || '' }}
       - name: Upload server image
         uses: actions/upload-artifact@v7
         with:
