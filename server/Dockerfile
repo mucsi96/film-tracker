@@ -1,5 +1,5 @@
 # Keep the Rust version in step with server/rust-toolchain.toml.
-FROM docker.io/library/rust:1.99.1-bookworm AS build
+FROM docker.io/library/rust:1.100.0-bookworm AS build
 WORKDIR /src
 COPY . .
 RUN cargo build --release --locked
