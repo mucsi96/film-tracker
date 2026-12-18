@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent, useState } from "react"
 import { Film01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -11,10 +12,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Table,
@@ -55,13 +53,9 @@ function Toolbar({
 
   return (
     <div role="search" className="flex flex-wrap gap-3">
-      <Input
-        type="search"
-        aria-label="Search"
-        placeholder="Search title, cast or description"
-        className="max-w-md flex-1"
+      <SearchBox
         value={filters.q}
-        onChange={(event) => onChange({ ...filters, q: event.target.value })}
+        onChange={(q) => onChange({ ...filters, q })}
       />
       <NativeSelect
         aria-label="Genre"
@@ -79,6 +73,47 @@ function Toolbar({
         ))}
       </NativeSelect>
     </div>
+  )
+}
+
+/** How long typing has to pause before the search runs. */
+const SEARCH_DELAY_MS = 300
+
+/**
+ * Shows what is typed at once, but reports it, and so changes the URL and
+ * searches, only once typing pauses. A new `value` from outside, such as
+ * "Clear search" or going back, replaces the text.
+ */
+function SearchBox({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [text, setText] = useState(value)
+  const [reported, setReported] = useState(value)
+  if (value !== reported) {
+    setReported(value)
+    setText(value)
+  }
+
+  const report = useEffectEvent(onChange)
+  useEffect(() => {
+    if (text === value) return
+    const timer = setTimeout(() => report(text), SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [text, value])
+
+  return (
+    <Input
+      type="search"
+      aria-label="Search"
+      placeholder="Search title, cast or description"
+      className="max-w-md flex-1"
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+    />
   )
 }
 
