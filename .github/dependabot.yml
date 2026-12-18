@@ -25,6 +25,11 @@ updates:
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
     versioning-strategy: increase
+    ignore:
+      # typescript-eslint 8 requires TypeScript >=4.8.4 <6.1. Review when
+      # typescript-eslint supports a newer TypeScript.
+      - dependency-name: typescript
+        versions: [">=6.1"]
   - package-ecosystem: docker
     directory: /server
     patterns: ["*"]
