@@ -1,10 +1,10 @@
-import { describe, expect, test } from "vitest";
-import { commands, userEvent } from "vitest/browser";
-import { openApp, reloadApp, tableData } from "../app.ts";
+import { tableData } from "../app.ts";
+import { createFilm, createGenre } from "../db.ts";
+import { expect, test } from "../fixtures.ts";
 
-describe("film list", () => {
-  test("lists captured films, most recently captured first", async () => {
-    await commands.createFilm({
+test.describe("film list", () => {
+  test("lists captured films, most recently captured first", async ({ page }) => {
+    await createFilm({
       title: "Dune",
       year: 2021,
       genres: ["Science Fiction", "Action"],
@@ -12,11 +12,11 @@ describe("film list", () => {
       description: "Paul Atreides reist nach Arrakis.",
       durationSeconds: 9300,
     });
-    await commands.createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], durationSeconds: 6120 });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], durationSeconds: 6120 });
 
-    const app = await openApp("/");
+    await page.goto("/");
 
-    expect(await tableData(app.getByRole("table"))).toEqual([
+    expect(await tableData(page.getByRole("table"))).toEqual([
       {
         Poster: "",
         Title: "16 Blocks",
@@ -38,78 +38,74 @@ describe("film list", () => {
     ]);
   });
 
-  test("shows a poster placeholder for a film without a poster", async () => {
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+  test("shows a poster placeholder for a film without a poster", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
-    const app = await openApp("/");
+    await page.goto("/");
 
-    await expect
-      .element(app.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "No poster" }))
-      .toBeVisible();
+    await expect(page.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "No poster" })).toBeVisible();
   });
 
-  test("explains that films are added with the browser extension when there are none", async () => {
-    const app = await openApp("/");
+  test("explains that films are added with the browser extension when there are none", async ({ page }) => {
+    await page.goto("/");
 
-    await expect.element(app.getByText("No films yet")).toBeVisible();
-    await expect.element(app.getByText(/browser extension/)).toBeVisible();
+    await expect(page.getByText("No films yet")).toBeVisible();
+    await expect(page.getByText(/browser extension/)).toBeVisible();
   });
 });
 
-describe("search", () => {
-  test("narrows the list by title", async () => {
-    await commands.createFilm({
+test.describe("search", () => {
+  test("narrows the list by title", async ({ page }) => {
+    await createFilm({
       title: "The Royal Nanny - Ein königlicher Geheimauftrag",
       year: 2022,
       genres: ["Romantik"],
     });
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
-    const app = await openApp("/");
-    await userEvent.fill(app.getByRole("searchbox", { name: "Search" }), "royal");
+    await page.goto("/");
+    await page.getByRole("searchbox", { name: "Search" }).fill("royal");
 
-    await expect.element(app.getByRole("cell", { name: "Dune" })).not.toBeInTheDocument();
-    expect((await tableData(app.getByRole("table"))).map(({ Title }) => Title)).toEqual([
+    await expect(page.getByRole("cell", { name: "Dune" })).toHaveCount(0);
+    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual([
       "The Royal Nanny - Ein königlicher Geheimauftrag",
     ]);
   });
 
-  test("finds a film by an actor's name", async () => {
-    await commands.createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], cast: ["Bruce Willis"] });
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], cast: ["Zendaya"] });
+  test("finds a film by an actor's name", async ({ page }) => {
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], cast: ["Bruce Willis"] });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], cast: ["Zendaya"] });
 
-    const app = await openApp("/");
-    await userEvent.fill(app.getByRole("searchbox", { name: "Search" }), "willis");
+    await page.goto("/");
+    await page.getByRole("searchbox", { name: "Search" }).fill("willis");
 
-    await expect.element(app.getByRole("cell", { name: "Dune" })).not.toBeInTheDocument();
-    expect((await tableData(app.getByRole("table"))).map(({ Title }) => Title)).toEqual(["16 Blocks"]);
+    await expect(page.getByRole("cell", { name: "Dune" })).toHaveCount(0);
+    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual(["16 Blocks"]);
   });
 
-  test("shows that no films match and clears the search", async () => {
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+  test("shows that no films match and clears the search", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
-    const app = await openApp("/");
-    await userEvent.fill(app.getByRole("searchbox", { name: "Search" }), "titanic");
+    await page.goto("/");
+    await page.getByRole("searchbox", { name: "Search" }).fill("titanic");
 
-    await expect.element(app.getByText("No films match")).toBeVisible();
+    await expect(page.getByText("No films match")).toBeVisible();
 
-    await userEvent.click(app.getByRole("button", { name: "Clear search" }));
+    await page.getByRole("button", { name: "Clear search" }).click();
 
-    await expect.element(app.getByRole("searchbox", { name: "Search" })).toHaveValue("");
-    await expect.element(app.getByRole("cell", { name: "Dune" })).toBeVisible();
+    await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("");
+    await expect(page.getByRole("cell", { name: "Dune" })).toBeVisible();
   });
 });
 
-describe("genre filter", () => {
-  test("offers the genres of captured films, sorted", async () => {
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction", "Action"] });
-    await commands.createFilm({ title: "The Royal Nanny", year: 2022, genres: ["Romantik"] });
+test.describe("genre filter", () => {
+  test("offers the genres of captured films, sorted", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction", "Action"] });
+    await createFilm({ title: "The Royal Nanny", year: 2022, genres: ["Romantik"] });
 
-    const app = await openApp("/");
-    const genre = app.getByRole("combobox", { name: "Genre" });
+    await page.goto("/");
 
-    await expect.element(genre.getByRole("option", { name: "Romantik" })).toBeInTheDocument();
-    expect(optionLabels(genre.element() as HTMLSelectElement)).toEqual([
+    await expect(page.getByRole("combobox", { name: "Genre" }).getByRole("option")).toHaveText([
       "All genres",
       "Action",
       "Romantik",
@@ -117,48 +113,45 @@ describe("genre filter", () => {
     ]);
   });
 
-  test("does not offer a genre no film has any more", async () => {
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
-    await commands.createGenre("Abenteuer");
+  test("does not offer a genre no film has any more", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+    await createGenre("Abenteuer");
 
-    const app = await openApp("/");
-    const genre = app.getByRole("combobox", { name: "Genre" });
+    await page.goto("/");
 
-    await expect.element(genre.getByRole("option", { name: "Science Fiction" })).toBeInTheDocument();
-    expect(optionLabels(genre.element() as HTMLSelectElement)).toEqual(["All genres", "Science Fiction"]);
+    await expect(page.getByRole("combobox", { name: "Genre" }).getByRole("option")).toHaveText([
+      "All genres",
+      "Science Fiction",
+    ]);
   });
 
-  test("combines with the search text", async () => {
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction", "Action"] });
-    await commands.createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+  test("combines with the search text", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction", "Action"] });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
 
-    const app = await openApp("/");
-    await userEvent.selectOptions(app.getByRole("combobox", { name: "Genre" }), "Action");
-    await userEvent.fill(app.getByRole("searchbox", { name: "Search" }), "dune");
+    await page.goto("/");
+    await page.getByRole("combobox", { name: "Genre" }).selectOption("Action");
+    await page.getByRole("searchbox", { name: "Search" }).fill("dune");
 
-    await expect.element(app.getByRole("cell", { name: "16 Blocks" })).not.toBeInTheDocument();
-    expect((await tableData(app.getByRole("table"))).map(({ Title }) => Title)).toEqual(["Dune"]);
+    await expect(page.getByRole("cell", { name: "16 Blocks" })).toHaveCount(0);
+    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual(["Dune"]);
   });
 
-  test("keeps the genre and the search after a reload", async () => {
-    await commands.createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction", "Action"] });
-    await commands.createFilm({ title: "Dune - Der Wüstenplanet", year: 1984, genres: ["Science Fiction"] });
-    await commands.createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+  test("keeps the genre and the search after a reload", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction", "Action"] });
+    await createFilm({ title: "Dune - Der Wüstenplanet", year: 1984, genres: ["Science Fiction"] });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
 
-    let app = await openApp("/");
-    await userEvent.selectOptions(app.getByRole("combobox", { name: "Genre" }), "Action");
-    await userEvent.fill(app.getByRole("searchbox", { name: "Search" }), "dune");
-    await expect.element(app.getByRole("cell", { name: "16 Blocks" })).not.toBeInTheDocument();
+    await page.goto("/");
+    await page.getByRole("combobox", { name: "Genre" }).selectOption("Action");
+    await page.getByRole("searchbox", { name: "Search" }).fill("dune");
+    await expect(page.getByRole("cell", { name: "16 Blocks" })).toHaveCount(0);
 
-    app = await reloadApp();
+    await page.reload();
 
-    await expect.element(app.getByRole("combobox", { name: "Genre" })).toHaveValue("Action");
-    await expect.element(app.getByRole("searchbox", { name: "Search" })).toHaveValue("dune");
-    await expect.element(app.getByRole("cell", { name: "Dune", exact: true })).toBeVisible();
-    expect((await tableData(app.getByRole("table"))).map(({ Title }) => Title)).toEqual(["Dune"]);
+    await expect(page.getByRole("combobox", { name: "Genre" })).toHaveValue("Action");
+    await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("dune");
+    await expect(page.getByRole("cell", { name: "Dune", exact: true })).toBeVisible();
+    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual(["Dune"]);
   });
 });
-
-function optionLabels(select: HTMLSelectElement): string[] {
-  return [...select.options].map(({ label }) => label);
-}

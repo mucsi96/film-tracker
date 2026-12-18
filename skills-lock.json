@@ -35,6 +35,21 @@
       "source": "anthropics/skills",
       "sourceType": "github"
     },
+    "playwright-best-practices": {
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
+      "computedHash": "111e9d3e9d63dea34814120fb6583c0b28ee45371662801d8e8d8bdf4b05dcb0",
+      "skillPath": "playwright-best-practices/SKILL.md",
+      "source": "currents-dev/playwright-best-practices-skill",
+      "sourceType": "github"
+    },
+    "playwright-trace": {
+      "commit": "74b29298955d1c2f1142c88e5ee5cfca945357c8",
+      "computedHash": "210d363420d7215e7e54bfdd236fbac85e0945d40176c06c8ba32a42b9e4c1d6",
+      "ref": "main",
+      "skillPath": "packages/playwright-core/src/tools/skills/playwright-trace/SKILL.md",
+      "source": "microsoft/playwright",
+      "sourceType": "github"
+    },
     "react-query": {
       "commit": "f3a5a67685f72a1f052bfec873b4e3a0dfaf2d15",
       "computedHash": "c65de578a7728203883acee742bdff52dd41d7ad3f5854a432313b6d0f9f67d8",
@@ -140,11 +155,11 @@
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     },
-    "vitest-testing": {
-      "commit": "2b71758601adb4bf699199dc9b91d4b1e9b24f90",
-      "computedHash": "7c824855ea7f351d5cddbd09f52cdddb8f29f6b30a2ae3189ac5d71af7a08fa7",
-      "skillPath": "skills/vitest-testing/SKILL.md",
-      "source": "axross/skills",
+    "vitest": {
+      "commit": "33347c73b1227a4e15ee653fc4d617ac2e820b86",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d",
+      "skillPath": "skills/vitest/SKILL.md",
+      "source": "antfu/skills",
       "sourceType": "github"
     },
     "web-design-guidelines": {

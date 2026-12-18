@@ -3,15 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "npm run test:api && npm run test:ui",
+    "test:api": "vitest run",
+    "test:ui": "playwright test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
-    "@vitest/browser-playwright": "5.1.2",
     "pg": "8.23.1",
-    "playwright": "1.66.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }
