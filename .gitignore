@@ -1,9 +1,13 @@
 # skills:start
+/.agents/skills/accessibility
 /.agents/skills/chrome-extensions
 /.agents/skills/clean-code
 /.agents/skills/codebase-design
 /.agents/skills/delivery
 /.agents/skills/frontend-design
+/.agents/skills/playwright-best-practices
+/.agents/skills/playwright-core
+/.agents/skills/playwright-trace
 /.agents/skills/react-query
 /.agents/skills/rust-axum
 /.agents/skills/rust-best-practices
@@ -23,6 +27,7 @@
 /.agents/skills/test-behavior-not-implementation
 /.agents/skills/vercel-composition-patterns
 /.agents/skills/vercel-react-best-practices
+/.agents/skills/vitest
 /.agents/skills/vitest-testing
 /.agents/skills/web-design-guidelines
 # skills:end
@@ -31,6 +36,5 @@
 /test/node_modules/
 /test/storage/
 /test/test-results/
-/test/.vitest/
-/test/__traces__/
+/test/playwright-report/
 /client/dist/

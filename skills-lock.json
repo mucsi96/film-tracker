@@ -1,5 +1,12 @@
 {
   "skills": {
+    "accessibility": {
+      "commit": "afa8da942115f2961fdbfa80807ea0b232ff6c00",
+      "computedHash": "c668809f5df57feb87cc06f1bc37fb340d1d92e26bacb6edbeab9258d22e76a5",
+      "skillPath": "skills/accessibility/SKILL.md",
+      "source": "addyosmani/web-quality-skills",
+      "sourceType": "github"
+    },
     "chrome-extensions": {
       "commit": "f86bda736bdb4cf7391e097b74adb0c2c8b700d0",
       "computedHash": "802ef1e0135ebd69e0eec533914754ba8ed0f080af86e55400de6e7fb22e6bae",
@@ -33,6 +40,28 @@
       "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
       "skillPath": "skills/frontend-design/SKILL.md",
       "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "playwright-best-practices": {
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
+      "computedHash": "111e9d3e9d63dea34814120fb6583c0b28ee45371662801d8e8d8bdf4b05dcb0",
+      "skillPath": "playwright-best-practices/SKILL.md",
+      "source": "currents-dev/playwright-best-practices-skill",
+      "sourceType": "github"
+    },
+    "playwright-core": {
+      "commit": "0560e624476a14b9e5de2a25ebc71a22cdc8a3fc",
+      "computedHash": "4abf08aeedeeb728df8f386516608cd00e88ad2afe6cfe8c431bcf3f1158d364",
+      "skillPath": "core/SKILL.md",
+      "source": "testdino-hq/playwright-skill",
+      "sourceType": "github"
+    },
+    "playwright-trace": {
+      "commit": "74b29298955d1c2f1142c88e5ee5cfca945357c8",
+      "computedHash": "210d363420d7215e7e54bfdd236fbac85e0945d40176c06c8ba32a42b9e4c1d6",
+      "ref": "main",
+      "skillPath": "packages/playwright-core/src/tools/skills/playwright-trace/SKILL.md",
+      "source": "microsoft/playwright",
       "sourceType": "github"
     },
     "react-query": {
@@ -140,11 +169,11 @@
       "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     },
-    "vitest-testing": {
-      "commit": "2b71758601adb4bf699199dc9b91d4b1e9b24f90",
-      "computedHash": "7c824855ea7f351d5cddbd09f52cdddb8f29f6b30a2ae3189ac5d71af7a08fa7",
-      "skillPath": "skills/vitest-testing/SKILL.md",
-      "source": "axross/skills",
+    "vitest": {
+      "commit": "33347c73b1227a4e15ee653fc4d617ac2e820b86",
+      "computedHash": "bd95e41d66d76da9008893c9bc48c30f0a68f352cd2b00017767f5e4c129501d",
+      "skillPath": "skills/vitest/SKILL.md",
+      "source": "antfu/skills",
       "sourceType": "github"
     },
     "web-design-guidelines": {

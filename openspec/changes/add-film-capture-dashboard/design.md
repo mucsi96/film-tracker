@@ -203,8 +203,8 @@ The parsing code is pure functions over strings or `Document` and holds the RTL+
 The capture sends the subtitles as the ordered list of cues, each with `startMs`, `endMs` and `text`.
 Cue ids are only used in the extension, for de-duplication.
 
-These functions are tested in Vitest Browser Mode against trimmed HTML and TTML fixtures taken from
-real pages. Chrome API calls stay in a thin shell.
+These functions are tested with Vitest unit tests (`jsdom` environment, for `DOMParser`) against
+trimmed HTML and TTML fixtures taken from real pages. Chrome API calls stay in a thin shell.
 
 ### Films and series
 
@@ -353,21 +353,23 @@ nginx for `client/dist`), the test pod contains:
   and poster responses (an image, an HTML page, an unavailable path).
 
 Each mock has `POST /reset`. PostgreSQL and the mocks' control ports are published on the host for the
-test commands. Traefik on `:8150` stays the only entry point to the app.
+test helpers. Traefik on `:8150` stays the only entry point to the app.
 
-The suite in `test/` has two Vitest projects, run one file at a time:
-- `ui` tests in Browser Mode with the Playwright provider. `openApp` loads the app into an iframe, and
-  the tests drive it with role-based locators. Extension tests load the unpacked extension and route
-  `https://plus.rtl.de/**` to the mock with `context.route`, in browser commands. Each test clicks
-  the action and checks the result in the toast and in the SPA;
-- `api` tests in Node, which call `http://localhost:8150/api` with `fetch` and a token from the mock
-  OIDC provider, or an extension key.
+The suite in `test/` has two kinds of tests, run one at a time:
+- `ui` tests in Playwright Test (Chromium). They open the app as a real top-level page with
+  `page.goto` and drive it with role-based locators and web-first assertions. Extension tests use a
+  fixture that launches Chromium with `launchPersistentContext` and `--load-extension`, and route
+  `https://plus.rtl.de/**` to the mock with `context.route`. Each test clicks the action and checks
+  the result in the toast and in the SPA;
+- `api` tests in Vitest in Node, which call `http://localhost:8150/api` with `fetch` and a token from
+  the mock OIDC provider, or an extension key.
 
 Before every test, `resetState` truncates the `film_tracker` tables (except Diesel's migration table),
-empties poster storage and resets the mocks. `signIn` then stands in for the gateway with a real
-mock JWT. Tests arrange data with database commands such as `createFilm` and act through the UI or
-the API. They assert through the UI first, and with database commands for outcomes that are stored
-but not shown, such as sentences. The test for an unavailable NLP service pauses the NLP container
+empties poster storage and resets the mocks (a Playwright auto fixture, and a Vitest `beforeEach`).
+For `ui` tests, `signIn` then stands in for the gateway with a real mock JWT on the browser context.
+Tests arrange data with `db.ts` functions such as `createFilm` and act through the UI or the API.
+They assert through the UI first, and with `db.ts` functions for outcomes that are stored but not
+shown, such as sentences. The test for an unavailable NLP service pauses the NLP container
 and resumes it in `finally`.
 
 ### Work in other repositories

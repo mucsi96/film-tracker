@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Film Tracker's testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`), with state reset before every test, and the only other tests are unit tests for complex utilities. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the suite in test/. Covers the e2e harness (Vitest Browser Mode with the Playwright provider, `openApp` iframe, browser commands for database, sign-in and mocks), state reset, arranging data through the database, mock control endpoints, table assertions, unit tests for complex utilities, and what not to test.
+description: Film Tracker's testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`), with state reset before every test, and the only other tests are unit tests for complex utilities. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the suite in test/. Covers the e2e harness (Playwright Test for `ui` tests, a few Vitest `api` tests only for what the UI can't reach, fixtures for state reset and sign-in, Node helpers for database and mocks), state reset, arranging data through the database, mock control endpoints, semantic locators and the markup they need, table assertions, unit tests for complex utilities, and what not to test.
 ---
 
 # Testing: the Testing Trophy
@@ -10,7 +10,8 @@ description: Film Tracker's testing strategy, based on the Testing Trophy. Behav
 Behavior is tested e2e against the **Podman test pod**. `podman kube play` starts it from
 `test/test-pod.yaml` (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server image,
 PostgreSQL and the built client behind Traefik on `:8150`. Only systems we don't own are mocked:
-OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. The suite runs in Vitest Browser Mode.
+OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
+and `api` tests run in Vitest in Node.
 
 ```
         _______________
@@ -41,7 +42,13 @@ no MSW and no tests against a mounted server.
    tested. Test our use of them through behavior.
 5. **Specs drive tests.** Each OpenSpec scenario (`#### Scenario:`) maps to at least one test with a
    recognizable name. A scenario with no test is a gap.
-6. **Test first.** Use the `tdd` loop in vertical slices: one failing behavior test, then the minimal
+6. **Through the UI, not the API.** A behavior the SPA or the extension can show is tested in a `ui`
+   test, never also in an `api` test. `api` tests are few, and cover only what no UI can reach (see
+   "API tests" below).
+7. **Semantic markup, semantic locators.** Tests find elements the way assistive technology does,
+   by role and accessible name. The markup has to make that possible, so UI code follows the
+   `accessibility` skill. When a test can't find something by role, fix the markup, not the test.
+8. **Test first.** Use the `tdd` loop in vertical slices: one failing behavior test, then the minimal
    code to make it pass, then refactor. A compile error doesn't count as a red test.
 
 ## E2E suite (`test/`)
@@ -50,119 +57,146 @@ no MSW and no tests against a mounted server.
 
 ```
 test/
-  vitest.config.ts       # projects `ui` and `api`, run one file at a time
-  setup.ts               # beforeEach: commands.resetState(), then commands.signIn()
-  commands.ts            # browser commands, run in Node: database, sign-in, mocks
-  app.ts                 # openApp(), tableData(), command types
-  auth.ts                # real access token from the mock OIDC provider
+  playwright.config.ts   # `ui` tests: Chromium, one worker, baseURL http://localhost:8150
+  vitest.config.ts       # `api` tests: Node, one file at a time
+  fixtures.ts            # Playwright `test`: resets state before every test, signs the context in
+  api-setup.ts           # Vitest beforeEach: resetState()
+  db.ts                  # PostgreSQL and storage: resetState(), createFilm(), ...
+  auth.ts                # real access token from the mock OIDC provider, signIn()/signOut()
+  app.ts                 # tableData()
   tests/<feature>.ui.test.ts   # one file per feature or page
-  tests/<feature>.api.test.ts  # API contract: status codes, validation, auth, JSON
+  tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")
   test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/
 ```
 
+`npm test` runs `test:api` (`vitest run`), then `test:ui` (`playwright test`). Both share the pod's
+database, so they never run at the same time.
+
 ### How it runs
 
-- **One pod, one database, one file at a time** (`fileParallelism: false`). Each test is short, and
-  the reset makes every test independent, so it doesn't need parallelism.
-- **Reset before every test.** `resetState` is a browser command called from `beforeEach` in
-  `setup.ts`. It truncates every table in the `film_tracker` schema except Diesel's migration table,
+- **One pod, one database, one test at a time.** Playwright runs with `workers: 1`, and Vitest with
+  `fileParallelism: false`. Each test is short, and the reset makes every test independent, so it
+  doesn't need parallelism.
+- **Reset before every test.** `ui` tests import `test` and `expect` from `fixtures.ts`, whose auto
+  fixture calls `resetState()`. `api` tests get the same call from `beforeEach` in `api-setup.ts`.
+  `resetState()` truncates every table in the `film_tracker` schema except Diesel's migration table,
   empties the poster storage directory and calls `POST /reset` on every mock. Empty states then need
   no tricks.
-- **Opening the app.** Vitest runs the test inside the browser, so the app can't replace the test
-  page. `openApp(path)` loads `http://localhost:8150<path>` into a full-size iframe and returns
-  `page.frameLocator(...)`. Query and act through it with `app.getByRole(...)` and
-  `await expect.element(...)`. The `ui` project's Chromium runs with `--disable-web-security`, so
-  Vitest can read the cross-origin iframe. Use that flag only in this test browser.
-- **Node-side work goes in browser commands** (`commands.ts`, registered in `browser.commands`,
-  called with `commands` from `vitest/browser`). That covers database access with `pg`, tokens from
-  the mock OIDC provider, Playwright routes on the browser context, loading the extension, and mock
-  control. SQL, tokens and secrets never reach the browser bundle. Don't use the command context's
-  `page` to navigate, because that page runs Vitest itself.
-- **Identity.** The `signIn` command gets a real access token from the mock OIDC provider. It adds the
-  token to every `/api/**` request and answers `/oauth2/userinfo`, standing in for the gateway. The
-  server still verifies a real JWT. `signOut` removes both.
+- **Opening the app.** `ui` tests drive a real top-level page: `await page.goto("/films")`,
+  `page.reload()`, and role-based locators on `page`. There is no iframe and no relaxed browser
+  security, so CORS, cookies and storage behave as in production.
+- **Node-side work is plain imports.** Tests run in Node, so they call `db.ts`, `auth.ts` and mock
+  control helpers directly. SQL, tokens and secrets never reach the app's page.
+- **Identity.** The `fixtures.ts` `context` fixture calls `signIn(context)`. It gets a real access
+  token from the mock OIDC provider, adds it to every `/api/**` request with `context.route` and
+  answers `/oauth2/userinfo`, standing in for the gateway. The server still verifies a real JWT.
+  `signOut(context)` removes both. `api` tests send the token from `getAccessToken()` in the
+  `authorization` header.
 - **Ports.** Traefik on `:8150` is the only entry point to the app. PostgreSQL and each mock's
-  control port are also published on the host, but only for the test commands.
-- **CI.** `retry: 2` and `allowOnly: false` on CI. Traces are kept on failure
-  (`trace: { mode: 'retain-on-failure' }`), and CI uploads them (`delivery`). Read them before you
-  re-run anything.
+  control port are also published on the host, but only for the test helpers.
+- **CI.** Playwright uses `retries: 2` and `forbidOnly` on CI; Vitest uses `retry: 2` and
+  `allowOnly: false`. Playwright keeps a trace and a screenshot of each failed test in
+  `test-results/` and writes an HTML report to `playwright-report/`. CI uploads both (`delivery`).
+  Read the trace (`playwright-trace` skill) before you re-run anything.
 
 ### Writing tests
 
-- **Arrange through the database.** Commands such as `createFilm({...})` and `createExtensionKey(...)`
-  insert exactly the rows a test needs. Use readable fixed values: no random data, no fixtures shared
+- **Arrange through the database.** Functions in `db.ts` such as `createFilm({...})` and
+  `createExtensionKey(...)` insert exactly the rows a test needs. Use readable fixed values: no random data, no fixtures shared
   between tests.
-- **Act through the UI** for `ui` tests, or through HTTP with the token header for `api` tests. Never
-  call the API from a `ui` test to save clicks in the flow being tested.
+- **Act through the UI.** Never call the API from a `ui` test to save clicks in the flow being
+  tested.
 - **Assert through the UI first.** When the outcome is persisted but not shown, such as stored
-  sentences or a revoked key's hash, read it back with a database command (`getFilmSentences(id)`)
+  sentences or a revoked key's hash, read it back with a `db.ts` function (`getFilmSentences(id)`)
   and compare plain objects with `toEqual`.
-- **Tables:** `tableData(app.getByRole('table'))` returns one object per row, keyed by column header.
-  Assert the whole table with `toEqual` instead of checking cells one by one.
+- **Tables:** `tableData(page.getByRole('table'))` returns one object per row, keyed by column header
+  (`listedTitles` returns only the Title column). It reads by role only: `columnheader`, `row` and
+  `cell`. Assert the whole table with `await expect.poll(() => tableData(table)).toEqual([...])`,
+  which retries until the list settles, instead of checking cells one by one or waiting for a cell
+  to disappear first. A function polled this way must not throw, because `expect.poll` fails at once
+  on an exception instead of retrying.
 - **External systems** are mock containers (`mock_tmdb/`, `mock_rtl/`). Each has `POST /reset` and
   control endpoints that switch it into a scenario, such as `POST /test-failure` or a slow answer.
-  When the outgoing request itself is the behavior, the mock records requests, and a command reads
+  When the outgoing request itself is the behavior, the mock records requests, and a helper reads
   them back. Answers come from fixtures based on real responses.
 - **Our own services** in the pod, such as NLP, are real. To test them being unavailable, pause the
   container in the test and resume it in `finally`.
-- **Extension flows:** a command loads the unpacked extension and routes `https://plus.rtl.de/**` to
-  the RTL+ mock with `context.route`.
-- **Locators:** role-based and accessible only, in the order `getByRole` > `getByLabelText` >
-  `getByPlaceholder` > `getByText` > `getByTestId`. No CSS or XPath locators. If no accessible query
-  works, fix the markup's accessibility first.
-- **Waits:** always `await expect.element(...)`, which retries, or `expect.poll` for database state.
+- **Extension flows:** a fixture launches Chromium with `chromium.launchPersistentContext` and
+  `--load-extension` for the unpacked extension, finds the extension id from its service worker, and
+  routes `https://plus.rtl.de/**` to the RTL+ mock with `context.route`.
+- **Locators:** follow the `playwright-core` skill's `locator-strategy.md` (decision flowchart) and
+  `locators.md`. In short: `getByRole` with the accessible `name` for everything with a role
+  (buttons, links, headings, form fields, rows, cells, images, dialogs, options), then `getByLabel`,
+  then `getByText` for plain text that has no role (`{ exact: true }` for short text), and
+  `getByPlaceholder` only as a yellow flag. Scope by chaining from a parent role, such as
+  `page.getByRole('row', { name: /Dune/ }).getByRole('img', { name: 'No poster' })`. No
+  `getByTestId`, CSS or XPath: if no role-based query works, fix the markup (`accessibility`).
+  Keep a page's repeated locators as small named functions in the test file
+  (`const searchBox = (page) => page.getByRole('searchbox', { name: 'Search' })`), not page objects.
+- **Waits:** always Playwright's web-first assertions (`await expect(locator).toBeVisible()`,
+  `toHaveText`, `toHaveValue`, `toHaveCount(0)`), which retry, or `expect.poll` for table reads and
+  database state.
   Never sleep, and don't assert loading states, because they aren't reliable.
 - **Style:** one test per behavior, named after what the user sees or does ("imports a key and shows
   it once"). No assertion messages.
 
 ```ts
 // tests/film-list.ui.test.ts
-test("filters the film list by genre", async () => {
-  await commands.createFilm({ title: "Das Boot", year: 1981, genres: ["Drama"] });
-  await commands.createFilm({ title: "Toni Erdmann", year: 2016, genres: ["Komödie"] });
+import { tableData } from "../app.ts";
+import { createFilm } from "../db.ts";
+import { expect, test } from "../fixtures.ts";
 
-  const app = await openApp("/films");
-  await userEvent.selectOptions(app.getByRole("combobox", { name: "Genre" }), "Drama");
+test("filters the film list by genre", async ({ page }) => {
+  await createFilm({ title: "Das Boot", year: 1981, genres: ["Drama"] });
+  await createFilm({ title: "Toni Erdmann", year: 2016, genres: ["Komödie"] });
 
-  expect(await tableData(app.getByRole("table"))).toEqual([
-    { Title: "Das Boot", Year: "1981", Genres: "Drama" },
-  ]);
-  await expect.element(app.getByRole("combobox", { name: "Genre" })).toHaveValue("Drama");
+  await page.goto("/films");
+  await page.getByRole("combobox", { name: "Genre" }).selectOption("Drama");
+
+  await expect
+    .poll(() => tableData(page.getByRole("table")))
+    .toEqual([{ Title: "Das Boot", Year: "1981", Genres: "Drama" }]);
 });
 ```
 
 ```ts
-// vitest.config.ts (essentials)
+// playwright.config.ts (essentials)
 export default defineConfig({
-  test: {
-    fileParallelism: false,
-    retry: process.env.CI ? 2 : 0,
-    allowOnly: !process.env.CI,
-    projects: [
-      { extends: true, test: { name: "api", include: ["tests/**/*.api.test.ts"], environment: "node" } },
-      {
-        extends: true,
-        test: {
-          name: "ui",
-          include: ["tests/**/*.ui.test.ts"],
-          setupFiles: ["./setup.ts"],
-          browser: {
-            enabled: true,
-            headless: true,
-            provider: playwright({ launchOptions: { args: ["--disable-web-security"] } }),
-            instances: [{ browser: "chromium" }],
-            commands,
-            trace: { mode: "retain-on-failure", tracesDir: "test-results/traces" },
-          },
-        },
-      },
-    ],
-  },
+  testDir: "tests",
+  testMatch: "*.ui.test.ts",
+  workers: 1,
+  retries: process.env.CI ? 2 : 0,
+  forbidOnly: Boolean(process.env.CI),
+  use: { baseURL: "http://localhost:8150", trace: "retain-on-failure", screenshot: "only-on-failure" },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });
 ```
 
-The `api` project resets state in its own `beforeEach` by importing the same Node functions that
-the commands wrap.
+```ts
+// fixtures.ts
+export const test = base.extend<{ resetState: void }>({
+  resetState: [async ({}, use) => { await resetState(); await use(); }, { auto: true }],
+  context: async ({ context }, use) => { await signIn(context); await use(context); },
+});
+```
+
+### API tests
+
+`api` tests are plain Vitest tests in Node (`vitest.config.ts` with `environment: "node"`,
+`fileParallelism: false` and `setupFiles: ["./api-setup.ts"]`). They call
+`http://localhost:8150/api` with `fetch`. Expect only a handful per feature. Write one only when no
+UI can show the behavior:
+
+- **The server's own security checks.** `ui` tests stand in for the gateway with a valid token, so
+  rejections of a missing, malformed, tampered or wrongly signed token, a missing role, an extension
+  key on an owner endpoint, or a missing CSRF token can only be tested here.
+- **What a response must not contain**, such as subtitle sentences in the film list.
+- **HTTP details the UI hides**, such as caching headers or a body size limit.
+- **Requests no UI can send**, such as invalid capture payloads the extension would never build.
+
+Ordering, search, filters, validation messages, empty states and everything else a user sees are
+`ui` tests. When a later step adds the UI for a behavior first tested through the API, move the test
+to the UI in that step.
 
 ## Unit tests (complex utilities only)
 
@@ -171,8 +205,9 @@ through the pod would need many slow cases or couldn't pin down its edges. Examp
 parsers (JSON-LD, ISO 8601, TTML), cue de-duplication and ordering, sentence splitting and the TMDB
 query plan.
 
-- Client and extension: Vitest, a `*.test.ts` file next to the module, run in Browser Mode with the
-  Playwright provider, so parsers use the real `DOMParser`. The `test` script is `vitest run`.
+- Client and extension: Vitest, a `*.test.ts` file next to the module. Code that needs DOM APIs,
+  such as the parsers' `DOMParser`, runs in the `jsdom` environment. The `test` script is
+  `vitest run`.
 - Server: a `#[cfg(test)] mod tests` next to the code, with plain `#[test]`. `cargo test` needs no
   database or other running service.
 - Use table-driven cases for edge inputs. Use fixtures trimmed from real data, kept in `fixtures/`
@@ -191,13 +226,17 @@ type checker already rules out.
 
 - [ ] Every new feature and spec scenario has an e2e test through the pod, and no other test
       duplicates it.
+- [ ] `api` tests cover only what no UI can reach. Nothing an `api` test checks is visible in the
+      SPA or the extension.
 - [ ] Unit tests exist only for complex utilities. There are no component tests and no tests
       against a mounted server.
 - [ ] Each test arranges its own data after the reset and doesn't rely on another test.
 - [ ] Nothing we own is mocked. External systems are mock containers with `/reset`, and there is no
       MSW.
-- [ ] Locators are role-based. DOM assertions use `await expect.element(...)`, and tables are
-      compared with `tableData` and `toEqual`.
+- [ ] Locators are role-based with accessible names (`playwright-core` locator strategy). No test
+      IDs, CSS or XPath; missing roles or names were fixed in the markup (`accessibility`).
+- [ ] DOM assertions use Playwright's web-first `await expect(locator)...`, and tables are compared
+      with `expect.poll(() => tableData(...)).toEqual(...)`.
 - [ ] No sleeps, no loading-state assertions, no assertion messages and no snapshot tests (unless
       the output is a serialization).
-- [ ] SQL, tokens and Playwright-only calls live in browser commands, never in the browser bundle.
+- [ ] SQL and tokens live in the Node helpers (`db.ts`, `auth.ts`), never in the app's page.
