@@ -9,6 +9,7 @@ pub mod error;
 mod films;
 mod health;
 pub mod schema;
+pub mod storage;
 
 /// Registers every route. Used by `main` and shared with anything that builds the app.
 pub fn configure(cfg: &mut web::ServiceConfig) {

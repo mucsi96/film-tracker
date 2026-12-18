@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use actix_web::{App, HttpServer, web};
-use film_tracker_server::{auth::Auth, config::Config, configure, db};
+use film_tracker_server::{auth::Auth, config::Config, configure, db, storage::Storage};
 use tracing_actix_web::TracingLogger;
 
 #[actix_web::main]
@@ -62,11 +62,13 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
 
     let pool = web::Data::new(pool);
     let auth = web::Data::new(Auth::new(config.oidc_issuer, config.api_client_id)?);
+    let storage = web::Data::new(Storage::new(config.storage_directory));
     HttpServer::new(move || {
         App::new()
             .wrap(TracingLogger::default())
             .app_data(pool.clone())
             .app_data(auth.clone())
+            .app_data(storage.clone())
             .configure(configure)
     })
     .bind(("0.0.0.0", 8080))?
