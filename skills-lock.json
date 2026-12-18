@@ -7,6 +7,13 @@
       "source": "addyosmani/web-quality-skills",
       "sourceType": "github"
     },
+    "axum": {
+      "commit": "03aea77af3f930f3969ecd7dd0befda9c3852d41",
+      "computedHash": "bfae8da784fcff18ddd05003a311a8a490c80b47341abf3b4b379bcbb009b44e",
+      "skillPath": "SKILL.md",
+      "source": "melonask/axum-skills",
+      "sourceType": "github"
+    },
     "chrome-extensions": {
       "commit": "f86bda736bdb4cf7391e097b74adb0c2c8b700d0",
       "computedHash": "802ef1e0135ebd69e0eec533914754ba8ed0f080af86e55400de6e7fb22e6bae",

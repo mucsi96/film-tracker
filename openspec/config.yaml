@@ -4,7 +4,7 @@ skillsScope: project
 context: |
   Backend: Rust with Axum 0.8 on Tokio, Hyper and Tower, Serde for JSON.
   Cross-cutting concerns are Tower layers and maintained crates (axum-jwt-auth
-  for tokens, tower-sec-fetch for CSRF). Follow the rust-axum-server skill and
+  for tokens, tower-sec-fetch for CSRF). Follow the server-stack skill, the axum skill and
   the other rust-* skills.
   Persistence: Diesel 2 on PostgreSQL (r2d2 pool behind spawn_blocking, generated
   schema.rs, embedded forward-only migrations), following the rust-diesel skill.
