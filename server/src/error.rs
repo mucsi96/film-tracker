@@ -1,5 +1,5 @@
 use axum::Json;
-use axum::extract::rejection::QueryRejection;
+use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use diesel_async::pooled_connection::bb8::RunError;
@@ -17,6 +17,8 @@ pub enum AppError {
     Unauthorized,
     #[error("access token lacks the required scope or role")]
     Forbidden,
+    #[error("not found")]
+    NotFound,
     #[error("a dependency is unavailable: {0}")]
     Unavailable(Source),
     #[error("internal error: {0}")]
@@ -58,6 +60,18 @@ impl From<QueryRejection> for AppError {
     }
 }
 
+impl From<PathRejection> for AppError {
+    fn from(_: PathRejection) -> Self {
+        Self::BadRequest
+    }
+}
+
+impl From<JsonRejection> for AppError {
+    fn from(_: JsonRejection) -> Self {
+        Self::BadRequest
+    }
+}
+
 #[derive(Serialize)]
 struct ErrorBody {
     error: &'static str,
@@ -69,6 +83,7 @@ impl IntoResponse for AppError {
             Self::BadRequest => (StatusCode::BAD_REQUEST, "Bad request"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
+            Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
             Self::Unavailable(_) => {
                 tracing::warn!(error = %self);
                 (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")

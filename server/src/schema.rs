@@ -10,6 +10,16 @@ pub mod film_tracker {
     }
 
     diesel::table! {
+        film_tracker.extension_keys (id) {
+            id -> Uuid,
+            name -> Text,
+            key_hash -> Bytea,
+            created_at -> Timestamptz,
+            last_used_at -> Nullable<Timestamptz>,
+        }
+    }
+
+    diesel::table! {
         film_tracker.film_actors (film_id, billing_order) {
             film_id -> Uuid,
             actor_id -> Uuid,
@@ -65,6 +75,7 @@ pub mod film_tracker {
 
     diesel::allow_tables_to_appear_in_same_query!(
         actors,
+        extension_keys,
         film_actors,
         film_genres,
         film_sentences,
