@@ -6,6 +6,9 @@ publish = false
 
 [dependencies]
 actix-web = { version = "4", default-features = false, features = ["macros"] }
+azure_core = "1"
+azure_identity = "1"
+azure_security_keyvault_secrets = "1"
 diesel = { version = "2", default-features = false, features = ["postgres", "r2d2", "uuid"] }
 diesel_migrations = { version = "2", features = ["postgres"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }

@@ -97,6 +97,17 @@ spec:
           value: http://localhost:8153/default
         - name: API_CLIENT_ID
           value: mock-api-client-id
+        - name: STORAGE_DIRECTORY
+          value: /app/storage
+      # In rootless Podman the container's root is the host user, so the server
+      # can write to test/storage and resetState can empty what it wrote.
+      # Production runs it as 65532 on a volume owned by 65532.
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      volumeMounts:
+        - name: storage
+          mountPath: /app/storage
       livenessProbe:
         exec:
           command: ["/app/film-tracker-server", "--healthcheck"]
@@ -143,3 +154,7 @@ spec:
       hostPath:
         path: test/nginx.conf
         type: File
+    - name: storage
+      hostPath:
+        path: test/storage
+        type: DirectoryOrCreate

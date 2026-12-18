@@ -26,7 +26,7 @@ are no component tests and no MSW.
 
 ## 3. Deploy the film list to production
 
-- [ ] 3.1 Add publish-server, publish-client and deploy jobs, `scripts/deploy.sh`, `scripts/pull_kubeconfig.sh` and `scripts/prepare-client.mjs` (+ its test) from the delivery templates, with the `rust-app` release mounting PVC `film-tracker-pvc` (volume `film-tracker-app`) at `/app/storage` and setting `STORAGE_DIRECTORY`; mount a writable storage volume in the test pod too; pin chart versions from the chart index; verify the pipeline deploys on merge
+- [x] 3.1 Add publish-server, publish-client and deploy jobs, `scripts/deploy.sh`, `scripts/pull_kubeconfig.sh` and `scripts/prepare-client.mjs` (+ its test) from the delivery templates, with the `rust-app` release mounting PVC `film-tracker-pvc` (volume `film-tracker-app`) at `/app/storage` and setting `STORAGE_DIRECTORY`; mount a writable storage volume in the test pod too; pin chart versions from the chart index; verify the pipeline deploys on merge
 - [ ] 3.2 Make `/healthz` also fail when `STORAGE_DIRECTORY` is not writable; verify by starting the server container once with a read-only storage directory and seeing it stay unready, and verify the deployed pod is ready and the production SPA shows the empty film list after sign-in
 
 ## 4. Extension keys

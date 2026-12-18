@@ -55,7 +55,7 @@ fn healthcheck() -> std::io::Result<()> {
 }
 
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
-    let config = Config::from_env()?;
+    let config = Config::load().await?;
     let pool = db::connect(&config.database_url)?;
     // Before binding, so /healthz only answers once the migrations have run.
     db::run(&pool, db::migrate).await?;
