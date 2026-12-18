@@ -37,7 +37,7 @@ are no component tests and no MSW.
 
 ## 5. Chart for internal Python services (k8s-helm-charts PR)
 
-- [ ] 5.1 In `k8s-helm-charts`, add a `python-app` chart on the shared app library (non-root, read-only root filesystem, `/healthz` probes, like `rust-app`) whose HTTPRoute can be turned off, and publish it to the chart index; verify `helm template` with the route off renders no HTTPRoute, and tick this group in a Film Tracker PR that links the chart PR
+- [x] 5.1 In `k8s-helm-charts`, add a `python-app` chart on the shared app library (non-root, read-only root filesystem, `/healthz` probes, like `rust-app`) whose HTTPRoute can be turned off, and publish it to the chart index; verify `helm template` with the route off renders no HTTPRoute, and tick this group in a Film Tracker PR that links the chart PR
 
 ## 6. German sentence splitting service
 
