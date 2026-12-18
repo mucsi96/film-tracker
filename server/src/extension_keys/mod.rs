@@ -1,12 +1,17 @@
 //! Extension keys: the owner creates, lists and revokes the credentials the
 //! browser extension sends its captures with. A key value is shown once, at
-//! creation; only its SHA-256 is stored.
+//! creation; only its SHA-256 is stored. Extension endpoints authenticate
+//! with `ExtensionKeyHolder`.
 
 mod store;
 
+use axum::extract::{FromRef, FromRequestParts};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::routing::{delete, get};
 use axum::{Json, Router};
+use axum_extra::TypedHeader;
+use axum_extra::headers::{Authorization, authorization::Bearer};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
@@ -15,7 +20,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::ManageExtensionKeys;
-use crate::db::DbConn;
+use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract::{self, Path};
 
@@ -82,6 +87,32 @@ async fn revoke(
     match store::delete(&mut conn, id).await? {
         0 => Err(AppError::NotFound),
         _ => Ok(StatusCode::NO_CONTENT),
+    }
+}
+
+/// Extracting it proves the request carries an extension key that exists now,
+/// and records that the key was used. Every failure is the same
+/// `Unauthorized`, so a caller cannot tell a missing key from a revoked one.
+pub struct ExtensionKeyHolder;
+
+impl<S> FromRequestParts<S> for ExtensionKeyHolder
+where
+    DbPool: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        let TypedHeader(Authorization(bearer)) =
+            TypedHeader::<Authorization<Bearer>>::from_request_parts(parts, state)
+                .await
+                .map_err(|_| AppError::Unauthorized)?;
+        let DbConn(mut conn) = DbConn::from_request_parts(parts, state).await?;
+        if store::mark_used(&mut conn, &hash(bearer.token())).await? {
+            Ok(Self)
+        } else {
+            Err(AppError::Unauthorized)
+        }
     }
 }
 

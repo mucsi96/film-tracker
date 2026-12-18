@@ -43,6 +43,17 @@ pub async fn insert(
         .await
 }
 
+/// Records that the key with this hash was used now. Returns false when no
+/// key has this hash, so finding and touching the key is one statement.
+pub async fn mark_used(conn: &mut AsyncPgConnection, key_hash: &[u8]) -> QueryResult<bool> {
+    let updated =
+        diesel::update(extension_keys::table.filter(extension_keys::key_hash.eq(key_hash)))
+            .set(extension_keys::last_used_at.eq(diesel::dsl::now))
+            .execute(conn)
+            .await?;
+    Ok(updated > 0)
+}
+
 /// Returns how many keys were deleted: 0 when none has this id.
 pub async fn delete(conn: &mut AsyncPgConnection, id: Uuid) -> QueryResult<usize> {
     diesel::delete(extension_keys::table.find(id))
