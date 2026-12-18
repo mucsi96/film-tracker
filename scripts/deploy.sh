@@ -49,7 +49,9 @@ helm show chart mucsi96/static-client-app --version "$staticClientAppChartVersio
 
 echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 
-# No CPU limit: on a small node it only throttles startup. The memory request
+# No CPU limit: on a small node it only throttles startup. The chart sets
+# none by default; `--set resources.limits.cpu=null` would render `cpu: null`,
+# which Helm 4's server-side apply reads as a limit of 0. The memory request
 # and limit are the delivery template's starting point for a Rust API, until the
 # idle working set of the first deployed pod is measured; the limit bounds the
 # process. The storage volume is p07's `film-tracker-app` hostPath volume.
@@ -75,7 +77,6 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set resources.requests.memory=64Mi \
     --set resources.requests.cpu=25m \
     --set resources.limits.memory=256Mi \
-    --set resources.limits.cpu=null \
     --wait
 
 echo "Updating client gateway using static-client-app chart $staticClientAppChartVersion"
