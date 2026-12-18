@@ -76,6 +76,24 @@ test.describe("search", () => {
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["The Royal Nanny - Ein königlicher Geheimauftrag"]);
   });
 
+  test("searches once typing pauses, not on every keystroke", async ({ page }) => {
+    await createFilm({ title: "The Royal Nanny", year: 2022, genres: ["Romantik"] });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+    await page.goto("/");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "The Royal Nanny"]);
+    const searchedFor: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === "/api/films") searchedFor.push(url.searchParams.get("q") ?? "");
+    });
+
+    await searchBox(page).pressSequentially("royal", { delay: 50 });
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["The Royal Nanny"]);
+    expect(searchedFor).toEqual(["royal"]);
+    expect(new URL(page.url()).searchParams.get("q")).toBe("royal");
+  });
+
   test("finds a film by an actor's name", async ({ page }) => {
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], cast: ["Bruce Willis"] });
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], cast: ["Zendaya"] });
