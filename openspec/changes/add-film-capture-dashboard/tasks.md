@@ -2,8 +2,11 @@
 
 Testing follows the `testing` skill. Every behavior is
 verified by e2e tests in `test/` against the Podman test pod (`podman kube play`): `ui` tests in
-Playwright Test, and `api` tests in Vitest that call `http://localhost:8150/api`. State is reset
-before every test, and each test arranges its data through the `db.ts` functions. Unit tests are written only for the complex utilities named below. There
+Playwright Test with role-based locators, and a few `api` tests in Vitest that call
+`http://localhost:8150/api`, only for what no UI can reach (the server's own token, key and CSRF
+checks, what a response must not contain, HTTP details the UI hides, and requests no UI can send).
+A behavior first tested through the API moves to a `ui` test in the step that adds its UI. State is
+reset before every test, and each test arranges its data through the `db.ts` functions. Unit tests are written only for the complex utilities named below. There
 are no component tests and no MSW.
 
 ## 1. Film list, end to end in CI
@@ -12,7 +15,7 @@ are no component tests and no MSW.
 - [x] 1.2 Add the Podman test pod, `scripts/pod_up.sh` / `pod_down.sh`, `scripts/install_dependencies.sh`, `rust-toolchain.toml`, `.nvmrc` and `test/` from the delivery templates (mock OIDC, PostgreSQL, Traefik, the server image, nginx for `client/dist`). In `test/`, set up the harness from the `testing` skill: `ui` and `api` projects run one file at a time, `openApp`, `tableData`, the `signIn`/`signOut` commands with a real token from the mock OIDC provider, a `resetState` command run before every test (truncate the `film_tracker` tables except Diesel's migration table, empty poster storage, reset the mocks), and a `createFilm` command that inserts a film with its genres and cast into the pod's PostgreSQL (published on a host port for the tests); verify `scripts/pod_up.sh` brings every container to healthy and `npm test` in `test/` runs
 - [x] 1.3 Implement `GET /api/films?q=&genre=` and `GET /api/genres` with platform JWT validation (signature, issuer, audience, expiry, role `readFilms`), test-first with API tests against the pod: ordering, genres and cast in billing order per film, case-insensitive search over title, description and actor names, genre filter, genre list without genres no film has, combination of both, no sentence text in responses, request without a valid JWT rejected
 - [x] 1.4 Add `client/` (React, Vite `base: './'`, TanStack Query, shadcn/ui themed from `design/shadcn-theme.css`) with the film list page: poster placeholder, title, year, genres, duration, cast, empty state, "no films match" state, search box and genre select kept in the URL; test-first with `ui` tests against the pod for each `film-catalog` UI scenario, comparing the list with `tableData`
-- [x] 1.4a Move the `ui` tests from Vitest Browser Mode to Playwright Test (`playwright.config.ts`, a `fixtures.ts` that resets state and signs the browser context in, `page.goto` instead of the `openApp` iframe, no `--disable-web-security`, no browser commands), keep the `api` tests on Vitest in Node, and update the `testing` skill; verify `npm test` in `test/` passes against the pod
+- [x] 1.4a Move the `ui` tests from Vitest Browser Mode to Playwright Test (`playwright.config.ts`, a `fixtures.ts` that resets state and signs the browser context in, `page.goto` instead of the `openApp` iframe, no `--disable-web-security`, no browser commands), keep on Vitest in Node only the `api` tests no UI can replace (subtitles absent from the response, token rejections) and move the rest to `ui` tests, rewrite the `ui` tests with role-based locators (`playwright-core` locator strategy) and make the empty-state titles headings, and update the `testing` skill; verify `npm test` in `test/` passes against the pod
 - [ ] 1.5 Add `.github/workflows/pipeline.yml` (check-server, build-server-image, build-client, test-e2e only; no publish or deploy yet; test-e2e runs `npm test` in `test/` and uploads `test/test-results` and `test/playwright-report`) and `.github/dependabot.yml`; verify the pipeline is green on the PR
 
 ## 2. Register Film Tracker on the platform (p07 PR)
@@ -28,9 +31,9 @@ are no component tests and no MSW.
 
 ## 4. Extension keys
 
-- [ ] 4.1 Add the `extension_keys` migration and `GET/POST/DELETE /api/extension-keys` (role `manageExtensionKeys`, CSRF), storing only SHA-256 hashes; test-first with API tests against the pod: key shown once, empty name rejected, list shows name/created/last used, an extension key cannot call these endpoints
+- [ ] 4.1 Add the `extension_keys` migration and `GET/POST/DELETE /api/extension-keys` (role `manageExtensionKeys`, CSRF), storing only SHA-256 hashes; test-first with API tests against the pod for an extension key calling these endpoints, a missing CSRF token and only the hash being stored (read back with a `db.ts` function), and for key shown once, empty name rejected and the list (name/created/last used) until 4.3 moves those to `ui` tests
 - [ ] 4.2 Add the extractor that authenticates extension endpoints by bearer key (identical rejection for missing, malformed, unknown and revoked keys, updates `last_used_at`) and a placeholder `POST /api/extension/films` that only authenticates; test-first with API tests against the pod for every `extension-auth` rejection scenario, `last_used_at` shown in the key list, and the `film-catalog` scenario "Request with an extension key is rejected"
-- [ ] 4.3 Add the "Extension keys" page in the SPA (create with copy-once dialog, list, revoke with confirmation); test-first with browser e2e tests against the pod: create a key and see it once, use it against `POST /api/extension/films`, revoke it with confirmation, and see the revoked key rejected
+- [ ] 4.3 Add the "Extension keys" page in the SPA (create with copy-once dialog, list, revoke with confirmation); test-first with `ui` tests against the pod: create a key and see it once, an empty name rejected, the list with name/created/last used, use it against `POST /api/extension/films`, revoke it with confirmation, and see the revoked key rejected; remove the 4.1 `api` tests these replace
 
 ## 5. Chart for internal Python services (k8s-helm-charts PR)
 

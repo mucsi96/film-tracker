@@ -50,7 +50,7 @@ The project's own skills are committed:
   and Serde. It's the only Rust web stack covered by a Pluralsight path (Rust 2021). Follow it for
   every change in `server/`.
 - `.agents/skills/testing` is the testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`):
-  UI tests in Playwright Test and API tests in Vitest, with state reset before every test. The only other tests are unit tests for complex utilities, client and server alike.
+  UI tests in Playwright Test with semantic (role-based) locators, and a few API tests in Vitest for what no UI can reach, with state reset before every test. The only other tests are unit tests for complex utilities, client and server alike.
   Follow it for every test.
 
 Follow the `delivery` skill for any change to `.github/`, `scripts/`, Dockerfiles or deployment.
@@ -72,8 +72,10 @@ When filling in its templates, use these Film Tracker values:
 | UI / design | `shadcn` | shadcn/ui (official) |
 | UI / design | `frontend-design` | anthropics/skills |
 | UI / design | `web-design-guidelines` | vercel-labs/agent-skills |
+| UI / design | `accessibility` (WCAG 2.2, semantic markup that role-based tests can find) | addyosmani/web-quality-skills |
 | Testing | `testing` (Testing Trophy: e2e against the Podman test pod, unit tests only for complex utilities, committed) | this repo |
 | Testing | `playwright-best-practices` (Playwright Test: locators, assertions, fixtures, extensions, CI) | currents-dev/playwright-best-practices-skill |
+| Testing | `playwright-core` (its `locator-strategy.md` is the reference for semantic locators) | testdino-hq/playwright-skill |
 | Testing | `playwright-trace` (reading Playwright traces from the CLI, official) | microsoft/playwright |
 | Testing | `vitest` (Vitest runner, config, mocking; generated from the Vitest docs) | antfu/skills |
 | Testing | `tdd` (red-green-refactor) | mattpocock/skills |

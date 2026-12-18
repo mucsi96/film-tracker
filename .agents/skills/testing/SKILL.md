@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Film Tracker's testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`), with state reset before every test, and the only other tests are unit tests for complex utilities. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the suite in test/. Covers the e2e harness (Playwright Test for `ui` tests, Vitest in Node for `api` tests, fixtures for state reset and sign-in, Node helpers for database and mocks), state reset, arranging data through the database, mock control endpoints, table assertions, unit tests for complex utilities, and what not to test.
+description: Film Tracker's testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`), with state reset before every test, and the only other tests are unit tests for complex utilities. Use before writing, reviewing or planning tests anywhere in the repo, whether React client, Chrome extension, Rust server or the suite in test/. Covers the e2e harness (Playwright Test for `ui` tests, a few Vitest `api` tests only for what the UI can't reach, fixtures for state reset and sign-in, Node helpers for database and mocks), state reset, arranging data through the database, mock control endpoints, semantic locators and the markup they need, table assertions, unit tests for complex utilities, and what not to test.
 ---
 
 # Testing: the Testing Trophy
@@ -42,7 +42,13 @@ no MSW and no tests against a mounted server.
    tested. Test our use of them through behavior.
 5. **Specs drive tests.** Each OpenSpec scenario (`#### Scenario:`) maps to at least one test with a
    recognizable name. A scenario with no test is a gap.
-6. **Test first.** Use the `tdd` loop in vertical slices: one failing behavior test, then the minimal
+6. **Through the UI, not the API.** A behavior the SPA or the extension can show is tested in a `ui`
+   test, never also in an `api` test. `api` tests are few, and cover only what no UI can reach (see
+   "API tests" below).
+7. **Semantic markup, semantic locators.** Tests find elements the way assistive technology does,
+   by role and accessible name. The markup has to make that possible, so UI code follows the
+   `accessibility` skill. When a test can't find something by role, fix the markup, not the test.
+8. **Test first.** Use the `tdd` loop in vertical slices: one failing behavior test, then the minimal
    code to make it pass, then refactor. A compile error doesn't count as a red test.
 
 ## E2E suite (`test/`)
@@ -59,7 +65,7 @@ test/
   auth.ts                # real access token from the mock OIDC provider, signIn()/signOut()
   app.ts                 # tableData()
   tests/<feature>.ui.test.ts   # one file per feature or page
-  tests/<feature>.api.test.ts  # API contract: status codes, validation, auth, JSON
+  tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")
   test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/
 ```
 
@@ -98,13 +104,17 @@ database, so they never run at the same time.
 - **Arrange through the database.** Functions in `db.ts` such as `createFilm({...})` and
   `createExtensionKey(...)` insert exactly the rows a test needs. Use readable fixed values: no random data, no fixtures shared
   between tests.
-- **Act through the UI** for `ui` tests, or through HTTP with the token header for `api` tests. Never
-  call the API from a `ui` test to save clicks in the flow being tested.
+- **Act through the UI.** Never call the API from a `ui` test to save clicks in the flow being
+  tested.
 - **Assert through the UI first.** When the outcome is persisted but not shown, such as stored
   sentences or a revoked key's hash, read it back with a `db.ts` function (`getFilmSentences(id)`)
   and compare plain objects with `toEqual`.
-- **Tables:** `tableData(page.getByRole('table'))` returns one object per row, keyed by column header.
-  Assert the whole table with `toEqual` instead of checking cells one by one.
+- **Tables:** `tableData(page.getByRole('table'))` returns one object per row, keyed by column header
+  (`listedTitles` returns only the Title column). It reads by role only: `columnheader`, `row` and
+  `cell`. Assert the whole table with `await expect.poll(() => tableData(table)).toEqual([...])`,
+  which retries until the list settles, instead of checking cells one by one or waiting for a cell
+  to disappear first. A function polled this way must not throw, because `expect.poll` fails at once
+  on an exception instead of retrying.
 - **External systems** are mock containers (`mock_tmdb/`, `mock_rtl/`). Each has `POST /reset` and
   control endpoints that switch it into a scenario, such as `POST /test-failure` or a slow answer.
   When the outgoing request itself is the behavior, the mock records requests, and a helper reads
@@ -114,11 +124,18 @@ database, so they never run at the same time.
 - **Extension flows:** a fixture launches Chromium with `chromium.launchPersistentContext` and
   `--load-extension` for the unpacked extension, finds the extension id from its service worker, and
   routes `https://plus.rtl.de/**` to the RTL+ mock with `context.route`.
-- **Locators:** role-based and accessible only, in the order `getByRole` > `getByLabel` >
-  `getByPlaceholder` > `getByText` > `getByTestId`. No CSS or XPath locators. If no accessible query
-  works, fix the markup's accessibility first.
+- **Locators:** follow the `playwright-core` skill's `locator-strategy.md` (decision flowchart) and
+  `locators.md`. In short: `getByRole` with the accessible `name` for everything with a role
+  (buttons, links, headings, form fields, rows, cells, images, dialogs, options), then `getByLabel`,
+  then `getByText` for plain text that has no role (`{ exact: true }` for short text), and
+  `getByPlaceholder` only as a yellow flag. Scope by chaining from a parent role, such as
+  `page.getByRole('row', { name: /Dune/ }).getByRole('img', { name: 'No poster' })`. No
+  `getByTestId`, CSS or XPath: if no role-based query works, fix the markup (`accessibility`).
+  Keep a page's repeated locators as small named functions in the test file
+  (`const searchBox = (page) => page.getByRole('searchbox', { name: 'Search' })`), not page objects.
 - **Waits:** always Playwright's web-first assertions (`await expect(locator).toBeVisible()`,
-  `toHaveText`, `toHaveValue`, `toHaveCount(0)`), which retry, or `expect.poll` for database state.
+  `toHaveText`, `toHaveValue`, `toHaveCount(0)`), which retry, or `expect.poll` for table reads and
+  database state.
   Never sleep, and don't assert loading states, because they aren't reliable.
 - **Style:** one test per behavior, named after what the user sees or does ("imports a key and shows
   it once"). No assertion messages.
@@ -136,10 +153,9 @@ test("filters the film list by genre", async ({ page }) => {
   await page.goto("/films");
   await page.getByRole("combobox", { name: "Genre" }).selectOption("Drama");
 
-  await expect(page.getByRole("cell", { name: "Toni Erdmann" })).toHaveCount(0);
-  expect(await tableData(page.getByRole("table"))).toEqual([
-    { Title: "Das Boot", Year: "1981", Genres: "Drama" },
-  ]);
+  await expect
+    .poll(() => tableData(page.getByRole("table")))
+    .toEqual([{ Title: "Das Boot", Year: "1981", Genres: "Drama" }]);
 });
 ```
 
@@ -164,9 +180,23 @@ export const test = base.extend<{ resetState: void }>({
 });
 ```
 
+### API tests
+
 `api` tests are plain Vitest tests in Node (`vitest.config.ts` with `environment: "node"`,
 `fileParallelism: false` and `setupFiles: ["./api-setup.ts"]`). They call
-`http://localhost:8150/api` with `fetch`.
+`http://localhost:8150/api` with `fetch`. Expect only a handful per feature. Write one only when no
+UI can show the behavior:
+
+- **The server's own security checks.** `ui` tests stand in for the gateway with a valid token, so
+  rejections of a missing, malformed, tampered or wrongly signed token, a missing role, an extension
+  key on an owner endpoint, or a missing CSRF token can only be tested here.
+- **What a response must not contain**, such as subtitle sentences in the film list.
+- **HTTP details the UI hides**, such as caching headers or a body size limit.
+- **Requests no UI can send**, such as invalid capture payloads the extension would never build.
+
+Ordering, search, filters, validation messages, empty states and everything else a user sees are
+`ui` tests. When a later step adds the UI for a behavior first tested through the API, move the test
+to the UI in that step.
 
 ## Unit tests (complex utilities only)
 
@@ -196,13 +226,17 @@ type checker already rules out.
 
 - [ ] Every new feature and spec scenario has an e2e test through the pod, and no other test
       duplicates it.
+- [ ] `api` tests cover only what no UI can reach. Nothing an `api` test checks is visible in the
+      SPA or the extension.
 - [ ] Unit tests exist only for complex utilities. There are no component tests and no tests
       against a mounted server.
 - [ ] Each test arranges its own data after the reset and doesn't rely on another test.
 - [ ] Nothing we own is mocked. External systems are mock containers with `/reset`, and there is no
       MSW.
-- [ ] Locators are role-based. DOM assertions use Playwright's web-first `await expect(locator)...`,
-      and tables are compared with `tableData` and `toEqual`.
+- [ ] Locators are role-based with accessible names (`playwright-core` locator strategy). No test
+      IDs, CSS or XPath; missing roles or names were fixed in the markup (`accessibility`).
+- [ ] DOM assertions use Playwright's web-first `await expect(locator)...`, and tables are compared
+      with `expect.poll(() => tableData(...)).toEqual(...)`.
 - [ ] No sleeps, no loading-state assertions, no assertion messages and no snapshot tests (unless
       the output is a serialization).
 - [ ] SQL and tokens live in the Node helpers (`db.ts`, `auth.ts`), never in the app's page.

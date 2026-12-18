@@ -9,9 +9,12 @@ context: |
   CI, hosting, versioning and deployment follow the delivery skill.
   Frontend: React with TanStack Query for all server state, and shadcn/ui
   themed from DESIGN.md (design/shadcn-theme.css). Do not hard-code colors.
+  Markup is semantic and accessible (accessibility skill), so UI tests can find
+  every element by role and accessible name.
   Testing follows the testing skill (Testing Trophy):
   behavior is tested e2e against the Podman test pod (podman kube play), UI tests
-  in Playwright Test and API tests in Vitest (Node), with state reset before
+  in Playwright Test with role-based locators, and API tests in Vitest (Node)
+  only for what no UI can reach, with state reset before
   every test and data arranged through the test/db.ts functions. The only other tests are unit tests for complex utilities
   (Vitest on the client and extension, cargo test on the server). No component tests, no MSW.
   Chrome extension: Manifest V3, following the chrome-extensions skill.

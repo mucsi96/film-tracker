@@ -1,6 +1,11 @@
-import { tableData } from "../app.ts";
+import type { Page } from "@playwright/test";
+import { listedTitles, tableData } from "../app.ts";
 import { createFilm, createGenre } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+
+const filmTable = (page: Page) => page.getByRole("table");
+const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
+const genreSelect = (page: Page) => page.getByRole("combobox", { name: "Genre" });
 
 test.describe("film list", () => {
   test("lists captured films, most recently captured first", async ({ page }) => {
@@ -16,26 +21,28 @@ test.describe("film list", () => {
 
     await page.goto("/");
 
-    expect(await tableData(page.getByRole("table"))).toEqual([
-      {
-        Poster: "",
-        Title: "16 Blocks",
-        Year: "2006",
-        Genres: "Action",
-        Duration: "1 h 42 min",
-        Cast: "",
-        Description: "",
-      },
-      {
-        Poster: "",
-        Title: "Dune",
-        Year: "2021",
-        Genres: "Science Fiction, Action",
-        Duration: "2 h 35 min",
-        Cast: "Timothée Chalamet, Rebecca Ferguson",
-        Description: "Paul Atreides reist nach Arrakis.",
-      },
-    ]);
+    await expect
+      .poll(() => tableData(filmTable(page)))
+      .toEqual([
+        {
+          Poster: "",
+          Title: "16 Blocks",
+          Year: "2006",
+          Genres: "Action",
+          Duration: "1 h 42 min",
+          Cast: "",
+          Description: "",
+        },
+        {
+          Poster: "",
+          Title: "Dune",
+          Year: "2021",
+          Genres: "Science Fiction, Action",
+          Duration: "2 h 35 min",
+          Cast: "Timothée Chalamet, Rebecca Ferguson",
+          Description: "Paul Atreides reist nach Arrakis.",
+        },
+      ]);
   });
 
   test("shows a poster placeholder for a film without a poster", async ({ page }) => {
@@ -49,8 +56,8 @@ test.describe("film list", () => {
   test("explains that films are added with the browser extension when there are none", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByText("No films yet")).toBeVisible();
-    await expect(page.getByText(/browser extension/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No films yet" })).toBeVisible();
+    await expect(page.getByText(/added with the Film Tracker browser extension/)).toBeVisible();
   });
 });
 
@@ -64,12 +71,9 @@ test.describe("search", () => {
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
     await page.goto("/");
-    await page.getByRole("searchbox", { name: "Search" }).fill("royal");
+    await searchBox(page).fill("royal");
 
-    await expect(page.getByRole("cell", { name: "Dune" })).toHaveCount(0);
-    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual([
-      "The Royal Nanny - Ein königlicher Geheimauftrag",
-    ]);
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["The Royal Nanny - Ein königlicher Geheimauftrag"]);
   });
 
   test("finds a film by an actor's name", async ({ page }) => {
@@ -77,24 +81,47 @@ test.describe("search", () => {
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], cast: ["Zendaya"] });
 
     await page.goto("/");
-    await page.getByRole("searchbox", { name: "Search" }).fill("willis");
+    await searchBox(page).fill("willis");
 
-    await expect(page.getByRole("cell", { name: "Dune" })).toHaveCount(0);
-    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual(["16 Blocks"]);
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks"]);
+  });
+
+  test("finds a film by its description, ignoring case", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], description: "Ein Wüstenplanet." });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], description: "Ein Zeuge in New York." });
+
+    await page.goto("/");
+    await searchBox(page).fill("WÜSTEN");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+  });
+
+  test("treats wildcard characters as plain text", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+    await createFilm({ title: "100% Wolf", year: 2020, genres: ["Animation"] });
+
+    await page.goto("/");
+    await searchBox(page).fill("0%");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["100% Wolf"]);
+
+    await searchBox(page).fill("_");
+
+    await expect(page.getByRole("heading", { name: "No films match" })).toBeVisible();
   });
 
   test("shows that no films match and clears the search", async ({ page }) => {
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
     await page.goto("/");
-    await page.getByRole("searchbox", { name: "Search" }).fill("titanic");
+    await searchBox(page).fill("titanic");
 
-    await expect(page.getByText("No films match")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No films match" })).toBeVisible();
 
     await page.getByRole("button", { name: "Clear search" }).click();
 
-    await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("");
-    await expect(page.getByRole("cell", { name: "Dune" })).toBeVisible();
+    await expect(searchBox(page)).toHaveValue("");
+    await expect(page.getByRole("cell", { name: "Dune", exact: true })).toBeVisible();
   });
 });
 
@@ -105,7 +132,7 @@ test.describe("genre filter", () => {
 
     await page.goto("/");
 
-    await expect(page.getByRole("combobox", { name: "Genre" }).getByRole("option")).toHaveText([
+    await expect(genreSelect(page).getByRole("option")).toHaveText([
       "All genres",
       "Action",
       "Romantik",
@@ -119,10 +146,17 @@ test.describe("genre filter", () => {
 
     await page.goto("/");
 
-    await expect(page.getByRole("combobox", { name: "Genre" }).getByRole("option")).toHaveText([
-      "All genres",
-      "Science Fiction",
-    ]);
+    await expect(genreSelect(page).getByRole("option")).toHaveText(["All genres", "Science Fiction"]);
+  });
+
+  test("lists only the films with the selected genre", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction", "Action"] });
+    await createFilm({ title: "The Royal Nanny", year: 2022, genres: ["Romantik"] });
+
+    await page.goto("/");
+    await genreSelect(page).selectOption("Action");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
   });
 
   test("combines with the search text", async ({ page }) => {
@@ -130,11 +164,10 @@ test.describe("genre filter", () => {
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
 
     await page.goto("/");
-    await page.getByRole("combobox", { name: "Genre" }).selectOption("Action");
-    await page.getByRole("searchbox", { name: "Search" }).fill("dune");
+    await genreSelect(page).selectOption("Action");
+    await searchBox(page).fill("dune");
 
-    await expect(page.getByRole("cell", { name: "16 Blocks" })).toHaveCount(0);
-    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
   });
 
   test("keeps the genre and the search after a reload", async ({ page }) => {
@@ -143,15 +176,14 @@ test.describe("genre filter", () => {
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
 
     await page.goto("/");
-    await page.getByRole("combobox", { name: "Genre" }).selectOption("Action");
-    await page.getByRole("searchbox", { name: "Search" }).fill("dune");
-    await expect(page.getByRole("cell", { name: "16 Blocks" })).toHaveCount(0);
+    await genreSelect(page).selectOption("Action");
+    await searchBox(page).fill("dune");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
 
     await page.reload();
 
-    await expect(page.getByRole("combobox", { name: "Genre" })).toHaveValue("Action");
-    await expect(page.getByRole("searchbox", { name: "Search" })).toHaveValue("dune");
-    await expect(page.getByRole("cell", { name: "Dune", exact: true })).toBeVisible();
-    expect((await tableData(page.getByRole("table"))).map(({ Title }) => Title)).toEqual(["Dune"]);
+    await expect(genreSelect(page)).toHaveValue("Action");
+    await expect(searchBox(page)).toHaveValue("dune");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
   });
 });
