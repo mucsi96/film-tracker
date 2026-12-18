@@ -28,11 +28,14 @@ pub struct AppState {
 /// Every route. Used by `main` and shared with anything that builds the app.
 pub fn app(state: AppState) -> Router {
     // Browsers send Fetch Metadata the page cannot forge, so requests another
-    // site makes with the user's gateway session are rejected (CSRF).
+    // site makes with the user's gateway session are rejected (CSRF). The
+    // capture endpoint is called from the extension's origin; it carries no
+    // session, only an extension key, so it is allowed. The layer sees paths
+    // without the `/api` prefix.
     let api = Router::new()
         .merge(films::routes())
         .merge(extension_keys::routes())
-        .layer(SecFetchLayer::default());
+        .layer(SecFetchLayer::default().allowing([films::CAPTURE_PATH]));
     Router::new()
         .merge(health::routes())
         .nest("/api", api)
