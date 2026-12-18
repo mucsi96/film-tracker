@@ -215,6 +215,10 @@ query plan.
   next to the test.
 - Don't unit test components, hooks, handlers, store functions, thin wrappers, constants or code that
   only wires things together. The e2e suite covers those.
+- Don't test the server's router in process (`tower::ServiceExt::oneshot`, `Router::into_service`)
+  even though the installed `axum`, `rust-axum` and `rust-testing` skills suggest it. Routing,
+  middleware, extractors and error mapping are tested e2e against the pod, where the real image,
+  gateway stand-in and database run.
 
 ## Static analysis (the base)
 

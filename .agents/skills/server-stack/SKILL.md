@@ -1,6 +1,6 @@
 ---
 name: server-stack
-description: Film Tracker's project rules for server/ (Axum 0.8 on Tokio and Tower, Diesel on PostgreSQL, Serde). Use when creating or changing anything in server/, including startup, state, auth, CSRF, error mapping, the Diesel pool, queries, migrations, `/healthz` and the server's tests. Holds only this project's decisions; the installed `axum` (Axum 0.8 API), `rust-axum` (review checks), `rust-diesel`, `rust-serde`, `rust-tokio`, `rust-errors` and `rust-testing` skills cover the libraries.
+description: Film Tracker's project rules for server/ (Axum 0.8 on Tokio and Tower, Diesel through diesel-async on PostgreSQL, Serde). Use when creating or changing anything in server/, including startup, state, auth, CSRF, error mapping, the database pool and connections, queries, migrations, `/healthz` and the server's tests. Holds only this project's decisions, and says which advice in the installed `axum`, `rust-axum`, `rust-diesel` and `rust-testing` skills does not apply here; those skills cover the libraries.
 ---
 
 # Server stack: project rules
@@ -16,9 +16,21 @@ connection pool or runtime.
 | Database | `diesel` 2 (`postgres_backend`) with `diesel-async` (`AsyncPgConnection` on `tokio-postgres`, `bb8` pool), embedded `diesel_migrations`. No libpq |
 | Errors | one `thiserror` enum, `AppError` |
 
-For Axum APIs, use the `axum` skill. Its examples use `sqlx` pools, but here the database is
-`diesel-async`. For layer order and rejection review, use `rust-axum`. The
-`architecture` skill applies: features are folders, domain logic is pure, and I/O stays at the edges.
+For Axum APIs, use the `axum` skill. For layer order and rejection review, use `rust-axum`. For
+the schema, query DSL and migrations, use `rust-diesel`. The `architecture` skill applies: features
+are folders, domain logic is pure, and I/O stays at the edges.
+
+## Overrides
+
+Where an installed skill disagrees with this one, this one wins:
+
+| Installed advice | Here instead |
+| --- | --- |
+| `rust-diesel`: r2d2 pool, `PgConnection`, queries in `spawn_blocking` | `diesel-async`: `bb8` pool, `AsyncPgConnection` from `DbConn`, `diesel_async::RunQueryDsl` (see "Database access is async") |
+| `rust-diesel`: migrations with `down.sql` | `up.sql` only; migrations are forward-only |
+| `axum`: `sqlx::PgPool` in examples of state and extractors | `DbPool` (diesel-async `bb8`) in `AppState`, `DbConn` in handlers |
+| `axum` (`references/testing.md`), `rust-axum`, `rust-testing`: test the router in process with `tower::ServiceExt::oneshot` | No mounted-router tests. Server behavior is tested e2e against the Podman test pod (`testing`) |
+| `axum`: `axum::extract::Json`, `Path`, `Query` in handlers | The wrappers in `extract.rs`, so rejections are `AppError` JSON |
 
 ## Choosing a crate
 

@@ -13,7 +13,10 @@ These are the house rules. Installed skills go deeper on single topics:
 | Test-first loop and good tests | `tdd`, plus `testing` for the Testing Trophy and where each test goes |
 | Naming, small functions, error handling, Boy Scout Rule | `clean-code` |
 
-When one of those skills disagrees with this one, this one wins.
+When one of those skills disagrees with this one, this one wins. The same holds for every committed
+project skill (`architecture`, `server-stack`, `testing`, `delivery`): it wins over an installed
+third-party skill on the same topic. Installed skills are general and pinned as published, so they
+aren't edited. The project skill names the advice it overrides instead.
 
 ## The principles
 

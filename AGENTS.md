@@ -38,7 +38,10 @@ npx skills install
 ```
 
 Add a skill with `npx skills add <owner/repo> --skill <name> -p -y`, and update them with
-`npx skills update -p`. Don't edit installed skills or their `.gitignore` block by hand.
+`npx skills update -p`. Don't edit installed skills or their `.gitignore` block by hand. When an
+installed skill gives advice that doesn't fit this project, the committed project skill for that
+area wins and names the advice it overrides (for example, `server-stack` for `rust-diesel` and
+`axum`).
 
 The project's own skills are committed:
 
