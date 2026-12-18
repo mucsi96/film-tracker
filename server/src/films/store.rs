@@ -1,6 +1,7 @@
 use diesel::dsl::exists;
-use diesel::prelude::*;
 use diesel::sql_types::{Array, Integer, Nullable, Text, Uuid};
+use diesel::{ExpressionMethods, QueryDsl, QueryResult, QueryableByName};
+use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use crate::schema::film_tracker::{film_genres, genres};
@@ -53,15 +54,16 @@ ORDER BY f.captured_at DESC, f.id
 ";
 
 /// Most recently captured first.
-pub fn list(conn: &mut PgConnection, filter: &Filter) -> QueryResult<Vec<Film>> {
+pub async fn list(conn: &mut AsyncPgConnection, filter: &Filter) -> QueryResult<Vec<Film>> {
     diesel::sql_query(LIST_SQL)
         .bind::<Nullable<Text>, _>(filter.text.as_deref().map(contains_pattern))
         .bind::<Nullable<Text>, _>(filter.genre.as_deref())
         .load(conn)
+        .await
 }
 
 /// Genres linked to at least one film, so one a re-capture left behind is not offered.
-pub fn genres(conn: &mut PgConnection) -> QueryResult<Vec<String>> {
+pub async fn genres(conn: &mut AsyncPgConnection) -> QueryResult<Vec<String>> {
     genres::table
         .filter(exists(
             film_genres::table.filter(film_genres::genre_id.eq(genres::id)),
@@ -69,6 +71,7 @@ pub fn genres(conn: &mut PgConnection) -> QueryResult<Vec<String>> {
         .select(genres::name)
         .order(genres::name)
         .load(conn)
+        .await
 }
 
 /// An `ILIKE` pattern matching `text` anywhere, with its wildcards taken literally.

@@ -11,11 +11,10 @@ axum-extra = { version = "0.12", features = ["typed-header"] }
 azure_core = "1"
 azure_identity = "1"
 azure_security_keyvault_secrets = "1"
-diesel = { version = "2", default-features = false, features = ["postgres", "r2d2", "uuid"] }
-diesel_migrations = { version = "2", features = ["postgres"] }
+diesel = { version = "2", default-features = false, features = ["postgres_backend", "uuid"] }
+diesel-async = { version = "0.10", features = ["postgres", "bb8", "migrations"] }
+diesel_migrations = "2"
 jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto"] }
-# Builds libpq into the binary, so the distroless image needs no system libpq.
-pq-sys = { version = "0.7", features = ["bundled"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
