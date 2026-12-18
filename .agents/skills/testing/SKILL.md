@@ -38,7 +38,7 @@ no MSW and no tests against a mounted server.
 3. **Mock only systems we don't own.** That means the OIDC provider and the external APIs, as
    containers in the pod. Never mock our server, our database, our own modules, React Query, the
    router or shadcn/ui, and don't use MSW.
-4. **Don't test other people's code.** React, TanStack Query, Actix, Diesel and shadcn/ui are already
+4. **Don't test other people's code.** React, TanStack Query, Axum, Diesel and shadcn/ui are already
    tested. Test our use of them through behavior.
 5. **Specs drive tests.** Each OpenSpec scenario (`#### Scenario:`) maps to at least one test with a
    recognizable name. A scenario with no test is a gap.
@@ -189,7 +189,8 @@ UI can show the behavior:
 
 - **The server's own security checks.** `ui` tests stand in for the gateway with a valid token, so
   rejections of a missing, malformed, tampered or wrongly signed token, a missing role, an extension
-  key on an owner endpoint, or a missing CSRF token can only be tested here.
+  key on an owner endpoint, or a cross-site request (sent with `Sec-Fetch-Site: cross-site`) can only be
+  tested here.
 - **What a response must not contain**, such as subtitle sentences in the film list.
 - **HTTP details the UI hides**, such as caching headers or a body size limit.
 - **Requests no UI can send**, such as invalid capture payloads the extension would never build.

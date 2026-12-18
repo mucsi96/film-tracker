@@ -72,13 +72,15 @@ each, code is grouped by feature:
 | `GET /api/films?q=&genre=` | platform JWT (role `readFilms`) | film list, metadata only, with `posterUrl` |
 | `GET /api/genres` | platform JWT (`readFilms`) | genres linked to at least one film, sorted |
 | `GET /api/films/{id}/poster?v=<hash>` | platform JWT (`readFilms`) | poster file, `Cache-Control: public, max-age=31536000, immutable` |
-| `GET/POST/DELETE /api/extension-keys[/{id}]` | platform JWT (role `manageExtensionKeys`), CSRF | key management |
+| `GET/POST/DELETE /api/extension-keys[/{id}]` | platform JWT (role `manageExtensionKeys`), CSRF (Fetch Metadata) | key management |
 | `POST /api/extension/films` | extension key (bearer) | capture ingest |
 
 - `POST /api/extension/films` is the only path in the forward-auth `excluded_routes`, with an exact
   path and POST only.
-- CSRF checks are skipped only on that route. It carries no cookies, so cross-site request forgery
-  does not apply.
+- CSRF is checked on every `/api` route from the browser's Fetch Metadata (`tower-sec-fetch`): a
+  request another origin sends is rejected, with no token or cookie for the SPA to handle. The
+  check is skipped only on that route (allowed by exact path). It carries no cookies, so cross-site
+  request forgery does not apply.
 - The extension sends from its service worker with a host permission for the API origin, so the API
   needs no CORS configuration. Alternative considered: sending from the page. That would need CORS on
   the API and would expose the key to RTL+ page scripts, so it was rejected.

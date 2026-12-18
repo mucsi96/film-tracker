@@ -1,5 +1,6 @@
 # skills:start
 /.agents/skills/accessibility
+/.agents/skills/axum
 /.agents/skills/chrome-extensions
 /.agents/skills/clean-code
 /.agents/skills/codebase-design

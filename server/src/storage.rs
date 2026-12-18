@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 /// The directory the server keeps its files in (`STORAGE_DIRECTORY`), on a
 /// volume that outlives the pod.
+#[derive(Clone)]
 pub struct Storage {
     directory: PathBuf,
 }

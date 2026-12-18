@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use actix_web::web;
 use diesel::PgConnection;
 use diesel::r2d2::{ConnectionManager, Pool, PoolError};
 use diesel_migrations::{EmbeddedMigrations, MigrationHarness, embed_migrations};
@@ -26,15 +25,15 @@ pub fn migrate(conn: &mut PgConnection) -> Result<(), AppError> {
         .map_err(AppError::Internal)
 }
 
-/// Runs blocking Diesel work on Actix's blocking thread pool, never on a worker.
-/// This is the only place that checks out a connection.
+/// Runs blocking Diesel work on Tokio's blocking thread pool, never on an async
+/// worker. This is the only place that checks out a connection.
 pub async fn run<T, F>(pool: &DbPool, work: F) -> Result<T, AppError>
 where
     F: FnOnce(&mut PgConnection) -> Result<T, AppError> + Send + 'static,
     T: Send + 'static,
 {
     let pool = pool.clone();
-    web::block(move || {
+    tokio::task::spawn_blocking(move || {
         let mut conn = pool.get()?;
         work(&mut conn)
     })

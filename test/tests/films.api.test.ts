@@ -10,8 +10,12 @@ beforeAll(async () => {
   token = await getAccessToken();
 });
 
-function get(path: string, authorization: string | null = `Bearer ${token}`): Promise<Response> {
-  return fetch(`${api}${path}`, { headers: authorization ? { authorization } : {} });
+function get(
+  path: string,
+  authorization: string | null = `Bearer ${token}`,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return fetch(`${api}${path}`, { headers: { ...headers, ...(authorization ? { authorization } : {}) } });
 }
 
 // API tests cover only what the UI cannot show: the response body and the
@@ -49,11 +53,41 @@ describe("sign-in", () => {
     expect((await get("/films", `Bearer ${header}.${changed}.${signature}`)).status).toBe(401);
   });
 
+  test("rejects a token naming a signing key the issuer never published", async () => {
+    const [header, payload, signature] = token.split(".");
+    const fields = JSON.parse(Buffer.from(header, "base64url").toString());
+    const changed = Buffer.from(JSON.stringify({ ...fields, kid: "unknown-key" })).toString("base64url");
+
+    expect((await get("/films", `Bearer ${changed}.${payload}.${signature}`)).status).toBe(401);
+  });
+
   test("rejects a token signed with another key", async () => {
     const [header, payload] = token.split(".");
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const signature = sign("sha256", Buffer.from(`${header}.${payload}`), privateKey).toString("base64url");
 
     expect((await get("/films", `Bearer ${header}.${payload}.${signature}`)).status).toBe(401);
+  });
+});
+
+// The gateway session rides along on any request the browser sends, so the
+// server itself tells requests from the app apart by their Fetch Metadata.
+describe("cross-site requests", () => {
+  const fetchedBy = (site: string) => ({
+    "sec-fetch-site": site,
+    "sec-fetch-mode": "cors",
+    "sec-fetch-dest": "empty",
+  });
+
+  test("are rejected", async () => {
+    expect((await get("/films", undefined, fetchedBy("cross-site"))).status).toBe(403);
+  });
+
+  test("from a sibling subdomain are rejected", async () => {
+    expect((await get("/films", undefined, fetchedBy("same-site"))).status).toBe(403);
+  });
+
+  test("from the app itself are served", async () => {
+    expect((await get("/films", undefined, fetchedBy("same-origin"))).status).toBe(200);
   });
 });
