@@ -46,9 +46,10 @@ The project's own skills are committed:
   premature design or optimization, DRY, deep modules, modular design, strategic programming, TDD,
   functional style and the Boy Scout Rule. It also says which wins when the installed skills
   disagree. Follow it for every change.
-- `.agents/skills/rust-actix-web` fixes the server stack: Actix Web 4 on Tokio, Diesel on PostgreSQL
-  and Serde. It's the only Rust web stack covered by a Pluralsight path (Rust 2021). Follow it for
-  every change in `server/`.
+- `.agents/skills/rust-axum-server` fixes the server stack: Axum 0.8 on Tokio, Hyper and Tower, Diesel
+  on PostgreSQL and Serde. Axum is chosen for its tight integration with Tokio, Hyper and Tower, so
+  cross-cutting concerns such as token validation (`axum-jwt-auth`) and CSRF (`tower-sec-fetch`) come
+  from maintained crates instead of in-house code. Follow it for every change in `server/`.
 - `.agents/skills/testing` is the testing strategy, based on the Testing Trophy. Behavior is tested e2e against the Podman test pod (`podman kube play`):
   UI tests in Playwright Test with semantic (role-based) locators, and a few API tests in Vitest for what no UI can reach, with state reset before every test. The only other tests are unit tests for complex utilities, client and server alike.
   Follow it for every test.
@@ -63,8 +64,8 @@ When filling in its templates, use these Film Tracker values:
 | Area | Skills | Source |
 | --- | --- | --- |
 | Rust | `rust-best-practices` | apollographql/skills |
-| Rust server stack | `rust-actix-web` (Actix Web 4 + Tokio + Diesel on PostgreSQL + Serde, committed) | this repo |
-| Rust backend / Tokio | `rust-tokio`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
+| Rust server stack | `rust-axum-server` (Axum 0.8 + Tokio + Tower + Diesel on PostgreSQL + Serde, committed) | this repo |
+| Rust backend / Tokio | `rust-tokio`, `rust-axum`, `rust-errors`, `rust-reliability`, `rust-observability`, `rust-security`, `rust-testing` | dankosik/rust-backend-skills |
 | Rust database | `rust-diesel` (schema, models, queries, transactions, migrations, r2d2 pool) | uswuth/rustoria |
 | Rust JSON | `rust-serde` (Serde at the wire boundary, `try_from` validation) | rewrite-rs/skills |
 | React | `vercel-react-best-practices`, `vercel-composition-patterns` | vercel-labs/agent-skills |

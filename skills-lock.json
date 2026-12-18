@@ -71,6 +71,13 @@
       "source": "umxr/react-query-skills",
       "sourceType": "github"
     },
+    "rust-axum": {
+      "commit": "e7116252c6685920781fbc337318665fff9fe2dc",
+      "computedHash": "133df1c7bb33144f3a3f2144e90f301311fbe3d8dcd0ed5aa0c21480b011f534",
+      "skillPath": "skills/rust-axum/SKILL.md",
+      "source": "Dankosik/rust-backend-skills",
+      "sourceType": "github"
+    },
     "rust-best-practices": {
       "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
       "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0",

@@ -2,9 +2,11 @@ schema: spec-driven
 skillsScope: project
 
 context: |
-  Backend: Rust with Actix Web 4 on Tokio, Serde for JSON. Follow the
-  rust-actix-web skill and the other rust-* skills.
-  Persistence: Diesel 2 on PostgreSQL (r2d2 pool behind web::block, generated
+  Backend: Rust with Axum 0.8 on Tokio, Hyper and Tower, Serde for JSON.
+  Cross-cutting concerns are Tower layers and maintained crates (axum-jwt-auth
+  for tokens, tower-sec-fetch for CSRF). Follow the rust-axum-server skill and
+  the other rust-* skills.
+  Persistence: Diesel 2 on PostgreSQL (r2d2 pool behind spawn_blocking, generated
   schema.rs, embedded forward-only migrations), following the rust-diesel skill.
   CI, hosting, versioning and deployment follow the delivery skill.
   Frontend: React with TanStack Query for all server state, and shadcn/ui

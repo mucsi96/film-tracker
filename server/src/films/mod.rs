@@ -3,18 +3,23 @@
 
 mod store;
 
-use actix_web::web;
+use axum::extract::State;
+use axum::routing::get;
+use axum::{Json, Router};
 use serde::Deserialize;
 
+use crate::AppState;
 use crate::auth::ReadFilms;
 use crate::db::{self, DbPool};
 use crate::error::AppError;
+use crate::extract::Query;
 
 use store::Film;
 
-pub fn routes(cfg: &mut web::ServiceConfig) {
-    cfg.route("/films", web::get().to(list))
-        .route("/genres", web::get().to(genres));
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/films", get(list))
+        .route("/genres", get(genres))
 }
 
 #[derive(Deserialize)]
@@ -25,21 +30,20 @@ struct ListQuery {
 
 async fn list(
     _: ReadFilms,
-    pool: web::Data<DbPool>,
-    query: web::Query<ListQuery>,
-) -> Result<web::Json<Vec<Film>>, AppError> {
-    let ListQuery { q, genre } = query.into_inner();
+    State(pool): State<DbPool>,
+    Query(ListQuery { q, genre }): Query<ListQuery>,
+) -> Result<Json<Vec<Film>>, AppError> {
     let filter = store::Filter {
         text: non_blank(q),
         genre: non_blank(genre),
     };
     let films = db::run(&pool, move |conn| Ok(store::list(conn, &filter)?)).await?;
-    Ok(web::Json(films))
+    Ok(Json(films))
 }
 
-async fn genres(_: ReadFilms, pool: web::Data<DbPool>) -> Result<web::Json<Vec<String>>, AppError> {
+async fn genres(_: ReadFilms, State(pool): State<DbPool>) -> Result<Json<Vec<String>>, AppError> {
     let genres = db::run(&pool, |conn| Ok(store::genres(conn)?)).await?;
-    Ok(web::Json(genres))
+    Ok(Json(genres))
 }
 
 /// An empty or blank parameter means no filter, as an empty search box does.

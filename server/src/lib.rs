@@ -1,19 +1,38 @@
-use actix_web::web;
+use axum::Router;
+use axum::extract::FromRef;
+use tower_sec_fetch::SecFetchLayer;
 
-use crate::error::AppError;
+use crate::auth::Auth;
+use crate::db::DbPool;
+use crate::storage::Storage;
 
 pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
+mod extract;
 mod films;
 mod health;
 pub mod schema;
 pub mod storage;
 
-/// Registers every route. Used by `main` and shared with anything that builds the app.
-pub fn configure(cfg: &mut web::ServiceConfig) {
-    cfg.app_data(web::QueryConfig::default().error_handler(|_, _| AppError::BadRequest.into()))
-        .configure(health::routes)
-        .service(web::scope("/api").configure(films::routes));
+/// What handlers share. Each field is extracted on its own with `State<T>`.
+#[derive(Clone, FromRef)]
+pub struct AppState {
+    pub pool: DbPool,
+    pub auth: Auth,
+    pub storage: Storage,
+}
+
+/// Every route. Used by `main` and shared with anything that builds the app.
+pub fn app(state: AppState) -> Router {
+    // Browsers send Fetch Metadata the page cannot forge, so requests another
+    // site makes with the user's gateway session are rejected (CSRF).
+    let api = Router::new()
+        .merge(films::routes())
+        .layer(SecFetchLayer::default());
+    Router::new()
+        .merge(health::routes())
+        .nest("/api", api)
+        .with_state(state)
 }

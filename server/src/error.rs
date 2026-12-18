@@ -1,6 +1,10 @@
-use actix_web::{HttpResponse, ResponseError, error::BlockingError, http::StatusCode};
+use axum::Json;
+use axum::extract::rejection::QueryRejection;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use diesel::r2d2::PoolError;
 use serde::Serialize;
+use tokio::task::JoinError;
 
 type Source = Box<dyn std::error::Error + Send + Sync>;
 
@@ -41,9 +45,15 @@ impl From<diesel::result::Error> for AppError {
     }
 }
 
-impl From<BlockingError> for AppError {
-    fn from(error: BlockingError) -> Self {
+impl From<JoinError> for AppError {
+    fn from(error: JoinError) -> Self {
         Self::internal(error)
+    }
+}
+
+impl From<QueryRejection> for AppError {
+    fn from(_: QueryRejection) -> Self {
+        Self::BadRequest
     }
 }
 
@@ -52,35 +62,26 @@ struct ErrorBody {
     error: &'static str,
 }
 
-impl ResponseError for AppError {
-    fn status_code(&self) -> StatusCode {
-        match self {
-            Self::BadRequest => StatusCode::BAD_REQUEST,
-            Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
-            Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
-            Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        }
-    }
-
-    fn error_response(&self) -> HttpResponse {
-        let error = match self {
-            Self::BadRequest => "Bad request",
-            Self::Unauthorized => "Unauthorized",
-            Self::Forbidden => "Forbidden",
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, error) = match &self {
+            Self::BadRequest => (StatusCode::BAD_REQUEST, "Bad request"),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
+            Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
             Self::Unavailable(_) => {
                 tracing::warn!(error = %self);
-                "Service unavailable"
+                (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")
             }
             Self::Internal(_) => {
                 tracing::error!(error = %self);
-                "Internal server error"
+                (StatusCode::INTERNAL_SERVER_ERROR, "Internal server error")
             }
         };
-        let mut response = HttpResponse::build(self.status_code());
+        let body = Json(ErrorBody { error });
         if let Self::Unauthorized = self {
-            response.insert_header(("WWW-Authenticate", "Bearer"));
+            (status, [(header::WWW_AUTHENTICATE, "Bearer")], body).into_response()
+        } else {
+            (status, body).into_response()
         }
-        response.json(ErrorBody { error })
     }
 }

@@ -3,11 +3,13 @@ use std::net::TcpStream;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use actix_web::{App, HttpServer, web};
-use film_tracker_server::{auth::Auth, config::Config, configure, db, storage::Storage};
-use tracing_actix_web::TracingLogger;
+use film_tracker_server::{AppState, app, auth::Auth, config::Config, db, storage::Storage};
+use tokio::net::TcpListener;
+use tokio::signal::unix::{SignalKind, signal};
+use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
+use tracing::Level;
 
-#[actix_web::main]
+#[tokio::main]
 async fn main() -> ExitCode {
     // Handled first: the image smoke test runs it without a database.
     if std::env::args().nth(1).as_deref() == Some("--version") {
@@ -60,19 +62,39 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     // Before binding, so /healthz only answers once the migrations have run.
     db::run(&pool, db::migrate).await?;
 
-    let pool = web::Data::new(pool);
-    let auth = web::Data::new(Auth::new(config.oidc_issuer, config.api_client_id)?);
-    let storage = web::Data::new(Storage::new(config.storage_directory));
-    HttpServer::new(move || {
-        App::new()
-            .wrap(TracingLogger::default())
-            .app_data(pool.clone())
-            .app_data(auth.clone())
-            .app_data(storage.clone())
-            .configure(configure)
-    })
-    .bind(("0.0.0.0", 8080))?
-    .run()
-    .await?;
+    let state = AppState {
+        pool,
+        auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
+        storage: Storage::new(config.storage_directory),
+    };
+    let app = app(state).layer(
+        TraceLayer::new_for_http()
+            .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+            .on_response(DefaultOnResponse::new().level(Level::INFO)),
+    );
+    let listener = TcpListener::bind(("0.0.0.0", 8080)).await?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
     Ok(())
+}
+
+/// Kubernetes sends SIGTERM before stopping the pod. The server then stops
+/// accepting connections and finishes the requests in flight.
+async fn shutdown_signal() {
+    let terminate = async {
+        match signal(SignalKind::terminate()) {
+            Ok(mut stream) => {
+                stream.recv().await;
+            }
+            Err(error) => {
+                tracing::error!(%error, "cannot listen for SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    tokio::select! {
+        _ = terminate => {},
+        _ = tokio::signal::ctrl_c() => {},
+    }
 }
