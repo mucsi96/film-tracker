@@ -31,61 +31,20 @@ async function createKey(name: string): Promise<{ id: string; key: string }> {
   return response.json();
 }
 
-async function listKeys(): Promise<unknown> {
-  const response = await call("GET", "/extension-keys");
-  expect(response.status).toBe(200);
-  return response.json();
-}
-
-// Until the "Extension keys" page exists (4.3), these show what the owner
-// sees: the key once at creation, the list, and an empty name rejected.
+// The page checks the name in the browser and only offers to revoke listed
+// keys, so it never sends these requests.
 describe("extension keys", () => {
-  test("shows a new key once, at creation", async () => {
-    const response = await call("POST", "/extension-keys", { body: { name: "Windows Chrome" } });
-
-    expect(response.status).toBe(201);
-    const created = await response.json();
-    expect(created).toEqual({
-      id: expect.any(String),
-      name: "Windows Chrome",
-      createdAt: expect.any(String),
-      lastUsedAt: null,
-      key: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
-    });
-    expect(JSON.stringify(await listKeys())).not.toContain(created.key);
-  });
-
   test("rejects an empty name", async () => {
     for (const name of ["", "   "]) {
       expect((await call("POST", "/extension-keys", { body: { name } })).status).toBe(400);
     }
-    expect(await listKeys()).toEqual([]);
+    expect(await getExtensionKeyRecords()).toEqual([]);
   });
 
-  test("lists keys with their name, creation and last use, newest first", async () => {
-    const laptop = await createExtensionKey({
-      name: "Laptop",
-      key: "laptop-key",
-      createdAt: "2026-11-02T08:00:00Z",
-      lastUsedAt: "2026-12-01T19:45:00Z",
-    });
-    const desktop = await createExtensionKey({
-      name: "Windows Chrome",
-      key: "desktop-key",
-      createdAt: "2026-12-10T09:30:00Z",
-    });
-
-    expect(await listKeys()).toEqual([
-      { id: desktop.id, name: "Windows Chrome", createdAt: "2026-12-10T09:30:00Z", lastUsedAt: null },
-      { id: laptop.id, name: "Laptop", createdAt: "2026-11-02T08:00:00Z", lastUsedAt: "2026-12-01T19:45:00Z" },
-    ]);
-  });
-
-  test("revokes a key", async () => {
+  test("answers 404 when revoking a key that does not exist", async () => {
     const laptop = await createExtensionKey({ name: "Laptop", key: "laptop-key", createdAt: "2026-11-02T08:00:00Z" });
 
     expect((await call("DELETE", `/extension-keys/${laptop.id}`)).status).toBe(204);
-    expect(await listKeys()).toEqual([]);
     expect((await call("DELETE", `/extension-keys/${laptop.id}`)).status).toBe(404);
   });
 });

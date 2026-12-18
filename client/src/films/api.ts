@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { fetchApi } from "@/lib/api"
 import type { FilmFilters } from "./filters"
 
 /** A film as the list shows it: metadata only, never subtitles. */
@@ -16,7 +17,7 @@ export type Film = {
 export function useFilms(filters: FilmFilters) {
   return useQuery({
     queryKey: ["films", filters],
-    queryFn: () => getJson<Film[]>(`/api/films?${toSearchParams(filters)}`),
+    queryFn: () => fetchApi<Film[]>(`/api/films?${toSearchParams(filters)}`),
     // Keeps the current list on screen while the next search loads.
     placeholderData: keepPreviousData,
   })
@@ -26,7 +27,7 @@ export function useFilms(filters: FilmFilters) {
 export function useGenres() {
   return useQuery({
     queryKey: ["genres"],
-    queryFn: () => getJson<string[]>("/api/genres"),
+    queryFn: () => fetchApi<string[]>("/api/genres"),
   })
 }
 
@@ -35,12 +36,4 @@ export function toSearchParams({ q, genre }: FilmFilters): URLSearchParams {
     ...(q ? [["q", q]] : []),
     ...(genre ? [["genre", genre]] : []),
   ])
-}
-
-async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(path)
-  if (!response.ok) {
-    throw new Error(`${path} answered ${response.status}`)
-  }
-  return response.json()
 }
