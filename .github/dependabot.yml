@@ -30,8 +30,14 @@ updates:
       # typescript-eslint supports a newer TypeScript.
       - dependency-name: typescript
         versions: [">=6.1"]
+  - package-ecosystem: uv
+    directory: /nlp
+    patterns: ["*"]
+    multi-ecosystem-group: all-dependencies
   - package-ecosystem: docker
-    directory: /server
+    directories:
+      - /server
+      - /nlp
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
   - package-ecosystem: docker

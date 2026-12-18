@@ -1,5 +1,6 @@
 """The NLP service: German language processing for the Film Tracker API, reachable only in-cluster."""
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -53,3 +54,10 @@ def split_sentences(request: SentencesRequest) -> SentencesResponse:
             for sentence in sentences.split(app.state.nlp, request.cues)
         ]
     )
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    # The python-app chart sets PORT; 8080 is the chart's default.
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))

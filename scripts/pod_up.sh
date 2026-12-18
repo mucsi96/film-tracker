@@ -14,9 +14,12 @@ else
   echo "Building images and client..."
   podman build -t localhost/film-tracker-server:test "$PROJECT_DIR/server" &
   server_build=$!
+  podman build -t localhost/film-tracker-nlp:test "$PROJECT_DIR/nlp" &
+  nlp_build=$!
   (cd "$PROJECT_DIR/client" && npm ci && npm run build) &
   client_build=$!
   wait "$server_build"
+  wait "$nlp_build"
   wait "$client_build"
 fi
 

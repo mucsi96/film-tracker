@@ -116,6 +116,27 @@ spec:
         periodSeconds: 2
         failureThreshold: 30
 
+    # The real NLP service, as in production: non-root with a read-only root
+    # filesystem. Reachable only inside the pod, like inside the cluster.
+    - name: nlp
+      image: localhost/film-tracker-nlp:test
+      env:
+        - name: PORT
+          value: "8090"
+      securityContext:
+        readOnlyRootFilesystem: true
+      livenessProbe:
+        # The slim image has no curl, so the probe uses the service's own Python.
+        exec:
+          command:
+            - python
+            - -c
+            - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz')
+        # /healthz answers only once the model is loaded.
+        initialDelaySeconds: 2
+        periodSeconds: 2
+        failureThreshold: 30
+
     - name: client
       image: docker.io/library/nginx:1.31.7
       volumeMounts:

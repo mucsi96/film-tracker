@@ -36,6 +36,29 @@ jobs:
           cargo clippy --locked --workspace --all-targets -- -D warnings
           cargo test --locked --workspace
 
+  check-nlp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: ${{ github.workflow }}-check-nlp-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      # uv installs the Python in nlp/.python-version.
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: nlp
+          enable-cache: true
+          cache-dependency-glob: nlp/uv.lock
+      # The tests run against the real German model, a locked dependency.
+      - name: Check and test Python
+        working-directory: nlp
+        run: |
+          uv sync --locked
+          uv run ruff format --check .
+          uv run ruff check .
+          uv run pytest
+
   build-server-image:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -60,6 +83,30 @@ jobs:
         with:
           name: server-image
           path: /tmp/server-image.tar
+          retention-days: 1
+
+  build-nlp-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: ${{ github.workflow }}-build-nlp-image-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build NLP image
+        uses: docker/build-push-action@v7
+        with:
+          context: nlp
+          tags: localhost/film-tracker-nlp:test
+          outputs: type=docker,dest=/tmp/nlp-image.tar
+          cache-from: type=gha,scope=nlp
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=nlp' || '' }}
+      - name: Upload NLP image
+        uses: actions/upload-artifact@v7
+        with:
+          name: nlp-image
+          path: /tmp/nlp-image.tar
           retention-days: 1
 
   build-client:
@@ -97,7 +144,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-test-e2e-${{ github.ref }}
       cancel-in-progress: true
-    needs: [check-server, build-server-image, build-client]
+    needs: [check-server, check-nlp, build-server-image, build-nlp-image, build-client]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -216,6 +263,78 @@ jobs:
         if: steps.get_next_version.outputs.hasNextVersion == 'true'
         run: docker push "ghcr.io/${{ github.repository }}-server:${{ steps.get_next_version.outputs.version }}"
       # Tag the tested commit, even if main has advanced.
+      - name: Create release
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.get_next_version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+
+  publish-nlp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: ${{ github.workflow }}-publish-nlp-${{ github.ref }}
+      cancel-in-progress: false
+    needs: test-e2e
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+      packages: write
+    outputs:
+      version: ${{ steps.get_next_version.outputs.version }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}-nlp
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Get next version
+        id: get_next_version
+        uses: mucsi96/get-next-version@main
+        with:
+          prefix: nlp
+          src: nlp
+      - uses: docker/setup-buildx-action@v4
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+      - name: Login to GHCR
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Build, check, then push - never build-and-push - so an image that cannot start never reaches GHCR.
+      - name: Build NLP image
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: nlp
+          load: true
+          tags: ${{ env.IMAGE }}:${{ steps.get_next_version.outputs.version }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=nlp
+          cache-to: type=gha,mode=max,scope=nlp
+      # The service has no --version: start it as production does (read-only root filesystem,
+      # no capabilities, no network for runtime downloads) and wait for /healthz.
+      - name: Check the NLP service starts
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        run: |
+          docker run -d --name nlp-check --read-only --cap-drop ALL --network none \
+            "$IMAGE:${{ steps.get_next_version.outputs.version }}"
+          for _ in $(seq 60); do
+            if docker exec nlp-check python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"; then
+              docker rm -f nlp-check
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs nlp-check
+          exit 1
+      - name: Push NLP image
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        run: docker push "$IMAGE:${{ steps.get_next_version.outputs.version }}"
       - name: Create release
         if: steps.get_next_version.outputs.hasNextVersion == 'true'
         uses: softprops/action-gh-release@v3
