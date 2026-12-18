@@ -8,8 +8,8 @@ description: Film Tracker's testing strategy, based on the Testing Trophy. Behav
 > "The more your tests resemble the way your software is used, the more confidence they can give you." (Kent C. Dodds)
 
 Behavior is tested e2e against the **Podman test pod**. `podman kube play` starts it from
-`test/test-pod.yaml` (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server image,
-PostgreSQL and the built client behind Traefik on `:8150`. Only systems we don't own are mocked:
+`test/test-pod.yaml` (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server and NLP
+images, PostgreSQL and the built client behind Traefik on `:8150`. Only systems we don't own are mocked:
 OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
 and `api` tests run in Vitest in Node.
 

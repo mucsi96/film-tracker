@@ -132,9 +132,7 @@ def test_whitespace_is_collapsed(nlp):
 
 
 def test_sentences_without_letters_or_digits_are_dropped(nlp):
-    assert split(nlp, ["♪ ♪", "...", "Hallo!"]) == [
-        Sentence("Hallo!", first_cue=2, last_cue=2)
-    ]
+    assert split(nlp, ["♪ ♪", "...", "Hallo!"]) == [Sentence("Hallo!", first_cue=2, last_cue=2)]
 
 
 def test_no_cues_give_no_sentences(nlp):
