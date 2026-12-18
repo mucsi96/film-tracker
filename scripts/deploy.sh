@@ -51,7 +51,7 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 
 # Requests are sized from the idle pod measured with `kubectl top` after the
 # first deploy (server 1, 2026-12-18): 1m CPU and 3Mi memory. 16Mi leaves room
-# for the r2d2 pool, the OIDC key cache and request buffers; 10m matches the
+# for the database pool, the OIDC key cache and request buffers; 10m matches the
 # chart default. The limits bound the process: 128Mi still leaves headroom for
 # the coming 5 MB capture bodies and 10 MB poster downloads, and 500m keeps a
 # busy request from taking the node while leaving startup unthrottled in

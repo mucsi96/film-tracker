@@ -1,24 +1,36 @@
 ---
 name: server-stack
-description: Film Tracker's project rules for server/ (Axum 0.8 on Tokio and Tower, Diesel on PostgreSQL, Serde). Use when creating or changing anything in server/, including startup, state, auth, CSRF, error mapping, the Diesel pool, queries, migrations, `/healthz` and the server's tests. Holds only this project's decisions; the installed `axum` (Axum 0.8 API), `rust-axum` (review checks), `rust-diesel`, `rust-serde`, `rust-tokio`, `rust-errors` and `rust-testing` skills cover the libraries.
+description: Film Tracker's project rules for server/ (Axum 0.8 on Tokio and Tower, Diesel through diesel-async on PostgreSQL, Serde). Use when creating or changing anything in server/, including startup, state, auth, CSRF, error mapping, the database pool and connections, queries, migrations, `/healthz` and the server's tests. Holds only this project's decisions, and says which advice in the installed `axum`, `rust-axum`, `rust-diesel` and `rust-testing` skills does not apply here; those skills cover the libraries.
 ---
 
 # Server stack: project rules
 
-`server/` is one binary crate on a fixed stack. Don't add another web framework, ORM, query builder
-or runtime, and don't add `diesel-async`.
+`server/` is one binary crate on a fixed stack. Don't add another web framework, ORM, query builder,
+connection pool or runtime.
 
 | Concern | Choice |
 | --- | --- |
 | HTTP | `axum` 0.8 (`macros`), `axum::serve` with graceful shutdown on SIGTERM and Ctrl-C |
 | Middleware | Tower layers: `tower-http` `TraceLayer` at `INFO`, `tower-sec-fetch` for CSRF |
 | Auth | `axum-jwt-auth` `RemoteJwksDecoder` on `jsonwebtoken`, `axum-extra` `TypedHeader<Authorization<Bearer>>` |
-| Database | `diesel` 2 (`postgres`, `r2d2`), embedded `diesel_migrations`, `pq-sys` with `bundled` |
+| Database | `diesel` 2 (`postgres_backend`) with `diesel-async` (`AsyncPgConnection` on `tokio-postgres`, `bb8` pool), embedded `diesel_migrations`. No libpq |
 | Errors | one `thiserror` enum, `AppError` |
 
-For Axum APIs, use the `axum` skill. Its examples use `sqlx` pools, but here the database is Diesel
-behind `db::run`. For layer order and rejection review, use `rust-axum`. The
-`architecture` skill applies: features are folders, domain logic is pure, and I/O stays at the edges.
+For Axum APIs, use the `axum` skill. For layer order and rejection review, use `rust-axum`. For
+the schema, query DSL and migrations, use `rust-diesel`. The `architecture` skill applies: features
+are folders, domain logic is pure, and I/O stays at the edges.
+
+## Overrides
+
+Where an installed skill disagrees with this one, this one wins:
+
+| Installed advice | Here instead |
+| --- | --- |
+| `rust-diesel`: r2d2 pool, `PgConnection`, queries in `spawn_blocking` | `diesel-async`: `bb8` pool, `AsyncPgConnection` from `DbConn`, `diesel_async::RunQueryDsl` (see "Database access is async") |
+| `rust-diesel`: migrations with `down.sql` | `up.sql` only; migrations are forward-only |
+| `axum`: `sqlx::PgPool` in examples of state and extractors | `DbPool` (diesel-async `bb8`) in `AppState`, `DbConn` in handlers |
+| `axum` (`references/testing.md`), `rust-axum`, `rust-testing`: test the router in process with `tower::ServiceExt::oneshot` | No mounted-router tests. Server behavior is tested e2e against the Podman test pod (`testing`) |
+| `axum`: `axum::extract::Json`, `Path`, `Query` in handlers | The wrappers in `extract.rs`, so rejections are `AppError` JSON |
 
 ## Choosing a crate
 
@@ -33,7 +45,7 @@ Use a maintained crate for a cross-cutting concern rather than writing it. Befor
 ```
 src/main.rs      # --version, --healthcheck, config, pool, migrations, Auth::connect, serve
 src/lib.rs       # AppState (#[derive(Clone, FromRef)]) and app(state) -> Router
-src/db.rs        # DbPool, run(), embedded migrations
+src/db.rs        # DbPool (bb8), DbConn extractor, embedded migrations
 src/error.rs     # AppError + IntoResponse + From<…Rejection>
 src/extract.rs   # extractors whose rejection is AppError
 src/auth.rs      # OIDC discovery, decoder, role extractors
@@ -48,20 +60,29 @@ use (`State<DbPool>`) and stay short: extract, call pure code and a store functi
 
 1. `--version` and `--healthcheck` come first. The image smoke test and the distroless probe use
    them.
-2. Load the config, build the pool, then run migrations through `db::run` **before** binding, so
+2. Load the config, build the pool, then run migrations with `db::migrate` **before** binding, so
    `/healthz` answering means they are applied. Never log the database URL.
 3. `Auth::connect` fetches the signing keys. A server that cannot verify tokens does not start, and
    Kubernetes or the test pod restarts it.
 4. Serve on `0.0.0.0:8080`.
 
-## Diesel stays synchronous
+## Database access is async
 
-Every query goes through `db::run`, which checks out a connection inside
-`tokio::task::spawn_blocking`. Don't call `pool.get()` anywhere else, and never hold a connection
-or transaction across an `.await`. Multi-statement writes use `conn.transaction` inside one
-`db::run` closure. Other blocking work, such as file I/O, also uses `spawn_blocking`.
+- Queries use `diesel-async`, so a query awaits instead of blocking a Tokio worker. Import
+  `diesel_async::RunQueryDsl`, not `diesel::RunQueryDsl` (and not `diesel::prelude::*`, which
+  brings the sync trait in too).
+- A handler gets its connection from the `DbConn` extractor, placed after the role extractor so an
+  unauthorized request never takes a connection. Don't call `pool.get()` in handlers.
+- Multi-statement writes use `conn.transaction(async |conn| { … }).await`. diesel-async 0.10 takes
+  an async closure, so older examples with `.scope_boxed()` don't apply.
+- `db::migrate` runs Diesel's synchronous migration runner through `AsyncMigrationHarness`, which
+  blocks its thread. That is fine once at startup on the multi-threaded runtime, but never in
+  `tokio::select!` or `join!`.
+- Other blocking work, such as file I/O, uses `tokio::task::spawn_blocking`.
+- Regenerating `schema.rs` with the Diesel CLI still uses libpq on the developer machine. The server
+  doesn't need it.
 
-Queries live in each feature's `store.rs` as plain functions over `&mut PgConnection`, with no
+Queries live in each feature's `store.rs` as `async fn`s over `&mut AsyncPgConnection`, with no
 repository trait. Use the DSL with `Selectable`, and `sql_query` with `.bind` only where the DSL
 can't express the query. Add a migration with `diesel migration generate --no-down`. Migrations are
 forward-only. Regenerate `schema.rs` and commit it with the migration.
@@ -94,7 +115,7 @@ other origins must reach, such as the extension's capture endpoint, is exempted 
   variant only when a route needs it.
 - The body is always `{"error": "..."}`. `Unavailable` and `Internal` log the source and return a
   generic message. Never put SQL, connection strings or payload data in a response.
-- Map `PoolError` to `Unavailable`. Map `JoinError` and other Diesel errors to `Internal`, except
+- Map the pool's `RunError` (no connection in time) to `Unavailable`. Map `JoinError` and other Diesel errors to `Internal`, except
   `NotFound` and `UniqueViolation` where a route needs them. Classify errors by kind, never by
   message text.
 - Axum's rejections are plain text, so handlers use the extractors in `extract.rs`
@@ -115,6 +136,6 @@ Don't mock the database.
 
 - [ ] `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` pass.
 - [ ] New migrations have only `up.sql`, with `schema.rs` regenerated.
-- [ ] No Diesel call runs outside `db::run`.
+- [ ] Queries use `diesel_async::RunQueryDsl` on a `DbConn`, and nothing blocks a worker.
 - [ ] New routes sit behind the right layers and extractors and have an e2e test against the pod.
 - [ ] Every error path returns the JSON error shape, and nothing internal leaks.
