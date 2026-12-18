@@ -121,6 +121,24 @@ where
     }
 }
 
+/// Extracting it proves the caller may create, list and revoke extension keys
+/// (role `manageExtensionKeys`). An extension key is not a platform token, so
+/// it never passes.
+pub struct ManageExtensionKeys;
+
+impl<S> FromRequestParts<S> for ManageExtensionKeys
+where
+    Auth: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AppError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppError> {
+        require_role(parts, state, "manageExtensionKeys").await?;
+        Ok(ManageExtensionKeys)
+    }
+}
+
 async fn require_role<S>(parts: &mut Parts, state: &S, role: &str) -> Result<(), AppError>
 where
     Auth: FromRef<S>,

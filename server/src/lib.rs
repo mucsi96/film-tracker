@@ -10,6 +10,7 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
+mod extension_keys;
 mod extract;
 mod films;
 mod health;
@@ -30,6 +31,7 @@ pub fn app(state: AppState) -> Router {
     // site makes with the user's gateway session are rejected (CSRF).
     let api = Router::new()
         .merge(films::routes())
+        .merge(extension_keys::routes())
         .layer(SecFetchLayer::default());
     Router::new()
         .merge(health::routes())

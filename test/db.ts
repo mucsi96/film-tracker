@@ -45,6 +45,36 @@ export async function resetState(): Promise<void> {
   }
 }
 
+export type ExtensionKeyFixture = {
+  name: string;
+  /** The key value the extension would send; only its SHA-256 is stored, as the server does. */
+  key: string;
+  createdAt: string;
+  lastUsedAt?: string;
+};
+
+/** Inserts an extension key as the server stores it, so tests control its times. */
+export async function createExtensionKey(key: ExtensionKeyFixture): Promise<{ id: string }> {
+  const {
+    rows: [{ id }],
+  } = await pool.query<{ id: string }>(
+    `INSERT INTO film_tracker.extension_keys (name, key_hash, created_at, last_used_at)
+     VALUES ($1, sha256(convert_to($2, 'UTF8')), $3, $4)
+     RETURNING id`,
+    [key.name, key.key, key.createdAt, key.lastUsedAt ?? null],
+  );
+  return { id };
+}
+
+/** Every stored extension key record: its name, its hash in hex and the whole row as JSON text. */
+export async function getExtensionKeyRecords(): Promise<{ name: string; keyHash: string; record: string }[]> {
+  const { rows } = await pool.query<{ name: string; key_hash: string; record: string }>(
+    `SELECT name, encode(key_hash, 'hex') AS key_hash, row_to_json(k)::text AS record
+     FROM film_tracker.extension_keys k ORDER BY created_at`,
+  );
+  return rows.map(({ name, key_hash, record }) => ({ name, keyHash: key_hash, record }));
+}
+
 /** Inserts a genre linked to no film, as one left behind by a re-capture. */
 export async function createGenre(name: string): Promise<void> {
   await pool.query("INSERT INTO film_tracker.genres (name) VALUES ($1)", [name]);
