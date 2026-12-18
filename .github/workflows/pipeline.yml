@@ -45,7 +45,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # uv installs the Python in nlp/.python-version.
-      - uses: astral-sh/setup-uv@v10
+      # setup-uv publishes no major-version tags after v7, so the full version is pinned.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           working-directory: nlp
           enable-cache: true
