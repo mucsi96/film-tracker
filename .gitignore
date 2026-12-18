@@ -39,3 +39,8 @@
 /test/test-results/
 /test/playwright-report/
 /client/dist/
+
+# NLP service
+/nlp/.venv/
+/nlp/.pytest_cache/
+__pycache__/

@@ -41,7 +41,7 @@ are no component tests and no MSW.
 
 ## 6. German sentence splitting service
 
-- [ ] 6.1 Add `nlp/` (Python, FastAPI, spaCy and `de_core_news_md` at pinned versions, model wheel installed at image build) with `sentences.split(nlp, cue_texts)` returning each sentence's text and first and last cue index, `POST /sentences` and `GET /healthz`. `sentences.split` is a complex utility: test it first with pytest unit tests against the real model for each `Subtitles are stored as sentences` rule, including abbreviations, ordinals and dates
+- [x] 6.1 Add `nlp/` (Python, FastAPI, spaCy and `de_core_news_md` at pinned versions, model wheel installed at image build) with `sentences.split(nlp, cue_texts)` returning each sentence's text and first and last cue index, `POST /sentences` and `GET /healthz`. `sentences.split` is a complex utility: test it first with pytest unit tests against the real model for each `Subtitles are stored as sentences` rule, including abbreviations, ordinals and dates
 - [ ] 6.2 Add the `nlp/` Dockerfile (slim Python base, non-root, read-only root filesystem, no runtime downloads), add it to the test pod, and add check-nlp, build-nlp-image and publish-nlp jobs to the pipeline; verify the image starts with a read-only root filesystem and the pod waits for its `/healthz`
 - [ ] 6.3 Deploy it from `scripts/deploy.sh` as release `film-tracker-nlp` with the `python-app` chart (route off, memory requests and limits from measured usage, with a comment); verify the pod is ready in production and is not reachable from outside the cluster
 
