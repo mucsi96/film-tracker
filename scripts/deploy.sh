@@ -49,14 +49,14 @@ helm show chart mucsi96/static-client-app --version "$staticClientAppChartVersio
 
 echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 
-# No CPU limit: on a small node it only throttles startup. The chart sets
-# none by default; `--set resources.limits.cpu=null` would render `cpu: null`,
-# which Helm 4's server-side apply reads as a limit of 0.
 # Requests are sized from the idle pod measured with `kubectl top` after the
 # first deploy (server 1, 2026-12-18): 1m CPU and 3Mi memory. 16Mi leaves room
 # for the r2d2 pool, the OIDC key cache and request buffers; 10m matches the
-# chart default. The 256Mi limit only bounds the process and leaves headroom for
-# the coming 5 MB capture bodies and 10 MB poster downloads.
+# chart default. The limits bound the process: 128Mi still leaves headroom for
+# the coming 5 MB capture bodies and 10 MB poster downloads, and 500m keeps a
+# busy request from taking the node while leaving startup unthrottled in
+# practice. Set the CPU limit to a real value, never `null`: Helm 4 renders
+# `cpu: null`, which server-side apply reads as a limit of 0.
 # The storage volume is p07's `film-tracker-app` hostPath volume.
 helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --install \
@@ -79,7 +79,8 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set 'persistentVolumeClaims[0].storage=5Gi' \
     --set resources.requests.memory=16Mi \
     --set resources.requests.cpu=10m \
-    --set resources.limits.memory=256Mi \
+    --set resources.limits.memory=128Mi \
+    --set resources.limits.cpu=500m \
     --wait
 
 echo "Updating client gateway using static-client-app chart $staticClientAppChartVersion"
