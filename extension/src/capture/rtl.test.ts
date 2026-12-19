@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   capturePayload,
   filmMetadata,
+  manifestUrl,
   parseDuration,
   parsePlayerUrl,
   parseSegment,
@@ -217,23 +218,76 @@ describe("parseSegment", () => {
   });
 });
 
+describe("manifestUrl", () => {
+  it("finds the film's stream manifest among the addresses the page has loaded, the latest one", () => {
+    const loaded = [
+      "https://cdn.example/player.js",
+      "https://redirect.example/film/stream.mpd?token=a",
+      "https://ads.example/pixel.gif?ref=film.mpd",
+      "https://cdn.example/film/stream.mpd?token=b",
+    ];
+    expect(manifestUrl(loaded)).toBe("https://cdn.example/film/stream.mpd?token=b");
+  });
+
+  it("finds none when the player has not loaded a stream", () => {
+    expect(manifestUrl(["https://cdn.example/player.js", "not a url"])).toBeNull();
+  });
+});
+
 describe("subtitleSegmentUrls", () => {
-  const track = "https://cdn.example/film/textstream_deu=1000";
+  const manifestAddress = "https://cdn.example/film/stream.mpd?token=abc";
 
-  it("lists the German subtitle segments a minute apart, up to the duration, from one the player loaded", () => {
-    const loaded = ["https://cdn.example/film/video=5000-60000.dash", `${track}-60000.dash?token=abc`];
-    expect(subtitleSegmentUrls(loaded, 150)).toEqual([`${track}-0.dash`, `${track}-60000.dash`, `${track}-120000.dash`]);
+  /** A DASH manifest with an audio track and the given text tracks; only the parts the parser reads. */
+  const manifest = (textTracks: string) =>
+    `<?xml version="1.0" encoding="utf-8"?>` +
+    `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT2M30S"><Period id="1">` +
+    `<AdaptationSet id="2" contentType="audio" mimeType="audio/mp4" lang="deu">` +
+    `<SegmentTemplate timescale="48000" media="/film/a-$RepresentationID$-$Time$.dash"><SegmentTimeline><S t="0" d="122880" r="5"/></SegmentTimeline></SegmentTemplate>` +
+    `<Representation id="audio1=96000"/></AdaptationSet>${textTracks}</Period></MPD>`;
+
+  const textTrack = (lang: string, timeline: string, media = "/film/t-$RepresentationID$-$Time$.dash") =>
+    `<AdaptationSet id="3" contentType="text" mimeType="application/mp4" lang="${lang}" codecs="stpp.ttml.im1t">` +
+    `<Role schemeIdUri="urn:mpeg:dash:role:2011" value="subtitle"/>` +
+    `<SegmentTemplate timescale="1000" initialization="/film/t-$RepresentationID$.dash" media="${media}">` +
+    `<SegmentTimeline>${timeline}</SegmentTimeline></SegmentTemplate>` +
+    `<Representation id="textstream_${lang}=1000" bandwidth="1000"/></AdaptationSet>`;
+
+  it("lists every segment of the German subtitle track from its timeline, as addresses on the manifest's host", () => {
+    const urls = subtitleSegmentUrls(
+      manifest(textTrack("eng", `<S t="0" d="60000" r="2"/>`) + textTrack("deu", `<S t="0" d="60000" r="1"/><S d="30000"/>`)),
+      manifestAddress,
+    );
+    expect(urls).toEqual([
+      "https://cdn.example/film/t-textstream_deu=1000-0.dash",
+      "https://cdn.example/film/t-textstream_deu=1000-60000.dash",
+      "https://cdn.example/film/t-textstream_deu=1000-120000.dash",
+    ]);
   });
 
-  it("finds the track from its initialization segment too", () => {
-    expect(subtitleSegmentUrls([`${track}.dash`], 60)).toEqual([`${track}-0.dash`]);
+  it("follows gaps in the timeline and resolves addresses relative to the manifest", () => {
+    const urls = subtitleSegmentUrls(
+      manifest(textTrack("deu", `<S t="1000" d="60000"/><S t="70000" d="5000"/>`, "t-$RepresentationID$-$Time$.dash")),
+      manifestAddress,
+    );
+    expect(urls).toEqual([
+      "https://cdn.example/film/t-textstream_deu=1000-1000.dash",
+      "https://cdn.example/film/t-textstream_deu=1000-70000.dash",
+    ]);
   });
 
-  it.each([
-    ["nothing was loaded", []],
-    ["only another language was loaded", ["https://cdn.example/film/textstream_eng=1000-0.dash"]],
-  ])("finds none when %s", (_, loaded) => {
-    expect(subtitleSegmentUrls(loaded, 150)).toBeNull();
+  it("finds none when the film has no German subtitle track", () => {
+    expect(subtitleSegmentUrls(manifest(textTrack("eng", `<S t="0" d="60000"/>`)), manifestAddress)).toBeNull();
+  });
+
+  it("fails on a manifest it cannot read", () => {
+    expect(() => subtitleSegmentUrls("<MPD", manifestAddress)).toThrow("the film's stream manifest could not be read.");
+  });
+
+  it("fails on a German subtitle track without a segment timeline, instead of missing subtitles", () => {
+    const track = textTrack("deu", "").replace("<SegmentTimeline></SegmentTimeline>", "");
+    expect(() => subtitleSegmentUrls(manifest(track), manifestAddress)).toThrow(
+      "the German subtitle track of the film's stream could not be read.",
+    );
   });
 });
 

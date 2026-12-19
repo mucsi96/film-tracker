@@ -1,8 +1,8 @@
 // Mock of the RTL+ pages and subtitle segments the extension reads, served for
 // https://plus.rtl.de, which the extension tests route here. Every page, film
 // and subtitle is made up, in the shape the extension's parsers read: the
-// player page's JSON-LD, the program page's embedded state and TTML inside
-// binary segments. Nothing is copied from RTL+.
+// player page's JSON-LD, the program page's embedded state, the stream's DASH
+// manifest and TTML inside binary segments. Nothing is copied from RTL+.
 import { createServer, type ServerResponse } from "node:http";
 
 type Video = {
@@ -17,8 +17,11 @@ type Video = {
    */
   highlight: string;
   extraDetails: string;
-  /** Whether the player has loaded a German subtitle segment, as it does once they are turned on. */
-  subtitlesOn: boolean;
+  /**
+   * What the player has loaded: a stream manifest with or without a German subtitle track, or
+   * nothing, as before the film is started.
+   */
+  stream: "german-subtitles" | "no-german-subtitles" | "not-started";
 };
 
 const videos: Video[] = [
@@ -29,7 +32,7 @@ const videos: Video[] = [
     type: "Movie",
     highlight: "Film • Romantik • Drama",
     extraDetails: "2024 • 2 Min.",
-    subtitlesOn: true,
+    stream: "german-subtitles",
   },
   {
     programId: 100002,
@@ -38,7 +41,7 @@ const videos: Video[] = [
     type: "TVEpisode",
     highlight: "Serie • Comedy",
     extraDetails: "2023 • 1 Staffel",
-    subtitlesOn: true,
+    stream: "german-subtitles",
   },
   {
     programId: 100003,
@@ -47,7 +50,7 @@ const videos: Video[] = [
     type: "Movie",
     highlight: "Dokumentation • Krimi",
     extraDetails: "2022 • 2 Min.",
-    subtitlesOn: true,
+    stream: "german-subtitles",
   },
   {
     programId: 100004,
@@ -56,7 +59,7 @@ const videos: Video[] = [
     type: "Movie",
     highlight: "Film • Komödie",
     extraDetails: "2 Min.",
-    subtitlesOn: true,
+    stream: "german-subtitles",
   },
   {
     programId: 100005,
@@ -65,7 +68,7 @@ const videos: Video[] = [
     type: "Movie",
     highlight: "Film",
     extraDetails: "2021 • 2 Min.",
-    subtitlesOn: true,
+    stream: "german-subtitles",
   },
   {
     programId: 100006,
@@ -74,7 +77,16 @@ const videos: Video[] = [
     type: "Movie",
     highlight: "Film • Drama",
     extraDetails: "2020 • 2 Min.",
-    subtitlesOn: false,
+    stream: "no-german-subtitles",
+  },
+  {
+    programId: 100007,
+    slug: "spaeter-mal",
+    title: "Später mal",
+    type: "Movie",
+    highlight: "Film • Drama",
+    extraDetails: "2019 • 2 Min.",
+    stream: "not-started",
   },
 ];
 
@@ -107,8 +119,33 @@ function segment(cues: string): Buffer {
   return Buffer.concat([Buffer.from([0, 0, 0, 0x2c, 0x6d, 0x64, 0x61, 0x74]), Buffer.from(ttml), Buffer.from([0])]);
 }
 
-const track = (video: Video) => `/subtitles/${video.programId}/textstream_deu=1000`;
 const SEGMENT = /^\/subtitles\/\d+\/textstream_deu=1000-(\d+)\.dash$/;
+const MANIFEST = /^\/streams\/(\d+)\/manifest\.mpd$/;
+
+/**
+ * The stream's DASH manifest: an audio track, English subtitles and, when the film has them, German
+ * subtitles in one-minute segments, as a segment timeline: two of a minute, then one of 30 s.
+ */
+function manifest(video: Video): string {
+  const textTrack = (lang: string) =>
+    `<AdaptationSet id="${lang}" contentType="text" mimeType="application/mp4" lang="${lang}" codecs="stpp.ttml.im1t">` +
+    `<Role schemeIdUri="urn:mpeg:dash:role:2011" value="subtitle"/>` +
+    `<SegmentTemplate timescale="1000" initialization="/subtitles/${video.programId}/$RepresentationID$.dash" ` +
+    `media="/subtitles/${video.programId}/$RepresentationID$-$Time$.dash">` +
+    `<SegmentTimeline><S t="0" d="60000" r="1"/><S d="30000"/></SegmentTimeline></SegmentTemplate>` +
+    `<Representation id="textstream_${lang}=1000" bandwidth="1000"/></AdaptationSet>`;
+  return (
+    `<?xml version="1.0" encoding="utf-8"?>` +
+    `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="${duration}"><Period id="1">` +
+    `<AdaptationSet id="audio" contentType="audio" mimeType="audio/mp4" lang="deu">` +
+    `<SegmentTemplate timescale="48000" media="/audio/${video.programId}/$RepresentationID$-$Time$.dash">` +
+    `<SegmentTimeline><S t="0" d="2880000" r="2"/></SegmentTimeline></SegmentTemplate>` +
+    `<Representation id="audio=96000"/></AdaptationSet>` +
+    textTrack("eng") +
+    (video.stream === "german-subtitles" ? textTrack("deu") : "") +
+    `</Period></MPD>`
+  );
+}
 
 const programPath = (video: Video) => `/${video.slug}-p_${video.programId}`;
 const playerPath = (video: Video) => `${programPath(video)}/video/${video.slug}-c_${video.programId + 100000}`;
@@ -122,19 +159,20 @@ function playerPage(video: Video): string {
     duration,
     image: `https://images.example/${video.slug}.jpg`,
   };
-  // The player loads the segment at the current position once subtitles are on.
-  const subtitles = video.subtitlesOn
-    ? `<script>
-        fetch("${track(video)}-60000.dash")
-          .then((response) => response.arrayBuffer())
-          .then(() => { document.getElementById("subtitles").textContent = "Untertitel: Deutsch"; });
-      </script>`
-    : "";
+  // The player loads the stream's manifest when the film starts.
+  const player =
+    video.stream === "not-started"
+      ? ""
+      : `<script>
+          fetch("/streams/${video.programId}/manifest.mpd?token=test")
+            .then((response) => response.text())
+            .then(() => { document.getElementById("playback").textContent = "Wiedergabe läuft"; });
+        </script>`;
   return page(
     video.title,
     `<script type="application/ld+json">${JSON.stringify({ "@type": "WebPage", name: "RTL+" })}</script>
      <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`,
-    `<h1>${video.title}</h1><video></video><p id="subtitles">Untertitel: Aus</p>${subtitles}`,
+    `<h1>${video.title}</h1><video></video><p id="playback">Wiedergabe gestoppt</p>${player}`,
   );
 }
 
@@ -175,7 +213,11 @@ const server = createServer((request, response) => {
     if (pathname === playerPath(video)) return send(response, 200, "text/html", playerPage(video));
     if (pathname === programPath(video)) return send(response, 200, "text/html", programPage(video));
   }
-  // Every video has the same subtitles.
+  const streamOf = videos.find((video) => video.programId === Number(MANIFEST.exec(pathname)?.[1]));
+  if (streamOf && streamOf.stream !== "not-started") {
+    return send(response, 200, "application/dash+xml", manifest(streamOf));
+  }
+  // Every video has the same German subtitles.
   const cues = segments[Number(SEGMENT.exec(pathname)?.[1])];
   if (cues) return send(response, 200, "application/octet-stream", segment(cues));
   send(response, 404, "text/plain", "Not found");

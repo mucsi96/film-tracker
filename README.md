@@ -42,15 +42,16 @@ lost or leaks, revoke it on the **Extension keys** page and configure a new one.
 
 ### Capture a film
 
-1. Play the film on RTL+ and turn on **German subtitles** for at least a few seconds. The extension
-   finds the subtitles from what the player has loaded, so it needs them turned on once; you don't
-   have to watch the whole film.
+1. Start the film on RTL+. You don't have to turn on subtitles or watch to the end: the extension
+   finds all German subtitles through the film's stream as soon as it plays. If it says it could not
+   find the film's stream, reload the page, start the film again and retry.
 2. Click the Film Tracker button in the toolbar. A message at the top of the page shows the
    progress, one minute of subtitles at a time, and then the result, such as
    "Saved “…” with 1234 sentences."
 3. The film appears in Film Tracker's list. Capturing the same film again replaces it.
 
-Series episodes are refused, and so is a video whose page doesn't say it is a film.
+Series episodes are refused, and so is a video whose page doesn't say it is a film or a film without
+German subtitles.
 
 ### Update
 

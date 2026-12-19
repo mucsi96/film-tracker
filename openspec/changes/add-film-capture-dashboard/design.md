@@ -22,9 +22,20 @@
   - The player page has JSON-LD for the video: `Movie` for a film and `TVEpisode` for a series
     episode, with `name`, `description`, `duration` (`PT#H#M#S`) and `image` (on
     `images-fio.rtlde.bedrock.tech`).
-  - The program page (`/<slug>-p_<id>`) shows `<kind> • <genre…> • <year> • <runtime>` in the first
-    paragraph after its `h1`, where the kind is `Film` for a film.
-  - Subtitles are TTML inside `textstream_deu` segments.
+  - The program page (`/<slug>-p_<id>`) shows `<kind> • <genre…> • <year> • <runtime>` under its
+    `h1`, where the kind is `Film` for a film. The app renders that line in the browser from the
+    state the server embeds in a script (`root.__dehydratedState`, a JSON `__reduxState`). To a
+    signed-in visitor the server sends no HTML for the line at all. In that state, the first item of
+    `layout.layouts.main.program[<id>].blocks[0].content.items` holds `highlight`
+    (`Film • Romantik`) and `extraDetails` (`2026 • 1 Std. 23 Min.`).
+  - The player streams the film with DASH. When the film starts, it loads a manifest (`….mpd`, on the
+    RTL+ video CDN) with a single period. Its German subtitle track is an `AdaptationSet` with
+    `contentType="text"` and `lang="deu"` (`stpp.ttml.im1t`), whose `SegmentTemplate`
+    (`…-$RepresentationID$-$Time$.dash`, representation `textstream_deu=1000`) has a
+    `SegmentTimeline` of one-minute segments. Each segment is TTML inside binary data.
+  - The page records at most 250 resource entries (the browser default), and ads fill them during
+    playback, so a subtitle segment loaded later may not be listed. The manifest is among the first
+    entries.
   - RTL+ has no cast data.
 
 ## Goals / Non-Goals
@@ -171,13 +182,15 @@ salted hash.
 1. When the toolbar button is clicked, the service worker checks the tab URL against the player
    pattern. It then runs a collector function in the page's `MAIN` world with
    `chrome.scripting.executeScript`. The `MAIN` world is needed for `performance` resource entries
-   and same-origin segment fetches. Permissions: `activeTab`, `scripting` and `storage`. The API
+   and for fetching the manifest and segments as the player does. Permissions: `activeTab`, `scripting` and `storage`. The API
    origin is an optional host permission, requested when the options page is saved.
 2. The collector:
    - reads the JSON-LD and the program id;
    - fetches the program page;
-   - finds the `textstream_deu` base URL in the resource entries;
-   - fetches the segments in 60-second steps up to the video duration;
+   - finds the stream manifest (`.mpd`) in the resource entries, the latest one;
+   - fetches it and lists the German subtitle track's segments from its segment template and
+     timeline, resolved against the manifest's final address;
+   - fetches those segments;
    - returns plain data.
    Progress is shown with an in-page toast, like in the owner's script. The toast is attached to the
    fullscreen element when there is one.
@@ -190,9 +203,12 @@ The parsing code is pure functions over strings or `Document` and holds the RTL+
   `TVEpisode`. Anything else, including the two sources disagreeing, is `unknown`. The kind is decided before any subtitle
   segment is fetched, so a series capture fails at once;
 - JSON-LD to metadata, including the duration;
-- the program page line to year and genres. A page without a year or without a genre is a capture
-  error that names the missing value, because the catalog's genre filter and the TMDB match rely on
-  both;
+- the program page line, read from the page's embedded state, to year and genres. A page without a
+  year or without a genre is a capture error that names the missing value, because the catalog's
+  genre filter and the TMDB match rely on both;
+- the manifest address among the resource entries, and the manifest to the German subtitle segment
+  addresses. A stream without a German text track is a capture error, and so is a page that has not
+  loaded a manifest yet;
 - TTML to cues, including whitespace and line-break normalization;
 - de-duplication and ordering of cues.
 
@@ -347,7 +363,9 @@ nginx for `client/dist`), the test pod contains:
 - a mock TMDB (search and credits) that answers by title: a match, a fallback match, no match, and
   two films sharing an actor. Control endpoints switch it to failing or to answering after the
   budget;
-- a mock RTL+ static server with player and program pages for each capture scenario, TTML segments,
+- a mock RTL+ static server with player and program pages for each capture scenario, the program
+  line in embedded state as RTL+ sends it to a signed-in visitor, a DASH manifest the player page
+  loads when its film "starts", TTML segments,
   and poster responses (an image, an HTML page, an unavailable path), all synthetic like the parser
   tests' pages (no content copied from RTL+).
 
@@ -379,7 +397,7 @@ one-task-per-PR gate meaningful.
 
 ## Risks / Trade-offs
 
-- [RTL+ changes its markup, JSON-LD or segment naming] → All RTL+ parsing is in the extension's pure
+- [RTL+ changes its markup, JSON-LD, embedded state or manifest] → All RTL+ parsing is in the extension's pure
   parsers with unit tests on synthetic pages. A breakage shows up as a clear capture error, and the fix is an
   extension release with no API change.
 - [The `hostPath` folder is root-owned, but the API runs as UID 65532 with a read-only root

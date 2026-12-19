@@ -12,7 +12,8 @@ const players = {
   unknownKind: `${rtl}/der-fall-morgenrot-p_100003/video/der-fall-morgenrot-c_200003`,
   noYear: `${rtl}/sommer-am-see-p_100004/video/sommer-am-see-c_200004`,
   noGenre: `${rtl}/nachtzug-p_100005/video/nachtzug-c_200005`,
-  subtitlesOff: `${rtl}/stille-wasser-p_100006/video/stille-wasser-c_200006`,
+  noGermanSubtitles: `${rtl}/stille-wasser-p_100006/video/stille-wasser-c_200006`,
+  notStarted: `${rtl}/spaeter-mal-p_100007/video/spaeter-mal-c_200007`,
 };
 
 const key = "extension-test-key";
@@ -30,10 +31,10 @@ async function configure(page: Page, extension: Extension, extensionKey: string)
   await expect(page.getByRole("status")).toHaveText("Saved.");
 }
 
-/** Opens a player page and waits until it has loaded German subtitles, as playing with them on does. */
-async function playWithSubtitles(page: Page, player: string): Promise<void> {
+/** Opens a player page and waits until the film plays, which loads its stream manifest. */
+async function play(page: Page, player: string): Promise<void> {
   await page.goto(player);
-  await expect(page.getByText("Untertitel: Deutsch")).toBeVisible();
+  await expect(page.getByText("Wiedergabe läuft")).toBeVisible();
 }
 
 async function expectNoFilmsSaved(page: Page): Promise<void> {
@@ -53,7 +54,7 @@ test.describe("capturing from the extension", () => {
   });
 
   test("saves the playing film with its subtitles as sentences and lists it in the app", async ({ page, extension }) => {
-    await playWithSubtitles(page, players.film);
+    await play(page, players.film);
 
     await extension.clickAction(page);
 
@@ -91,18 +92,17 @@ test.describe("capturing from the extension", () => {
   });
 
   test("refuses a series episode without fetching its subtitles", async ({ page, extension }) => {
-    await playWithSubtitles(page, players.seriesEpisode);
+    await play(page, players.seriesEpisode);
 
     await extension.clickAction(page);
 
     await expect(error(page)).toHaveText("Series are not supported yet, only films.");
-    // Only the segment the player itself loaded.
-    expect(await rtlSegmentRequests()).toEqual(["/subtitles/100002/textstream_deu=1000-60000.dash"]);
+    expect(await rtlSegmentRequests()).toEqual([]);
     await expectNoFilmsSaved(page);
   });
 
   test("refuses a video it cannot tell is a film", async ({ page, extension }) => {
-    await playWithSubtitles(page, players.unknownKind);
+    await play(page, players.unknownKind);
 
     await extension.clickAction(page);
 
@@ -115,7 +115,7 @@ test.describe("capturing from the extension", () => {
     ["genre", players.noGenre],
   ]) {
     test(`fails when the program page has no ${missing}`, async ({ page, extension }) => {
-      await playWithSubtitles(page, player);
+      await play(page, player);
 
       await extension.clickAction(page);
 
@@ -124,21 +124,31 @@ test.describe("capturing from the extension", () => {
     });
   }
 
-  test("asks to turn on German subtitles when they were never on", async ({ page, extension }) => {
-    await page.goto(players.subtitlesOff);
-    await expect(page.getByText("Untertitel: Aus")).toBeVisible();
+  test("says when the film has no German subtitles", async ({ page, extension }) => {
+    await play(page, players.noGermanSubtitles);
+
+    await extension.clickAction(page);
+
+    await expect(error(page)).toHaveText("This film has no German subtitles on RTL+.");
+    expect(await rtlSegmentRequests()).toEqual([]);
+    await expectNoFilmsSaved(page);
+  });
+
+  test("asks to start the film when its stream has not been loaded", async ({ page, extension }) => {
+    await page.goto(players.notStarted);
+    await expect(page.getByText("Wiedergabe gestoppt")).toBeVisible();
 
     await extension.clickAction(page);
 
     await expect(error(page)).toHaveText(
-      "No German subtitles have been loaded on this page. Turn on German subtitles, play a few seconds and try again.",
+      "Film Tracker could not find the film's stream. Start the film and try again; if it is already playing, reload the page first.",
     );
     await expectNoFilmsSaved(page);
   });
 });
 
 test("asks to be configured and opens its options when it has no key", async ({ page, context, extension }) => {
-  await playWithSubtitles(page, players.film);
+  await play(page, players.film);
 
   const options = nextPage(context);
   await extension.clickAction(page);
@@ -152,7 +162,7 @@ test("asks to be configured and opens its options when it has no key", async ({ 
 
 test("says when the API rejects the key and links to its options", async ({ page, context, extension }) => {
   await configure(page, extension, "revoked-key");
-  await playWithSubtitles(page, players.film);
+  await play(page, players.film);
 
   await extension.clickAction(page);
 
