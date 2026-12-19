@@ -42,6 +42,7 @@
 
 # Extension
 /extension/node_modules/
+/extension/dist/
 
 # NLP service
 /nlp/.venv/

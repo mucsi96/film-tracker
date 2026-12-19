@@ -180,6 +180,21 @@ function textOf(node: Node): string {
   return [...node.childNodes].map(textOf).join("");
 }
 
+const SUBTITLE_TRACK = /^(.*\/textstream_deu=\d+)(?:-\d+)?\.dash(?:[?#].*)?$/;
+const SEGMENT_MS = 60_000;
+
+/**
+ * Lists the German subtitle segments of the whole film, one a minute up to its duration, from the
+ * addresses the page has loaded: `…/textstream_deu=<n>-<startMs>.dash`. The player loads a segment
+ * only while German subtitles are on, so none means they were never turned on.
+ */
+export function subtitleSegmentUrls(loaded: string[], durationSeconds: number): string[] | null {
+  const track = loaded.map((url) => SUBTITLE_TRACK.exec(url)?.[1]).find(Boolean);
+  if (!track) return null;
+  const count = Math.ceil((durationSeconds * 1000) / SEGMENT_MS);
+  return Array.from({ length: count }, (_, i) => `${track}-${i * SEGMENT_MS}.dash`);
+}
+
 /**
  * Builds the capture to submit: the film and every cue once, ordered by start then end. Segments
  * overlap at their edges, so the same cue can arrive more than once.

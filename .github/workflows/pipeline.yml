@@ -110,6 +110,30 @@ jobs:
           path: /tmp/nlp-image.tar
           retention-days: 1
 
+  build-mock-rtl-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ${{ github.workflow }}-build-mock-rtl-image-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build mock RTL+ image
+        uses: docker/build-push-action@v7
+        with:
+          context: test/mock_rtl
+          tags: localhost/film-tracker-mock-rtl:test
+          outputs: type=docker,dest=/tmp/mock-rtl-image.tar
+          cache-from: type=gha,scope=mock-rtl
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=mock-rtl' || '' }}
+      - name: Upload mock RTL+ image
+        uses: actions/upload-artifact@v7
+        with:
+          name: mock-rtl-image
+          path: /tmp/mock-rtl-image.tar
+          retention-days: 1
+
   build-client:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -145,17 +169,25 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-test-e2e-${{ github.ref }}
       cancel-in-progress: true
-    needs: [check-server, check-nlp, build-server-image, build-nlp-image, build-client]
+    needs: [check-server, check-nlp, build-server-image, build-nlp-image, build-mock-rtl-image, build-client]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: test/package-lock.json
+          cache-dependency-path: |
+            test/package-lock.json
+            extension/package-lock.json
       - name: Install dependencies
         working-directory: test
         run: npm ci
+      # The extension tests load the unpacked extension from extension/dist.
+      - name: Build extension
+        working-directory: extension
+        run: |
+          npm ci
+          npm run build
       # Playwright Test drives Chromium for the `ui` tests.
       - name: Restore Playwright browsers
         id: playwright-cache

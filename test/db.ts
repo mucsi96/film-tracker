@@ -3,6 +3,7 @@
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { resetRtl } from "./rtl.ts";
 
 const pool = new pg.Pool({
   host: "localhost",
@@ -27,8 +28,10 @@ export type FilmFixture = {
   sentences?: string[];
 };
 
-/** Empties every app table (keeping Diesel's migration table) and the storage directory. */
+/** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
 export async function resetState(): Promise<void> {
+  await resetRtl();
+
   const { rows } = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables
      WHERE table_schema = 'film_tracker' AND table_name <> '__diesel_schema_migrations'`,
@@ -85,6 +88,15 @@ export async function getFilmSentences(filmId: string): Promise<StoredSentence[]
     [filmId],
   );
   return rows;
+}
+
+/** The id of the film stored for an RTL+ program id, for reading back what a capture stored. */
+export async function getFilmId(programId: number): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>("SELECT id FROM film_tracker.films WHERE rtl_program_id = $1", [
+    programId,
+  ]);
+  if (!rows[0]) throw new Error(`No film is stored for program ${programId}`);
+  return rows[0].id;
 }
 
 /** How many films, genres and sentences are stored, to check that nothing was saved. */
