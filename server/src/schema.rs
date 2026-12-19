@@ -57,6 +57,7 @@ pub mod film_tracker {
             poster_path -> Nullable<Text>,
             tmdb_id -> Nullable<Int4>,
             captured_at -> Timestamptz,
+            cast_lookup -> Text,
         }
     }
 

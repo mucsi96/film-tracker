@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
+use diesel::deserialize::{self, FromSql, FromSqlRow};
 use diesel::dsl::{exists, now};
+use diesel::pg::{Pg, PgValue};
 use diesel::sql_types::{Array, Integer, Nullable, Text, Uuid};
+use diesel::upsert::excluded;
 use diesel::{
     AsChangeset, ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult,
     QueryableByName,
@@ -11,7 +14,10 @@ use serde::Serialize;
 
 use super::capture::{Capture, SentenceRow};
 use crate::posters;
-use crate::schema::film_tracker::{film_genres, film_sentences, films, genres};
+use crate::schema::film_tracker::{
+    actors, film_actors, film_genres, film_sentences, films, genres,
+};
+use crate::tmdb;
 
 /// A film list entry: metadata only, with genre and actor names in display order.
 #[derive(Serialize)]
@@ -44,6 +50,44 @@ struct FilmListRow {
     #[diesel(sql_type = Nullable<Text>)]
     #[serde(skip)]
     poster_path: Option<String>,
+    #[diesel(sql_type = Text)]
+    cast_lookup: CastLookup,
+}
+
+/// The outcome of a film's latest TMDB cast lookup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, FromSqlRow)]
+#[serde(rename_all = "camelCase")]
+pub enum CastLookup {
+    /// Saved, but the lookup did not finish, for example because the API stopped.
+    Pending,
+    /// Matched on TMDB, with its cast stored.
+    Found,
+    /// TMDB has no movie for the title, even with the shorter title.
+    NotFound,
+    /// TMDB failed or did not answer in time; an earlier cast is kept.
+    Failed,
+}
+
+impl CastLookup {
+    /// The value in `films.cast_lookup`.
+    fn as_db(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Found => "found",
+            Self::NotFound => "not_found",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+impl FromSql<Text, Pg> for CastLookup {
+    fn from_sql(bytes: PgValue<'_>) -> deserialize::Result<Self> {
+        let value = <String as FromSql<Text, Pg>>::from_sql(bytes)?;
+        [Self::Pending, Self::Found, Self::NotFound, Self::Failed]
+            .into_iter()
+            .find(|lookup| lookup.as_db() == value)
+            .ok_or_else(|| format!("unknown cast lookup outcome {value:?}").into())
+    }
 }
 
 impl From<FilmListRow> for Film {
@@ -65,7 +109,7 @@ pub struct Filter {
 
 /// The sub-selects are why this is raw SQL: Diesel's DSL has no `array(...)`.
 const LIST_SQL: &str = r"
-SELECT f.id, f.title, f.year, f.description, f.duration_seconds, f.poster_path,
+SELECT f.id, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
@@ -136,6 +180,8 @@ struct FilmRow<'a> {
     description: Option<&'a str>,
     year: i32,
     duration_seconds: Option<i32>,
+    /// A capture starts a new lookup, which runs after the commit.
+    cast_lookup: &'static str,
 }
 
 #[derive(Insertable)]
@@ -185,6 +231,7 @@ pub async fn save(
             description: capture.description.as_deref(),
             year: capture.year,
             duration_seconds: capture.duration_seconds,
+            cast_lookup: CastLookup::Pending.as_db(),
         };
         let film_id: uuid::Uuid = diesel::insert_into(films::table)
             .values(&film)
@@ -231,6 +278,86 @@ pub async fn save(
         })
     })
     .await
+}
+
+/// Records a finished lookup: a match replaces the film's TMDB id and cast,
+/// storing each actor once by TMDB person id with their latest name; no match
+/// clears both. Actors left without films are kept.
+pub async fn record_cast(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+    found: Option<&tmdb::Match>,
+) -> QueryResult<()> {
+    conn.transaction(async |conn| {
+        let (tmdb_id, lookup) = match found {
+            Some(found) => (Some(found.tmdb_id), CastLookup::Found),
+            None => (None, CastLookup::NotFound),
+        };
+        diesel::update(films::table.find(film_id))
+            .set((
+                films::tmdb_id.eq(tmdb_id),
+                films::cast_lookup.eq(lookup.as_db()),
+            ))
+            .execute(conn)
+            .await?;
+        diesel::delete(film_actors::table.filter(film_actors::film_id.eq(film_id)))
+            .execute(conn)
+            .await?;
+
+        let cast = found.map(|found| found.cast.as_slice()).unwrap_or_default();
+        if cast.is_empty() {
+            return Ok(());
+        }
+        let new_actors: Vec<_> = cast
+            .iter()
+            .map(|actor| {
+                (
+                    actors::tmdb_person_id.eq(actor.tmdb_person_id),
+                    actors::name.eq(&actor.name),
+                )
+            })
+            .collect();
+        let ids: HashMap<i32, uuid::Uuid> = diesel::insert_into(actors::table)
+            .values(&new_actors)
+            .on_conflict(actors::tmdb_person_id)
+            .do_update()
+            .set(actors::name.eq(excluded(actors::name)))
+            .returning((actors::tmdb_person_id, actors::id))
+            .get_results(conn)
+            .await?
+            .into_iter()
+            .collect();
+        let links: Vec<_> = cast
+            .iter()
+            .zip(0i16..)
+            .map(|(actor, billing_order)| {
+                (
+                    film_actors::film_id.eq(film_id),
+                    film_actors::actor_id.eq(ids[&actor.tmdb_person_id]),
+                    film_actors::billing_order.eq(billing_order),
+                )
+            })
+            .collect();
+        diesel::insert_into(film_actors::table)
+            .values(&links)
+            .execute(conn)
+            .await?;
+        Ok(())
+    })
+    .await
+}
+
+/// Records a failed lookup, keeping the TMDB id and cast an earlier one stored:
+/// a TMDB outage says nothing about the film.
+pub async fn record_cast_lookup_failed(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+) -> QueryResult<()> {
+    diesel::update(films::table.find(film_id))
+        .set(films::cast_lookup.eq(CastLookup::Failed.as_db()))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Links the film to exactly these genres, in this order, creating the ones

@@ -19,6 +19,10 @@ pub struct Config {
     /// The NLP service's base URL. An environment variable in every
     /// environment, because the deployment knows its in-cluster address.
     pub nlp_url: Url,
+    /// TMDB's API address, so the test pod can point the server at a mock.
+    pub tmdb_base_url: Url,
+    /// TMDB's v3 API key. It never leaves the server.
+    pub tmdb_api_key: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -36,8 +40,8 @@ pub enum ConfigError {
     InvalidDbUrl,
     #[error("OIDC_ISSUER must be an HTTPS URL, or HTTP on localhost")]
     InvalidOidcIssuer,
-    #[error("NLP_URL must be an HTTP or HTTPS URL")]
-    InvalidNlpUrl,
+    #[error("{0} must be an HTTP or HTTPS URL")]
+    InvalidHttpUrl(&'static str),
 }
 
 impl Config {
@@ -61,7 +65,9 @@ impl Config {
             oidc_issuer: oidc_issuer(required("OIDC_ISSUER")?)?,
             api_client_id: required("API_CLIENT_ID")?,
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
-            nlp_url: nlp_url(&required("NLP_URL")?)?,
+            nlp_url: http_url("NLP_URL")?,
+            tmdb_base_url: http_url("TMDB_BASE_URL")?,
+            tmdb_api_key: required("TMDB_API_KEY")?,
         })
     }
 
@@ -81,7 +87,9 @@ impl Config {
             oidc_issuer: oidc_issuer(entra_issuer(&secret(&client, "tenant-id").await?))?,
             api_client_id: secret(&client, "api-client-id").await?,
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
-            nlp_url: nlp_url(&required("NLP_URL")?)?,
+            nlp_url: http_url("NLP_URL")?,
+            tmdb_base_url: http_url("TMDB_BASE_URL")?,
+            tmdb_api_key: secret(&client, "tmdb-api-key").await?,
         })
     }
 }
@@ -135,10 +143,12 @@ fn oidc_issuer(issuer: String) -> Result<String, ConfigError> {
     }
 }
 
-/// The service is reached over the cluster network, where plain HTTP is the norm.
-fn nlp_url(value: &str) -> Result<Url, ConfigError> {
-    Url::parse(value)
+/// An HTTP(S) URL from the environment variable `name`. Plain HTTP is allowed
+/// for the NLP service, reached over the cluster network, and for the mocks in
+/// the test pod.
+fn http_url(name: &'static str) -> Result<Url, ConfigError> {
+    Url::parse(&required(name)?)
         .ok()
         .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
-        .ok_or(ConfigError::InvalidNlpUrl)
+        .ok_or(ConfigError::InvalidHttpUrl(name))
 }

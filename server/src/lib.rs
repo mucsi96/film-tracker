@@ -7,6 +7,7 @@ use crate::db::DbPool;
 use crate::nlp::Nlp;
 use crate::posters::Posters;
 use crate::storage::Storage;
+use crate::tmdb::Tmdb;
 
 pub mod auth;
 pub mod config;
@@ -20,6 +21,7 @@ pub mod nlp;
 pub mod posters;
 pub mod schema;
 pub mod storage;
+pub mod tmdb;
 
 /// What handlers share. Each field is extracted on its own with `State<T>`.
 #[derive(Clone, FromRef)]
@@ -29,6 +31,7 @@ pub struct AppState {
     pub storage: Storage,
     pub nlp: Nlp,
     pub posters: Posters,
+    pub tmdb: Tmdb,
 }
 
 /// Every route. Used by `main` and shared with anything that builds the app.

@@ -1,10 +1,11 @@
 //! Capture ingest: the extension submits a film's metadata, its poster image
 //! and German subtitle cues; the cues become sentences through the NLP
 //! service, and the film, its genres, its sentences and its poster replace
-//! what an earlier capture stored.
+//! what an earlier capture stored. Its main cast is then looked up on TMDB.
 
 use axum::Json;
 use axum::extract::State;
+use diesel_async::AsyncPgConnection;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -14,8 +15,9 @@ use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
 use crate::nlp::{self, Nlp};
 use crate::posters::{Poster, PosterPayload, Posters};
+use crate::tmdb::Tmdb;
 
-use super::store;
+use super::store::{self, CastLookup};
 
 /// A capture as the extension sends it. Every field is optional here, so a
 /// missing one is reported by name from `Capture::try_from`.
@@ -75,16 +77,20 @@ pub struct Captured {
     /// False when the capture had no poster or writing it failed; the film is
     /// saved either way, keeping a poster an earlier capture stored.
     poster_saved: bool,
+    /// The film is saved whatever the outcome.
+    cast_lookup: CastLookup,
 }
 
 /// The extension key is checked before the body is read. The NLP call comes
 /// before the transaction, so a failure there saves nothing. The poster file
 /// is written before the transaction and the one it replaced is removed after
-/// the commit, so the stored path always names a complete file.
+/// the commit, so the stored path always names a complete file. The cast is
+/// looked up after the commit, so a TMDB problem never loses the capture.
 pub async fn capture(
     _: ExtensionKeyHolder,
     State(nlp): State<Nlp>,
     State(posters): State<Posters>,
+    State(tmdb): State<Tmdb>,
     DbConn(mut conn): DbConn,
     extract::Json(payload): extract::Json<Payload>,
 ) -> Result<Json<Captured>, AppError> {
@@ -119,11 +125,36 @@ pub async fn capture(
     if let Some(replaced) = saved.replaced_poster {
         posters.remove(replaced).await;
     }
+    let cast_lookup = look_up_cast(&tmdb, &mut conn, saved.film_id, &capture).await?;
     Ok(Json(Captured {
         film_id: saved.film_id,
         sentence_count: rows.len(),
         poster_saved: poster.is_some(),
+        cast_lookup,
     }))
+}
+
+/// Finds the film on TMDB within the budget and records the outcome.
+async fn look_up_cast(
+    tmdb: &Tmdb,
+    conn: &mut AsyncPgConnection,
+    film_id: Uuid,
+    capture: &Capture,
+) -> Result<CastLookup, AppError> {
+    match tmdb.find_cast(&capture.title, capture.year).await {
+        Ok(found) => {
+            store::record_cast(conn, film_id, found.as_ref()).await?;
+            Ok(match found {
+                Some(_) => CastLookup::Found,
+                None => CastLookup::NotFound,
+            })
+        }
+        Err(error) => {
+            tracing::warn!(%error, %film_id, "cast lookup failed");
+            store::record_cast_lookup_failed(conn, film_id).await?;
+            Ok(CastLookup::Failed)
+        }
+    }
 }
 
 impl TryFrom<Payload> for Capture {

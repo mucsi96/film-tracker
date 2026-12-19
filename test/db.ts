@@ -5,6 +5,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { resetRtl } from "./rtl.ts";
+import { resetTmdb } from "./tmdb.ts";
 
 const pool = new pg.Pool({
   host: "localhost",
@@ -34,6 +35,7 @@ export type FilmFixture = {
 /** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
 export async function resetState(): Promise<void> {
   await resetRtl();
+  await resetTmdb();
 
   const { rows } = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables
@@ -133,6 +135,26 @@ export async function getStoredCounts(): Promise<{ films: number; genres: number
             (SELECT count(*) FROM film_tracker.film_sentences)::int AS sentences`,
   );
   return counts;
+}
+
+/** Every stored actor, by TMDB person id, with how many films each is linked to. */
+export async function getActors(): Promise<{ tmdbPersonId: number; name: string; films: number }[]> {
+  const { rows } = await pool.query<{ tmdbPersonId: number; name: string; films: number }>(
+    `SELECT a.tmdb_person_id AS "tmdbPersonId", a.name,
+            (SELECT count(*) FROM film_tracker.film_actors fa WHERE fa.actor_id = a.id)::int AS films
+     FROM film_tracker.actors a ORDER BY a.tmdb_person_id`,
+  );
+  return rows;
+}
+
+/** The TMDB id stored for an RTL+ program id. */
+export async function getTmdbId(programId: number): Promise<number | null> {
+  const { rows } = await pool.query<{ tmdb_id: number | null }>(
+    "SELECT tmdb_id FROM film_tracker.films WHERE rtl_program_id = $1",
+    [programId],
+  );
+  if (!rows[0]) throw new Error(`No film is stored for program ${programId}`);
+  return rows[0].tmdb_id;
 }
 
 /** Deletes every poster file but keeps the paths stored, as if a file were lost. */
