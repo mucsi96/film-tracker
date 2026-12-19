@@ -64,7 +64,7 @@ are no component tests and no MSW.
 
 ## 9. Back up posters with the database (postgres-azure-backup PR)
 
-- [ ] 9.1 In `postgres-azure-backup` `scripts/deploy.sh`, mount PVC `film-tracker-backup-pvc` (volume `film-tracker-backup`) at `/app/storage/film-tracker`; after deploy, verify that a new Film Tracker backup contains the database dump and the poster files, and tick this group in a Film Tracker PR that links that PR
+- [x] 9.1 In `postgres-azure-backup` `scripts/deploy.sh`, mount PVC `film-tracker-backup-pvc` (volume `film-tracker-backup`) at `/app/storage/film-tracker`; after deploy, verify that a new Film Tracker backup contains the database dump and the poster files, and tick this group in a Film Tracker PR that links that PR
 
 ## 10. Main cast from TMDB
 
