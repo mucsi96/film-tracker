@@ -8,6 +8,23 @@ export function mockRtlUrl(rtlUrl: string): string {
   return `${mock}${pathname}${search}`;
 }
 
+/**
+ * An address on the mock's RTL+ image host, which serves HTTPS inside the pod
+ * and is the server's POSTER_HOST there. `/images/<name>.png` is a PNG that
+ * differs by name, `/images/html-page.jpg` an HTML page and
+ * `/images/unavailable.jpg` an error.
+ */
+export function rtlImageUrl(path: string): string {
+  return `https://localhost:8155${path}`;
+}
+
+/** The bytes the mock's image host serves at a path, read over plain HTTP from the host. */
+export async function rtlImage(path: string): Promise<Buffer> {
+  const response = await fetch(`${mock}${path}`);
+  if (!response.ok) throw new Error(`Mock RTL+ image ${path}: ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
 /** Forgets the requests the mock has seen. */
 export async function resetRtl(): Promise<void> {
   const response = await fetch(`${mock}/reset`, { method: "POST" });

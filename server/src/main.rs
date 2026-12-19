@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use film_tracker_server::{
-    AppState, app, auth::Auth, config::Config, db, nlp::Nlp, storage::Storage,
+    AppState, app, auth::Auth, config::Config, db, nlp::Nlp, posters::Posters, storage::Storage,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -67,6 +67,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState {
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
+        posters: Posters::new(config.storage_directory.clone(), config.poster_host)?,
         storage: Storage::new(config.storage_directory),
         nlp: Nlp::new(&config.nlp_url)?,
     };

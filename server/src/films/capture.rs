@@ -1,10 +1,12 @@
-//! Capture ingest: the extension submits a film's metadata and German subtitle
-//! cues; the cues become sentences through the NLP service, and the film,
-//! its genres and its sentences replace what an earlier capture stored.
+//! Capture ingest: the extension submits a film's metadata, its poster address
+//! and German subtitle cues; the cues become sentences through the NLP
+//! service, the poster is downloaded, and the film, its genres, its sentences
+//! and its poster replace what an earlier capture stored.
 
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
+use url::Url;
 use uuid::Uuid;
 
 use crate::db::DbConn;
@@ -12,6 +14,7 @@ use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
 use crate::nlp::{self, Nlp};
+use crate::posters::Posters;
 
 use super::store;
 
@@ -29,6 +32,7 @@ pub struct Payload {
     duration_seconds: Option<i32>,
     #[serde(default)]
     genres: Vec<String>,
+    poster_url: Option<String>,
     #[serde(default)]
     cues: Vec<Cue>,
 }
@@ -52,6 +56,8 @@ pub struct Capture {
     pub duration_seconds: Option<i32>,
     /// Trimmed, without duplicates, in the order RTL+ shows them.
     pub genres: Vec<String>,
+    /// Whether it is on the image host is checked against the configuration.
+    poster_url: Option<Url>,
     /// In film order.
     cues: Vec<Cue>,
 }
@@ -68,27 +74,63 @@ pub struct SentenceRow {
 pub struct Captured {
     film_id: Uuid,
     sentence_count: usize,
+    /// False when the capture had no poster or its download failed; the film
+    /// is saved either way, keeping a poster an earlier capture stored.
+    poster_saved: bool,
 }
 
-/// The extension key is checked before the body is read. The NLP call comes
-/// before the transaction, so a failure there saves nothing.
+const INVALID_POSTER_URL: &str = "The poster must be an HTTPS address on the RTL+ image host";
+
+/// The extension key is checked before the body is read. The NLP call and the
+/// poster download come before the transaction, so a failure there saves
+/// nothing. A poster the transaction replaced is removed after the commit.
 pub async fn capture(
     _: ExtensionKeyHolder,
     State(nlp): State<Nlp>,
+    State(posters): State<Posters>,
     DbConn(mut conn): DbConn,
     extract::Json(payload): extract::Json<Payload>,
 ) -> Result<Json<Captured>, AppError> {
     let capture = Capture::try_from(payload).map_err(AppError::Invalid)?;
+    if let Some(url) = &capture.poster_url
+        && !posters.accepts(url)
+    {
+        return Err(AppError::Invalid(INVALID_POSTER_URL));
+    }
     let cue_texts: Vec<&str> = capture.cues.iter().map(|cue| cue.text.as_str()).collect();
     let sentences = nlp
         .sentences(&cue_texts)
         .await
         .map_err(|error| AppError::SentencesUnavailable(error.into()))?;
     let rows = sentence_rows(&capture.cues, sentences)?;
-    let film_id = store::save(&mut conn, &capture, &rows).await?;
+    let poster = match &capture.poster_url {
+        Some(url) => posters
+            .download(capture.program_id, url)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(%error, program_id = capture.program_id, "poster not saved");
+            })
+            .ok(),
+        None => None,
+    };
+
+    let poster_path = poster.as_ref().map(|poster| poster.path.as_str());
+    let saved = match store::save(&mut conn, &capture, &rows, poster_path).await {
+        Ok(saved) => saved,
+        Err(error) => {
+            if let Some(poster) = poster {
+                posters.discard(poster).await;
+            }
+            return Err(error.into());
+        }
+    };
+    if let Some(replaced) = saved.replaced_poster {
+        posters.remove(replaced).await;
+    }
     Ok(Json(Captured {
-        film_id,
+        film_id: saved.film_id,
         sentence_count: rows.len(),
+        poster_saved: poster.is_some(),
     }))
 }
 
@@ -122,6 +164,9 @@ impl TryFrom<Payload> for Capture {
                 seconds => seconds,
             },
             genres,
+            poster_url: non_blank(payload.poster_url)
+                .map(|url| Url::parse(&url).map_err(|_| INVALID_POSTER_URL))
+                .transpose()?,
             cues: payload.cues,
         })
     }

@@ -11,6 +11,7 @@ export type Capture = {
   year: number;
   durationSeconds?: number;
   genres: string[];
+  posterUrl?: string;
   cues: Cue[];
 };
 

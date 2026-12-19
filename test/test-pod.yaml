@@ -102,6 +102,13 @@ spec:
         # The nlp container below; containers in a pod share localhost.
         - name: NLP_URL
           value: http://localhost:8090
+        # The mock-rtl container's HTTPS port stands in for the RTL+ image host.
+        - name: POSTER_HOST
+          value: localhost:8155
+        # Replaces the system roots: nothing else the server calls in the pod
+        # uses TLS. rustls reads it through rustls-native-certs.
+        - name: SSL_CERT_FILE
+          value: /certs/ca.crt
       # In rootless Podman the container's root is the host user, so the server
       # can write to test/storage and resetState can empty what it wrote.
       # Production runs it as 65532 on a volume owned by 65532.
@@ -111,6 +118,9 @@ spec:
       volumeMounts:
         - name: storage
           mountPath: /app/storage
+        - name: certs
+          mountPath: /certs
+          readOnly: true
       livenessProbe:
         exec:
           command: ["/app/film-tracker-server", "--healthcheck"]
@@ -142,6 +152,8 @@ spec:
 
     # RTL+ pages and subtitle segments, which only the browser reads: the
     # extension tests route https://plus.rtl.de to this port on the host.
+    # The same mock answers on 8155 over HTTPS as the RTL+ image host, for the
+    # server's poster downloads inside the pod.
     - name: mock-rtl
       image: localhost/film-tracker-mock-rtl:test
       ports:
@@ -150,6 +162,16 @@ spec:
       env:
         - name: PORT
           value: "8154"
+        - name: TLS_PORT
+          value: "8155"
+        - name: TLS_CERT
+          value: /certs/mock-rtl.crt
+        - name: TLS_KEY
+          value: /certs/mock-rtl.key
+      volumeMounts:
+        - name: certs
+          mountPath: /certs
+          readOnly: true
       livenessProbe:
         # The slim image has no curl, so the probe uses the mock's own Node.
         exec:
@@ -203,3 +225,8 @@ spec:
       hostPath:
         path: test/storage
         type: DirectoryOrCreate
+    # Made by scripts/pod_up.sh.
+    - name: certs
+      hostPath:
+        path: test/certs
+        type: Directory

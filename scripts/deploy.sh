@@ -87,6 +87,8 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 # `cpu: null`, which server-side apply reads as a limit of 0.
 # The storage volume is p07's `film-tracker-app` hostPath volume. NLP_URL is
 # the NLP release's ClusterIP Service, on the python-app chart's port 8080.
+# POSTER_HOST is the RTL+ image host the player page's JSON-LD points to, the
+# only host the server downloads posters from.
 helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --install \
     --reset-values \
@@ -101,6 +103,7 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set env.AZURE_KEYVAULT_ENDPOINT="$AZURE_KEYVAULT_ENDPOINT" \
     --set env.STORAGE_DIRECTORY=/app/storage \
     --set env.NLP_URL="http://$NLP_RELEASE_NAME:8080" \
+    --set env.POSTER_HOST=images-fio.rtlde.bedrock.tech \
     --set 'persistentVolumeClaims[0].name=film-tracker-pvc' \
     --set 'persistentVolumeClaims[0].volumeName=film-tracker-app' \
     --set 'persistentVolumeClaims[0].mountPath=/app/storage' \

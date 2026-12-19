@@ -32,6 +32,25 @@ fi
 
 test -f "$PROJECT_DIR/client/dist/index.html"
 
+# The server downloads posters over HTTPS only, so the mock RTL+ image host
+# serves HTTPS with a certificate for localhost from a test-only CA, which the
+# server trusts through SSL_CERT_FILE. Made once and kept out of git.
+CERTS="$PROJECT_DIR/test/certs"
+if [ ! -f "$CERTS/mock-rtl.crt" ]; then
+  echo "Creating the test CA and the mock RTL+ certificate..."
+  mkdir -p "$CERTS"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=Film Tracker test CA" \
+    -keyout "$CERTS/ca.key" -out "$CERTS/ca.crt" 2>/dev/null
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" \
+    -keyout "$CERTS/mock-rtl.key" -out "$CERTS/mock-rtl.csr" 2>/dev/null
+  openssl x509 -req -in "$CERTS/mock-rtl.csr" -CA "$CERTS/ca.crt" -CAkey "$CERTS/ca.key" \
+    -CAcreateserial -days 3650 -out "$CERTS/mock-rtl.crt" \
+    -extfile <(printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n') \
+    2>/dev/null
+  # The mock runs as a non-root user inside its container.
+  chmod 644 "$CERTS/mock-rtl.key"
+fi
+
 echo "Cleaning up existing pod..."
 podman kube down "$PROJECT_DIR/test/test-pod.yaml" 2>/dev/null || true
 

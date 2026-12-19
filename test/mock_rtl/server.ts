@@ -1,9 +1,14 @@
 // Mock of the RTL+ pages and subtitle segments the extension reads, served for
-// https://plus.rtl.de, which the extension tests route here. Every page, film
-// and subtitle is made up, in the shape the extension's parsers read: the
-// player page's JSON-LD, the program page's embedded state, the stream's DASH
-// manifest and TTML inside binary segments. Nothing is copied from RTL+.
-import { createServer, type ServerResponse } from "node:http";
+// https://plus.rtl.de, which the extension tests route here, and of the RTL+
+// image host the server downloads posters from. Every page, film, subtitle and
+// image is made up, in the shape the extension's parsers read: the player
+// page's JSON-LD, the program page's embedded state, the stream's DASH manifest
+// and TTML inside binary segments. Nothing is copied from RTL+.
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createServer, type RequestListener, type ServerResponse } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { crc32, deflateSync } from "node:zlib";
 
 type Video = {
   programId: number;
@@ -157,7 +162,8 @@ function playerPage(video: Video): string {
     name: video.title,
     description: `${video.title}: eine ausgedachte Geschichte für die Tests.`,
     duration,
-    image: `https://images.example/${video.slug}.jpg`,
+    // On the mock's image host, the server's POSTER_HOST in the pod.
+    image: `https://localhost:8155/images/${video.slug}.png`,
   };
   // The player loads the stream's manifest when the film starts.
   const player =
@@ -193,10 +199,57 @@ function page(title: string, head: string, body: string): string {
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${title}</title>${head}</head><body>${body}</body></html>`;
 }
 
+/**
+ * A poster as a solid-colour PNG, 2:3 like a film poster. The colour comes
+ * from the name, so two names give two different images.
+ */
+function png(name: string): Buffer {
+  const [red, green, blue] = createHash("sha256").update(name).digest();
+  const [width, height] = [40, 60];
+  const row = Buffer.from([0, ...Array.from({ length: width }, () => [red, green, blue]).flat()]);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8 bits per channel, RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const typeAndData = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(typeAndData));
+  return Buffer.concat([length, typeAndData, crc]);
+}
+
+const IMAGE = /^\/images\/([a-z0-9-]+)\.png$/;
+
+/** The RTL+ image host's answers: a poster, an HTML page in its place, or an outage. */
+function image(pathname: string, response: ServerResponse): boolean {
+  if (pathname === "/images/html-page.jpg") {
+    send(response, 200, "text/html", page("Nicht gefunden", "", "<h1>Kein Bild</h1>"));
+    return true;
+  }
+  if (pathname === "/images/unavailable.jpg") {
+    send(response, 503, "text/plain", "Service unavailable");
+    return true;
+  }
+  const name = IMAGE.exec(pathname)?.[1];
+  if (!name) return false;
+  send(response, 200, "image/png", png(name));
+  return true;
+}
+
 /** Paths requested since the last reset, so a test can check what the extension fetched. */
 let requests: string[] = [];
 
-const server = createServer((request, response) => {
+const handler: RequestListener = (request, response) => {
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   if (request.method === "GET" && pathname === "/health") return send(response, 200, "text/plain", "ok");
   if (request.method === "POST" && pathname === "/reset") {
@@ -208,6 +261,7 @@ const server = createServer((request, response) => {
   }
 
   requests.push(pathname);
+  if (image(pathname, response)) return;
   if (pathname === "/") return send(response, 200, "text/html", page("RTL+", "", "<h1>Startseite</h1>"));
   for (const video of videos) {
     if (pathname === playerPath(video)) return send(response, 200, "text/html", playerPage(video));
@@ -221,12 +275,19 @@ const server = createServer((request, response) => {
   const cues = segments[Number(SEGMENT.exec(pathname)?.[1])];
   if (cues) return send(response, 200, "application/octet-stream", segment(cues));
   send(response, 404, "text/plain", "Not found");
-});
+};
 
 function send(response: ServerResponse, status: number, type: string, body: string | Buffer): void {
   response.writeHead(status, { "content-type": type === "text/html" ? "text/html; charset=utf-8" : type });
   response.end(body);
 }
 
+// Plain HTTP for the tests on the host, and HTTPS for the server in the pod,
+// which downloads posters over HTTPS only. The certificate is the test pod's
+// own (see scripts/pod_up.sh), and the server trusts it through SSL_CERT_FILE.
 const port = Number(process.env.PORT ?? 8154);
-server.listen(port, () => console.log(`Mock RTL+ listening on port ${port}`));
+createServer(handler).listen(port, () => console.log(`Mock RTL+ listening on port ${port}`));
+
+const tlsPort = Number(process.env.TLS_PORT ?? 8155);
+const tls = { cert: readFileSync(process.env.TLS_CERT ?? "/certs/mock-rtl.crt"), key: readFileSync(process.env.TLS_KEY ?? "/certs/mock-rtl.key") };
+createHttpsServer(tls, handler).listen(tlsPort, () => console.log(`Mock RTL+ image host listening on port ${tlsPort}`));

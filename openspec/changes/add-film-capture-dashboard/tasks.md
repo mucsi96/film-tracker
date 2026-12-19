@@ -56,7 +56,7 @@ are no component tests and no MSW.
 
 ## 8. Posters
 
-- [ ] 8.1 Download the poster during ingest (HTTPS on `POSTER_HOST` only, `image/*` only, 10 MB cap, 10 s timeout), write via temp file and rename to `posters/<programId>-<hash>.<ext>`, delete the previous file after commit, keep the capture when the download fails, and report `posterSaved`; add poster responses to the mock RTL+ image host in the pod (an image, an HTML page, an unavailable path); test-first with API tests against the pod for a saved poster, wrong host, HTML response, unavailable host and re-capture (one poster file, latest image)
+- [x] 8.1 Download the poster during ingest (HTTPS on `POSTER_HOST` only, `image/*` only, 10 MB cap, 10 s timeout), write via temp file and rename to `posters/<programId>-<hash>.<ext>`, delete the previous file after commit, keep the capture when the download fails, and report `posterSaved`; add poster responses to the mock RTL+ image host in the pod (an image, an HTML page, an unavailable path); test-first with API tests against the pod for a saved poster, wrong host, HTML response, unavailable host and re-capture (one poster file, latest image)
 - [ ] 8.2 Serve `GET /api/films/{id}/poster` with immutable caching and return a versioned `posterUrl` in the film list; show posters in the SPA with the placeholder fallback; test-first with e2e tests against the pod: the poster is served with immutable caching, its URL changes after a re-capture with a new image, and the list shows the poster or the placeholder
 
 ## 9. Back up posters with the database (postgres-azure-backup PR)

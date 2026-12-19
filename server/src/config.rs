@@ -5,6 +5,8 @@ use azure_identity::WorkloadIdentityCredential;
 use azure_security_keyvault_secrets::SecretClient;
 use url::Url;
 
+use crate::posters;
+
 /// Settings read at startup. A missing value stops the server.
 pub struct Config {
     /// Holds the database password, so it is never logged.
@@ -19,6 +21,10 @@ pub struct Config {
     /// The NLP service's base URL. An environment variable in every
     /// environment, because the deployment knows its in-cluster address.
     pub nlp_url: Url,
+    /// The only host posters are downloaded from, with its port when it is
+    /// not 443. An environment variable in every environment, because the
+    /// test pod points it at a mock.
+    pub poster_host: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -38,6 +44,8 @@ pub enum ConfigError {
     InvalidOidcIssuer,
     #[error("NLP_URL must be an HTTP or HTTPS URL")]
     InvalidNlpUrl,
+    #[error("POSTER_HOST must be a host name, optionally with a port")]
+    InvalidPosterHost,
 }
 
 impl Config {
@@ -62,6 +70,7 @@ impl Config {
             api_client_id: required("API_CLIENT_ID")?,
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
             nlp_url: nlp_url(&required("NLP_URL")?)?,
+            poster_host: poster_host(&required("POSTER_HOST")?)?,
         })
     }
 
@@ -82,6 +91,7 @@ impl Config {
             api_client_id: secret(&client, "api-client-id").await?,
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
             nlp_url: nlp_url(&required("NLP_URL")?)?,
+            poster_host: poster_host(&required("POSTER_HOST")?)?,
         })
     }
 }
@@ -141,4 +151,18 @@ fn nlp_url(value: &str) -> Result<Url, ConfigError> {
         .ok()
         .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
         .ok_or(ConfigError::InvalidNlpUrl)
+}
+
+/// Normalized as `Posters` compares it: lowercase, without the default port.
+fn poster_host(value: &str) -> Result<String, ConfigError> {
+    Url::parse(&format!("https://{value}"))
+        .ok()
+        .filter(|url| {
+            url.path() == "/"
+                && url.username().is_empty()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        })
+        .and_then(|url| posters::authority(&url))
+        .ok_or(ConfigError::InvalidPosterHost)
 }
