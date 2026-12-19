@@ -1,65 +1,18 @@
-import { beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { getAccessToken } from "../auth.ts";
-import { filmCapture, jpegBytes, jpegPoster, submitCapture } from "../capture.ts";
-import { createExtensionKey, getFilmSentences, getPosterFiles, getPosterPath, getStoredCounts } from "../db.ts";
+import { beforeEach, describe, expect, test } from "vitest";
+import { filmCapture, jpegBytes, submitCapture } from "../capture.ts";
+import { createExtensionKey, getPosterFiles, getStoredCounts } from "../db.ts";
 
-// A capture through the extension is tested in film-capture.ui.test.ts. Here:
-// payloads the extension never builds and body limits, plus re-capture, which
-// the extension's tests do not cover yet.
-const api = "http://localhost:8150/api";
+// A capture through the extension, and a re-capture, are tested in
+// film-capture.ui.test.ts. Here: payloads the extension never builds and body limits.
 const key = "capture-key";
-let token: string;
-
-beforeAll(async () => {
-  token = await getAccessToken();
-});
 
 beforeEach(async () => {
   await createExtensionKey({ name: "Windows Chrome", key, createdAt: "2026-12-10T09:30:00Z" });
 });
 
-async function getJson(path: string): Promise<unknown> {
-  const response = await fetch(`${api}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  expect(response.status).toBe(200);
-  return response.json();
-}
-
-async function capture(body: unknown): Promise<{ filmId: string; sentenceCount: number }> {
-  const response = await submitCapture(key, body);
-  expect(response.status).toBe(200);
-  return response.json();
-}
-
 const nothingSaved = { films: 0, genres: 0, sentences: 0 };
 
 describe("capture", () => {
-  test("of a film captured before replaces its metadata, genres and sentences", async () => {
-    const first = await capture(
-      filmCapture({
-        title: "Dune",
-        genres: ["Abenteuer", "Science Fiction"],
-        cues: [{ startMs: 1000, endMs: 2000, text: "Die Angst tötet das Bewusstsein." }],
-      }),
-    );
-
-    const second = await capture(
-      filmCapture({
-        title: "Dune: Part One",
-        genres: ["Science Fiction", "Action"],
-        cues: [{ startMs: 5000, endMs: 7000, text: "Ich werde mich meiner Angst stellen." }],
-      }),
-    );
-
-    expect(second.filmId).toBe(first.filmId);
-    expect(await getJson("/films")).toEqual([
-      expect.objectContaining({ title: "Dune: Part One", genres: ["Science Fiction", "Action"] }),
-    ]);
-    expect(await getJson("/genres")).toEqual(["Action", "Science Fiction"]);
-    expect(await getFilmSentences(first.filmId)).toEqual([
-      { startMs: 5000, endMs: 7000, text: "Ich werde mich meiner Angst stellen." },
-    ]);
-  });
-
   test.each([
     ["a series", filmCapture({ kind: "series" }), "Only films are supported"],
     ["no title", { ...filmCapture(), title: undefined }, "Title is required"],
@@ -96,44 +49,9 @@ describe("capture", () => {
   });
 });
 
-// A capture through the extension stores its poster (film-capture.ui.test.ts).
-// Here: posters the extension never sends, and a re-capture with a new one.
+// A capture through the extension stores its poster, and a re-capture replaces
+// or keeps it (film-capture.ui.test.ts). Here: posters the extension never sends.
 describe("capture with a poster", () => {
-  test("of a film captured before keeps only the latest poster", async () => {
-    await capture(filmCapture({ poster: jpegPoster("first") }));
-
-    const response = await submitCapture(key, filmCapture({ poster: jpegPoster("second") }));
-
-    expect(await response.json()).toMatchObject({ posterSaved: true });
-    const files = await getPosterFiles();
-    expect(files.map(({ path }) => path)).toEqual([await getPosterPath(277130)]);
-    expect(files[0].path).toMatch(/^posters\/277130-[0-9a-f]{16}\.jpg$/);
-    expect(files[0].bytes.equals(jpegBytes("second"))).toBe(true);
-  });
-
-  test("of a film captured before gets a new poster URL, serving the new image", async () => {
-    await capture(filmCapture({ poster: jpegPoster("first") }));
-    const [first] = (await getJson("/films")) as { posterUrl: string }[];
-
-    await capture(filmCapture({ poster: jpegPoster("second") }));
-
-    const [second] = (await getJson("/films")) as { posterUrl: string }[];
-    expect(second.posterUrl).not.toBe(first.posterUrl);
-    const response = await fetch(new URL(second.posterUrl, api), { headers: { authorization: `Bearer ${token}` } });
-    expect(Buffer.from(await response.arrayBuffer()).equals(jpegBytes("second"))).toBe(true);
-  });
-
-  test("keeps the earlier poster when a re-capture has none", async () => {
-    await capture(filmCapture({ poster: jpegPoster("first") }));
-    const [first] = await getPosterFiles();
-
-    const response = await submitCapture(key, filmCapture());
-
-    expect(await response.json()).toMatchObject({ posterSaved: false });
-    expect(await getPosterFiles()).toEqual([first]);
-    expect(await getPosterPath(277130)).toBe(first.path);
-  });
-
   test.each([
     ["of another image type", { contentType: "image/png", data: jpegBytes("png").toString("base64") }],
     ["whose bytes are not a JPEG", { contentType: "image/jpeg", data: Buffer.from("<html>").toString("base64") }],
