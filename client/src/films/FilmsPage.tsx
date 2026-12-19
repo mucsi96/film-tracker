@@ -252,7 +252,7 @@ function Cast({ film }: { film: Film }) {
 }
 
 /** RTL+ posters are 1200 × 630; the placeholder takes the same space. */
-const posterBox = "aspect-40/21 w-24 rounded-md"
+const posterBox = "aspect-40/21 w-48 rounded-md"
 
 /** The poster, or the placeholder when there is none or it fails to load. */
 function Poster({ url }: { url: string | null }) {
