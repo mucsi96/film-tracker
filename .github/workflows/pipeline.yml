@@ -471,6 +471,17 @@ jobs:
         with:
           name: extension-dist
           path: /tmp/extension-dist
+      # Like the server image's tag, the release number is the extension's version: Chrome shows
+      # it on chrome://extensions. The source manifest says "0", an unreleased build.
+      - name: Set extension version
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        working-directory: /tmp/extension-dist
+        env:
+          VERSION: ${{ steps.get_next_version.outputs.version }}
+        run: |
+          jq --arg version "$VERSION" '.version = $version' manifest.json > manifest.json.tmp
+          mv manifest.json.tmp manifest.json
+          jq -e --arg version "$VERSION" '.version == $version' manifest.json
       # manifest.json at the zip's root, so the unzipped folder is what "Load unpacked" takes.
       - name: Package extension release
         if: steps.get_next_version.outputs.hasNextVersion == 'true'

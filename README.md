@@ -57,4 +57,5 @@ German subtitles.
 
 Download the zip of the newer `extension-<N>` release, replace the contents of the folder with it,
 and click the reload button on the Film Tracker card in `chrome://extensions`. The API address and
-the key are kept.
+the key are kept. The card shows the installed release as its version: `extension-<N>` is version
+`<N>`. A build that was not released, such as one made locally, is version `0`.
