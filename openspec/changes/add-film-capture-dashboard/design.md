@@ -390,7 +390,7 @@ nginx for `client/dist`), the test pod contains:
   loads when its film "starts", TTML segments,
   and posters on the image host (a JPEG, an HTML page, an unavailable one), all synthetic like the
   parser tests' pages (no content copied from RTL+). The extension tests route the image host to
-  it too.
+  it too. A control endpoint changes a film between captures, for the re-capture tests.
 
 Each mock has `POST /reset`. PostgreSQL and the mocks' control ports are published on the host for the
 test helpers. Traefik on `:8150` stays the only entry point to the app.
