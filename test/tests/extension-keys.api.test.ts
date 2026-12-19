@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { createExtensionKey, getExtensionKeyRecords } from "../db.ts";
@@ -46,22 +45,6 @@ describe("extension keys", () => {
 
     expect((await call("DELETE", `/extension-keys/${laptop.id}`)).status).toBe(204);
     expect((await call("DELETE", `/extension-keys/${laptop.id}`)).status).toBe(404);
-  });
-});
-
-describe("stored keys", () => {
-  test("hold only the key's SHA-256 hash, never the key", async () => {
-    const { key } = await createKey("Windows Chrome");
-
-    const records = await getExtensionKeyRecords();
-
-    expect(records).toEqual([
-      {
-        name: "Windows Chrome",
-        keyHash: createHash("sha256").update(key).digest("hex"),
-        record: expect.not.stringContaining(key),
-      },
-    ]);
   });
 });
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { tableData } from "../app.ts";
 import { submitCapture } from "../capture.ts";
@@ -66,6 +67,13 @@ test.describe("creating a key", () => {
     await expect(createdDialog(page)).toBeVisible();
     const key = await keyField(page).inputValue();
     expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await getExtensionKeyRecords()).toEqual([
+      {
+        name: "Windows Chrome",
+        keyHash: createHash("sha256").update(key).digest("hex"),
+        record: expect.not.stringContaining(key),
+      },
+    ]);
 
     await createdDialog(page).getByRole("button", { name: "Copy" }).click();
 

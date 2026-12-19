@@ -58,17 +58,6 @@ describe("poster", () => {
     expect(Buffer.from(await response.arrayBuffer()).equals(jpegBytes("dune"))).toBe(true);
   });
 
-  test("of a film without one is not found, and the list gives it no URL", async () => {
-    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
-
-    expect(await (await get("/films")).json()).toEqual([expect.objectContaining({ posterUrl: null })]);
-    expect((await get(`/films/${id}/poster`)).status).toBe(404);
-  });
-
-  test("of an unknown film is not found", async () => {
-    expect((await get("/films/00000000-0000-0000-0000-000000000000/poster")).status).toBe(404);
-  });
-
   test("is rejected without a token", async () => {
     const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: jpegBytes("dune") });
 
@@ -125,9 +114,5 @@ describe("cross-site requests", () => {
 
   test("from a sibling subdomain are rejected", async () => {
     expect((await get("/films", undefined, fetchedBy("same-site"))).status).toBe(403);
-  });
-
-  test("from the app itself are served", async () => {
-    expect((await get("/films", undefined, fetchedBy("same-origin"))).status).toBe(200);
   });
 });

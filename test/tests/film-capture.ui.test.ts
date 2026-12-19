@@ -2,6 +2,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { tableData } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
+import { whilePaused } from "../pod.ts";
 import { rtlImage, rtlSegmentRequests } from "../rtl.ts";
 
 // Player pages of the mock RTL+ (test/mock_rtl), each a capture scenario.
@@ -113,6 +114,21 @@ test.describe("capturing from the extension", () => {
       expect(await getPosterFiles()).toEqual([]);
     });
   }
+
+  test("saves nothing when the subtitles cannot be split into sentences", async ({ page, extension }) => {
+    // The API waits 30 s for the paused NLP service before it gives up.
+    test.setTimeout(60_000);
+    await play(page, players.film);
+
+    await whilePaused("nlp", async () => {
+      await extension.clickAction(page);
+
+      await expect(error(page)).toHaveText("Capture failed: The subtitles could not be split into sentences.", {
+        timeout: 45_000,
+      });
+    });
+    await expectNoFilmsSaved(page);
+  });
 
   test("says it works only on an RTL+ film player page", async ({ page, extension }) => {
     await page.goto(`${rtl}/`);

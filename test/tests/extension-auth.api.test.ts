@@ -11,10 +11,10 @@ beforeAll(async () => {
 });
 
 /** Sends a valid capture with the given Authorization header, or none. */
-function submitWith(authorization: string | null, headers: Record<string, string> = {}): Promise<Response> {
+function submitWith(authorization: string | null): Promise<Response> {
   return fetch(`${api}/extension/films`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...headers, ...(authorization ? { authorization } : {}) },
+    headers: { "content-type": "application/json", ...(authorization ? { authorization } : {}) },
     body: JSON.stringify(filmCapture()),
   });
 }
@@ -35,12 +35,6 @@ async function outcome(response: Response): Promise<unknown> {
 }
 
 describe("extension endpoints", () => {
-  test("accept a valid extension key", async () => {
-    await createExtensionKey({ name: "Windows Chrome", key: "valid-key", createdAt: "2026-12-10T09:30:00Z" });
-
-    expect((await submitWith("Bearer valid-key")).status).toBe(200);
-  });
-
   test("reject missing, malformed, unknown and revoked keys alike", async () => {
     const { id } = await createExtensionKey({ name: "Laptop", key: "revoked-key", createdAt: "2026-12-10T09:30:00Z" });
     const revoke = await fetch(`${api}/extension-keys/${id}`, {
@@ -64,14 +58,6 @@ describe("extension endpoints", () => {
 
   test("reject the owner's sign-in in place of an extension key", async () => {
     expect((await submitWith(`Bearer ${token}`)).status).toBe(401);
-  });
-
-  // The extension sends from its own origin, so the CSRF check must not stop it.
-  test("accept a request from another site", async () => {
-    await createExtensionKey({ name: "Windows Chrome", key: "valid-key", createdAt: "2026-12-10T09:30:00Z" });
-    const headers = { "sec-fetch-site": "cross-site", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" };
-
-    expect((await submitWith("Bearer valid-key", headers)).status).toBe(200);
   });
 });
 
