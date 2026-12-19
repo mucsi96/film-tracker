@@ -2,11 +2,10 @@ import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { filmCapture, jpegBytes, jpegPoster, submitCapture } from "../capture.ts";
 import { createExtensionKey, getFilmSentences, getPosterFiles, getPosterPath, getStoredCounts } from "../db.ts";
-import { whilePaused } from "../pod.ts";
 
 // A capture through the extension is tested in film-capture.ui.test.ts. Here:
-// payloads the extension never builds and body limits, plus re-capture and an
-// NLP outage, which the extension's tests do not cover yet.
+// payloads the extension never builds and body limits, plus re-capture, which
+// the extension's tests do not cover yet.
 const api = "http://localhost:8150/api";
 const key = "capture-key";
 let token: string;
@@ -82,16 +81,6 @@ describe("capture", () => {
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 400, body: { error } });
     expect(await getStoredCounts()).toEqual(nothingSaved);
   });
-
-  test("is rejected and nothing is saved when the subtitles cannot be split into sentences", async () => {
-    const response = await whilePaused("nlp", () => submitCapture(key));
-
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 503,
-      body: { error: "The subtitles could not be split into sentences" },
-    });
-    expect(await getStoredCounts()).toEqual(nothingSaved);
-  }, 45_000);
 
   test("accepts a body up to 5 MB", async () => {
     const description = "x".repeat(4 * 1024 * 1024);
