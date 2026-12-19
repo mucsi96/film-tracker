@@ -1,9 +1,10 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { tableData } from "../app.ts";
-import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath } from "../db.ts";
+import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath, getTmdbId } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
 import { whilePaused } from "../pod.ts";
 import { changeRtlFilm, rtlImage, rtlSegmentRequests } from "../rtl.ts";
+import { makeTmdbFail, makeTmdbSlow, resetTmdb } from "../tmdb.ts";
 
 // Player pages of the mock RTL+ (test/mock_rtl), each a capture scenario.
 const rtl = "https://plus.rtl.de";
@@ -17,9 +18,14 @@ const players = {
   notStarted: `${rtl}/spaeter-mal-p_100007/video/spaeter-mal-c_200007`,
   posterUnavailable: `${rtl}/ohne-bild-p_100008/video/ohne-bild-c_200008`,
   posterNotAnImage: `${rtl}/falsches-bild-p_100009/video/falsches-bild-c_200009`,
+  notOnTmdb: `${rtl}/im-nebel-p_100010/video/im-nebel-c_200010`,
 };
 
 const key = "extension-test-key";
+
+/** The top 5 of the mock TMDB's movie for "Der Wintergarten", in billing order. */
+const wintergartenCast = "Lotte Winter, Rosa Gärtner, Paul Gießkanne, Mia Glashaus, Jonas Beet";
+const noCastFound = "No cast found on TMDB.";
 
 const message = (page: Page) => page.getByRole("status");
 const error = (page: Page) => page.getByRole("alert");
@@ -72,7 +78,7 @@ test.describe("capturing from the extension", () => {
           Year: "2024",
           Genres: "Romantik, Drama",
           Duration: "3 min",
-          Cast: "",
+          Cast: wintergartenCast,
           Description: "Der Wintergarten: eine ausgedachte Geschichte für die Tests.",
         },
       ]);
@@ -108,7 +114,7 @@ test.describe("capturing from the extension", () => {
 
       await extension.clickAction(page);
 
-      await expect(message(page)).toHaveText(`Saved “${title}” with 4 sentences, without a poster.`);
+      await expect(message(page)).toHaveText(`Saved “${title}” with 4 sentences, without a poster. ${noCastFound}`);
       await page.goto("/");
       await expect(page.getByRole("row", { name: new RegExp(title) }).getByRole("img", { name: "No poster" })).toBeVisible();
       expect(await getPosterFiles()).toEqual([]);
@@ -130,7 +136,7 @@ test.describe("capturing from the extension", () => {
       await play(page, players.film);
       await extension.clickAction(page);
 
-      await expect(message(page)).toHaveText("Saved “Der Wintergarten (Neufassung)” with 3 sentences.");
+      await expect(message(page)).toHaveText(`Saved “Der Wintergarten (Neufassung)” with 3 sentences. ${noCastFound}`);
       await page.goto("/");
       await expect
         .poll(() => tableData(page.getByRole("table")))
@@ -141,7 +147,8 @@ test.describe("capturing from the extension", () => {
             Year: "2024",
             Genres: "Drama, Musik",
             Duration: "3 min",
-            Cast: "",
+            // TMDB has no movie with the new title.
+            Cast: noCastFound,
             Description: "Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests.",
           },
         ]);
@@ -164,7 +171,7 @@ test.describe("capturing from the extension", () => {
       await play(page, players.film);
       await extension.clickAction(page);
 
-      await expect(message(page)).toHaveText("Saved “Der Wintergarten (Neufassung)” with 3 sentences.");
+      await expect(message(page)).toHaveText(`Saved “Der Wintergarten (Neufassung)” with 3 sentences. ${noCastFound}`);
       await page.goto("/");
       // The first key art is 40 pixels wide, the new one 36.
       await expect(page.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 36);
@@ -181,11 +188,72 @@ test.describe("capturing from the extension", () => {
       await play(page, players.film);
       await extension.clickAction(page);
 
-      await expect(message(page)).toHaveText("Saved “Der Wintergarten (Neufassung)” with 3 sentences, without a poster.");
+      await expect(message(page)).toHaveText(`Saved “Der Wintergarten (Neufassung)” with 3 sentences, without a poster. ${noCastFound}`);
       await page.goto("/");
       await expect(page.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 40);
       expect(await getPosterFiles()).toEqual(earlier);
       expect(await getPosterPath(100001)).toBe(earlier[0].path);
+    });
+  });
+
+  test.describe("the cast lookup", () => {
+    /** The Cast column of the listed film. */
+    async function listedCast(page: Page): Promise<string | undefined> {
+      return (await tableData(page.getByRole("table")))[0]?.Cast;
+    }
+
+    test("shows the main cast of a film matched on TMDB, top-billed first", async ({ page, extension }) => {
+      await play(page, players.film);
+
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
+      await page.goto("/");
+      await expect.poll(() => listedCast(page)).toBe(wintergartenCast);
+      expect(await getTmdbId(100001)).toBe(900001);
+    });
+
+    test("says that TMDB has no match for the film", async ({ page, extension }) => {
+      await play(page, players.notOnTmdb);
+
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText(`Saved “Im Nebel” with 4 sentences. ${noCastFound}`);
+      await page.goto("/");
+      await expect.poll(() => listedCast(page)).toBe(noCastFound);
+    });
+
+    test("says that the lookup failed when TMDB does not answer within 10 seconds", async ({ page, extension }) => {
+      // The API gives up on TMDB after 10 s.
+      test.setTimeout(60_000);
+      await makeTmdbSlow();
+      await play(page, players.film);
+
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText(
+        "Saved “Der Wintergarten” with 4 sentences. The cast lookup failed; capture the film again to retry.",
+        { timeout: 30_000 },
+      );
+      await page.goto("/");
+      await expect.poll(() => listedCast(page)).toBe("Cast lookup failed. Capture the film again to retry.");
+    });
+
+    test("shows the cast and no lookup message once a re-capture finds it", async ({ page, extension }) => {
+      await makeTmdbFail();
+      await play(page, players.film);
+      await extension.clickAction(page);
+      await expect(message(page)).toHaveText(
+        "Saved “Der Wintergarten” with 4 sentences. The cast lookup failed; capture the film again to retry.",
+      );
+      await resetTmdb();
+
+      await play(page, players.film);
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
+      await page.goto("/");
+      await expect.poll(() => listedCast(page)).toBe(wintergartenCast);
     });
   });
 

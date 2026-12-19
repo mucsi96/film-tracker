@@ -70,6 +70,17 @@ test.describe("film list", () => {
     await expect(dune.getByRole("img", { name: "Poster", exact: true })).toHaveCount(0);
   });
 
+  test("says that the cast lookup did not finish and that capturing the film again retries it", async ({ page }) => {
+    // Saved by a capture, but the API stopped before its cast lookup finished.
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], castLookup: "pending" });
+
+    await page.goto("/");
+
+    await expect
+      .poll(async () => (await tableData(filmTable(page))).map(({ Title, Cast }) => ({ Title, Cast })))
+      .toEqual([{ Title: "16 Blocks", Cast: "Cast lookup did not finish. Capture the film again to retry." }]);
+  });
+
   test("explains that films are added with the browser extension when there are none", async ({ page }) => {
     await page.goto("/");
 

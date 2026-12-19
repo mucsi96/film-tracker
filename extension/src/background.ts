@@ -74,10 +74,19 @@ async function submit({ apiOrigin, key }: Settings, film: Capture): Promise<Outc
     error?: string;
     sentenceCount?: number;
     posterSaved?: boolean;
+    castLookup?: "found" | "notFound" | "failed";
   };
   if (!response.ok) {
     return { message: `Capture failed: ${body.error ?? `Film Tracker answered ${response.status}`}.`, state: "error" };
   }
   const withoutPoster = body.posterSaved ? "" : ", without a poster";
-  return { message: `Saved “${film.title}” with ${body.sentenceCount} sentences${withoutPoster}.`, state: "success" };
+  const saved = `Saved “${film.title}” with ${body.sentenceCount} sentences${withoutPoster}.`;
+  return { message: [saved, castNote[body.castLookup ?? "found"]].filter(Boolean).join(" "), state: "success" };
 }
+
+/** What the toast adds about the TMDB cast lookup after the film was saved. */
+const castNote = {
+  found: "",
+  notFound: "No cast found on TMDB.",
+  failed: "The cast lookup failed; capture the film again to retry.",
+};

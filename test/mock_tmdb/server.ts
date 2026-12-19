@@ -3,7 +3,8 @@
 // movies cover each way the API picks among results: an equal title, two equal titles from
 // different years, a movie dated in another year than RTL+ gives, a first result with another
 // title from a close and from a distant year, a movie found only by the part of the title before
-// " - ", and two films sharing an actor. Any other title finds nothing. Control endpoints make it
+// " - ", two films sharing an actor, and the mock RTL+ film "Der Wintergarten" the extension tests
+// capture. Any other title finds nothing. Control endpoints make it
 // fail, answer too late, or give a film a new cast; `POST /reset` undoes them.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
@@ -51,6 +52,20 @@ const movies: Movie[] = [
     cast: [
       { id: 11, name: "Jana Rolle", order: 0 },
       { id: 12, name: "Karl Figur", order: 1 },
+    ],
+  },
+  // The mock RTL+ film the extension tests capture.
+  {
+    id: 900001,
+    title: "Der Wintergarten",
+    year: 2024,
+    cast: [
+      { id: 9002, name: "Rosa Gärtner", order: 1 },
+      { id: 9001, name: "Lotte Winter", order: 0 },
+      { id: 9003, name: "Paul Gießkanne", order: 2 },
+      { id: 9006, name: "Erik Statist", order: 5 },
+      { id: 9004, name: "Mia Glashaus", order: 3 },
+      { id: 9005, name: "Jonas Beet", order: 4 },
     ],
   },
   // Two movies with the same title: the API picks the one nearest the film's year.

@@ -111,6 +111,16 @@ const videos: Video[] = [
     stream: "german-subtitles",
     poster: "not-an-image",
   },
+  // A film the mock TMDB has no movie for; "Der Wintergarten" is one it has.
+  {
+    programId: 100010,
+    slug: "im-nebel",
+    title: "Im Nebel",
+    type: "Movie",
+    highlight: "Film • Drama",
+    extraDetails: "2016 • 2 Min.",
+    stream: "german-subtitles",
+  },
 ];
 
 /**
