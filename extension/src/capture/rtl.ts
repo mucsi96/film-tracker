@@ -99,7 +99,8 @@ export function filmMetadata(player: Document, program: Document, programId: num
 
   const description = text(video.description);
   const durationSeconds = typeof video.duration === "string" ? parseDuration(video.duration) : null;
-  const posterUrl = text(video.image);
+  // The JSON-LD image is a still from the film; the program page's og:image is the key art.
+  const posterUrl = text(program.querySelector('meta[property="og:image"]')?.getAttribute("content"));
   return {
     ok: true,
     value: {
