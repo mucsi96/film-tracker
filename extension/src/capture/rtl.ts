@@ -1,0 +1,207 @@
+// What the extension needs to know about RTL+ pages and subtitles to capture a film, as pure
+// functions over strings and documents. The collector and the service worker only fetch and pass
+// the results along.
+
+export type PlayerUrl = {
+  programId: number;
+  /** The player page address without query or fragment. */
+  url: string;
+  /** The program page, which shows the year and the genres. */
+  programUrl: string;
+};
+
+export type VideoKind = "film" | "series" | "unknown";
+
+export type FilmMetadata = {
+  title: string;
+  description?: string;
+  durationSeconds?: number;
+  posterUrl?: string;
+  year: number;
+  genres: string[];
+};
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+
+export type Cue = { startMs: number; endMs: number; text: string };
+
+/** A capture as `POST /api/extension/films` takes it. */
+export type Capture = FilmMetadata & {
+  kind: "film";
+  programId: number;
+  url: string;
+  cues: Cue[];
+};
+
+const PLAYER_PATH = /^\/([^/]+-p_(\d+))\/video\/[^/]+-c_\d+$/;
+
+/** Reads a player page address: `https://plus.rtl.de/<slug>-p_<programId>/video/<slug>-c_<clipId>`. */
+export function parsePlayerUrl(address: string): PlayerUrl | null {
+  const url = URL.parse(address);
+  if (url?.protocol !== "https:" || url.host !== "plus.rtl.de") return null;
+  const match = PLAYER_PATH.exec(url.pathname);
+  if (!match) return null;
+  return {
+    programId: Number(match[2]),
+    url: url.origin + url.pathname,
+    programUrl: `${url.origin}/${match[1]}`,
+  };
+}
+
+const DURATION = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/;
+
+/** Reads a duration such as `PT1H25M57S` as seconds. */
+export function parseDuration(iso: string): number | null {
+  const match = DURATION.exec(iso);
+  if (!match || iso === "PT") return null;
+  const [hours = 0, minutes = 0, seconds = 0] = match.slice(1).map((part) => Number(part ?? 0));
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
+type JsonLd = Record<string, unknown>;
+
+/**
+ * Tells a film from a series episode. A film needs both the player page's JSON-LD (`Movie`) and the
+ * program page line (`Film`) to say so; an episode's JSON-LD is a `TVEpisode`. Anything else is
+ * unknown.
+ */
+export function videoKind(player: Document, program: Document): VideoKind {
+  const type = videoJsonLd(player)?.["@type"];
+  if (type === "TVEpisode") return "series";
+  return type === "Movie" && programLine(program)?.kind === "Film" ? "film" : "unknown";
+}
+
+/** Reads a film's metadata, or says why the video cannot be captured as a film. */
+export function filmMetadata(player: Document, program: Document): Result<FilmMetadata> {
+  const kind = videoKind(player, program);
+  if (kind === "series") return { ok: false, error: "Series are not supported yet, only films." };
+  if (kind === "unknown") return { ok: false, error: "Could not tell whether this video is a film." };
+
+  // A film always has JSON-LD and a program line, or videoKind would not have said so.
+  const video = videoJsonLd(player) as JsonLd;
+  const line = programLine(program) as ProgramLine;
+
+  const title = text(video.name);
+  if (!title) {
+    return { ok: false, error: "Capture failed: the title could not be read from the RTL+ player page." };
+  }
+  const missing = [line.year === undefined && "the year", line.genres.length === 0 && "the genre"].filter(Boolean);
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      error: `Capture failed: ${missing.join(" and ")} could not be read from the RTL+ program page.`,
+    };
+  }
+
+  const description = text(video.description);
+  const durationSeconds = typeof video.duration === "string" ? parseDuration(video.duration) : null;
+  const posterUrl = text(video.image);
+  return {
+    ok: true,
+    value: {
+      title,
+      ...(description && { description }),
+      ...(durationSeconds && { durationSeconds }),
+      ...(posterUrl && { posterUrl }),
+      year: line.year as number,
+      genres: line.genres,
+    },
+  };
+}
+
+/** The JSON-LD that describes the video; a page has other JSON-LD blocks too. */
+function videoJsonLd(player: Document): JsonLd | null {
+  for (const script of player.querySelectorAll('script[type="application/ld+json"]')) {
+    const item = parseJson(script.textContent ?? "");
+    if (isObject(item) && (item["@type"] === "Movie" || item["@type"] === "TVEpisode")) return item;
+  }
+  return null;
+}
+
+type ProgramLine = { kind: string; year?: number; genres: string[] };
+
+const YEAR = /^\d{4}$/;
+const RUNTIME = /\b(Std|Min)\.$/;
+
+/**
+ * Reads the line under the program page title, such as `Film • Romantik • 2025 • 1 Std. 25 Min.`:
+ * the kind, then the genres, the year and the runtime. It is the first paragraph after the title.
+ */
+function programLine(program: Document): ProgramLine | null {
+  const title = program.querySelector("h1");
+  if (!title) return null;
+  const line = [...program.querySelectorAll("p")].find(
+    (p) => title.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  const [kind, ...rest] = (line?.textContent ?? "")
+    .split("•")
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  if (!kind) return null;
+  const year = rest.find((part) => YEAR.test(part));
+  return {
+    kind,
+    ...(year && { year: Number(year) }),
+    genres: rest.filter((part) => part !== year && !RUNTIME.test(part)),
+  };
+}
+
+const CLOCK_TIME = /^(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/;
+
+/**
+ * Reads the cues of a subtitle segment: TTML inside binary data. Line breaks become spaces,
+ * whitespace is collapsed and cues without text are dropped.
+ */
+export function parseSegment(segment: string): Cue[] {
+  const start = segment.indexOf("<?xml");
+  const end = segment.lastIndexOf("</tt>");
+  if (start < 0 || end < 0) return [];
+  const ttml = new DOMParser().parseFromString(segment.slice(start, end + "</tt>".length), "application/xml");
+  if (ttml.getElementsByTagName("parsererror").length > 0) throw new Error("Unreadable subtitle segment");
+  return [...ttml.getElementsByTagNameNS("*", "p")]
+    .map((p) => ({
+      startMs: clockTimeMs(p.getAttribute("begin")),
+      endMs: clockTimeMs(p.getAttribute("end")),
+      text: textOf(p).replace(/\s+/g, " ").trim(),
+    }))
+    .filter((cue) => cue.text !== "");
+}
+
+function clockTimeMs(time: string | null): number {
+  const match = CLOCK_TIME.exec(time ?? "");
+  if (!match) throw new Error(`Unsupported subtitle time "${time}"`);
+  const [hours, minutes, seconds, fraction = "0"] = match.slice(1);
+  return (Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds)) * 1000 + Math.round(Number(`0.${fraction}`) * 1000);
+}
+
+function textOf(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  if (node.nodeType === Node.ELEMENT_NODE && (node as Element).localName === "br") return " ";
+  return [...node.childNodes].map(textOf).join("");
+}
+
+/**
+ * Builds the capture to submit: the film and every cue once, ordered by start then end. Segments
+ * overlap at their edges, so the same cue can arrive more than once.
+ */
+export function capturePayload(page: PlayerUrl, metadata: FilmMetadata, segments: Cue[][]): Capture {
+  const unique = new Map(segments.flat().map((cue) => [`${cue.startMs}:${cue.endMs}:${cue.text}`, cue]));
+  const cues = [...unique.values()].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
+  return { kind: "film", programId: page.programId, url: page.url, ...metadata, cues };
+}
+
+function parseJson(source: string): unknown {
+  try {
+    return JSON.parse(source);
+  } catch {
+    return null;
+  }
+}
+
+function isObject(value: unknown): value is JsonLd {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim() || undefined : undefined;
+}
