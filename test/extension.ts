@@ -53,6 +53,10 @@ export const test = base.extend<{ extension: Extension }, { extensionPath: strin
         await route.fulfill({ response });
       });
     }
+    // Signed in to RTL+ too, as the owner is: the mock RTL+ answers some pages differently then.
+    await context.addCookies([
+      { name: "rtlplus_session", value: "test", domain: "plus.rtl.de", path: "/", secure: true, sameSite: "Lax" },
+    ]);
     await signIn(context);
     await use(context);
     await context.close();
