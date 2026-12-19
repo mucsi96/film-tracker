@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { tableData } from "../app.ts";
+import { submitCapture } from "../capture.ts";
 import { createExtensionKey, getExtensionKeyRecords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 
@@ -8,14 +9,6 @@ const nameField = (page: Page) => page.getByRole("textbox", { name: "Name" });
 const createButton = (page: Page) => page.getByRole("button", { name: "Create key" });
 const createdDialog = (page: Page) => page.getByRole("dialog", { name: "Key created" });
 const keyField = (page: Page) => page.getByRole("textbox", { name: "Key" });
-
-/** Sends a capture as the extension does, with only the key. */
-function submitCapture(key: string): Promise<Response> {
-  return fetch("http://localhost:8150/api/extension/films", {
-    method: "POST",
-    headers: { authorization: `Bearer ${key}` },
-  });
-}
 
 /** Today's date as the page shows it, in the browser's locale and time zone (playwright.config.ts). */
 function today(): string {
@@ -120,7 +113,7 @@ test.describe("using and revoking a key", () => {
     const key = await keyField(page).inputValue();
     await createdDialog(page).getByRole("button", { name: "Done" }).click();
 
-    expect((await submitCapture(key)).status).toBe(204);
+    expect((await submitCapture(key)).status).toBe(200);
     await page.reload();
 
     const row = page.getByRole("row", { name: /Windows Chrome/ });
@@ -151,6 +144,6 @@ test.describe("using and revoking a key", () => {
       "Windows Chrome",
       "Laptop",
     ]);
-    expect((await submitCapture("laptop-key")).status).toBe(204);
+    expect((await submitCapture("laptop-key")).status).toBe(200);
   });
 });

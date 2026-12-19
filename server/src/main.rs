@@ -3,7 +3,9 @@ use std::net::TcpStream;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use film_tracker_server::{AppState, app, auth::Auth, config::Config, db, storage::Storage};
+use film_tracker_server::{
+    AppState, app, auth::Auth, config::Config, db, nlp::Nlp, storage::Storage,
+};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
@@ -66,6 +68,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         auth: Auth::connect(&config.oidc_issuer, &config.api_client_id).await?,
         storage: Storage::new(config.storage_directory),
+        nlp: Nlp::new(&config.nlp_url)?,
     };
     let app = app(state).layer(
         TraceLayer::new_for_http()

@@ -13,14 +13,22 @@ type Source = Box<dyn std::error::Error + Send + Sync>;
 pub enum AppError {
     #[error("bad request")]
     BadRequest,
+    /// A request the route understood but refuses, with a message for the caller.
+    #[error("invalid request: {0}")]
+    Invalid(&'static str),
     #[error("missing or invalid access token")]
     Unauthorized,
     #[error("access token lacks the required scope or role")]
     Forbidden,
     #[error("not found")]
     NotFound,
+    #[error("request body too large")]
+    PayloadTooLarge,
     #[error("a dependency is unavailable: {0}")]
     Unavailable(Source),
+    /// The NLP service failed or did not answer in time, so a capture has no sentences.
+    #[error("splitting subtitles into sentences failed: {0}")]
+    SentencesUnavailable(Source),
     #[error("internal error: {0}")]
     Internal(Source),
 }
@@ -67,8 +75,11 @@ impl From<PathRejection> for AppError {
 }
 
 impl From<JsonRejection> for AppError {
-    fn from(_: JsonRejection) -> Self {
-        Self::BadRequest
+    fn from(rejection: JsonRejection) -> Self {
+        match rejection.status() {
+            StatusCode::PAYLOAD_TOO_LARGE => Self::PayloadTooLarge,
+            _ => Self::BadRequest,
+        }
     }
 }
 
@@ -81,12 +92,21 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, error) = match &self {
             Self::BadRequest => (StatusCode::BAD_REQUEST, "Bad request"),
+            Self::Invalid(message) => (StatusCode::BAD_REQUEST, *message),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Unauthorized"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found"),
+            Self::PayloadTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "Request body too large"),
             Self::Unavailable(_) => {
                 tracing::warn!(error = %self);
                 (StatusCode::SERVICE_UNAVAILABLE, "Service unavailable")
+            }
+            Self::SentencesUnavailable(_) => {
+                tracing::warn!(error = %self);
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The subtitles could not be split into sentences",
+                )
             }
             Self::Internal(_) => {
                 tracing::error!(error = %self);

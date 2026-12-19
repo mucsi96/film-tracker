@@ -75,6 +75,30 @@ export async function getExtensionKeyRecords(): Promise<{ name: string; keyHash:
   return rows.map(({ name, key_hash, record }) => ({ name, keyHash: key_hash, record }));
 }
 
+export type StoredSentence = { startMs: number; endMs: number; text: string };
+
+/** A film's stored subtitle sentences, in film order. */
+export async function getFilmSentences(filmId: string): Promise<StoredSentence[]> {
+  const { rows } = await pool.query<StoredSentence>(
+    `SELECT start_ms AS "startMs", end_ms AS "endMs", text
+     FROM film_tracker.film_sentences WHERE film_id = $1 ORDER BY start_ms, id`,
+    [filmId],
+  );
+  return rows;
+}
+
+/** How many films, genres and sentences are stored, to check that nothing was saved. */
+export async function getStoredCounts(): Promise<{ films: number; genres: number; sentences: number }> {
+  const {
+    rows: [counts],
+  } = await pool.query<{ films: number; genres: number; sentences: number }>(
+    `SELECT (SELECT count(*) FROM film_tracker.films)::int AS films,
+            (SELECT count(*) FROM film_tracker.genres)::int AS genres,
+            (SELECT count(*) FROM film_tracker.film_sentences)::int AS sentences`,
+  );
+  return counts;
+}
+
 /** Inserts a genre linked to no film, as one left behind by a re-capture. */
 export async function createGenre(name: string): Promise<void> {
   await pool.query("INSERT INTO film_tracker.genres (name) VALUES ($1)", [name]);
