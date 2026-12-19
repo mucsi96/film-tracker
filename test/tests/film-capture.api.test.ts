@@ -4,8 +4,9 @@ import { filmCapture, submitCapture } from "../capture.ts";
 import { createExtensionKey, getFilmSentences, getStoredCounts } from "../db.ts";
 import { whilePaused } from "../pod.ts";
 
-// Captures come only from the extension, whose UI tests come with it. Until
-// then, and for payloads the extension never builds, the API is tested here.
+// A capture through the extension is tested in film-capture.ui.test.ts. Here:
+// payloads the extension never builds and body limits, plus re-capture and an
+// NLP outage, which the extension's tests do not cover yet.
 const api = "http://localhost:8150/api";
 const key = "capture-key";
 let token: string;
@@ -33,44 +34,6 @@ async function capture(body: unknown): Promise<{ filmId: string; sentenceCount: 
 const nothingSaved = { films: 0, genres: 0, sentences: 0 };
 
 describe("capture", () => {
-  test("saves the film and its subtitles as sentences", async () => {
-    const { filmId, sentenceCount } = await capture(
-      filmCapture({
-        cues: [
-          {
-            startMs: 10000,
-            endMs: 13000,
-            text: "So schworen sie, das Königreich aus den Schatten heraus zu beschützen, behutsam",
-          },
-          { startMs: 13200, endMs: 15000, text: "und im Verborgenen." },
-          { startMs: 16000, endMs: 18000, text: "Komm her! Wir müssen los." },
-        ],
-      }),
-    );
-
-    expect(sentenceCount).toBe(3);
-    expect(await getJson("/films")).toEqual([
-      {
-        id: filmId,
-        title: "The Royal Nanny - Ein königlicher Geheimauftrag",
-        year: 2022,
-        description: "Eine junge Agentin wird als Nanny in den Palast geschickt.",
-        durationSeconds: 5021,
-        genres: ["Romantik", "Komödie"],
-        cast: [],
-      },
-    ]);
-    expect(await getFilmSentences(filmId)).toEqual([
-      {
-        startMs: 10000,
-        endMs: 15000,
-        text: "So schworen sie, das Königreich aus den Schatten heraus zu beschützen, behutsam und im Verborgenen.",
-      },
-      { startMs: 16000, endMs: 18000, text: "Komm her!" },
-      { startMs: 16000, endMs: 18000, text: "Wir müssen los." },
-    ]);
-  });
-
   test("of a film captured before replaces its metadata, genres and sentences", async () => {
     const first = await capture(
       filmCapture({

@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Film Tracker",
+  "description": "Saves the RTL+ film you are watching, with its German subtitles, to Film Tracker.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "126",
+  "action": {
+    "default_title": "Capture this film to Film Tracker"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_page": "options.html",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*"],
+  "web_accessible_resources": [
+    {
+      "resources": ["options.html"],
+      "matches": ["https://plus.rtl.de/*"]
+    }
+  ]
+}

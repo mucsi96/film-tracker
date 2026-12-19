@@ -1,0 +1,78 @@
+// The service worker: a click on the toolbar button captures the RTL+ film playing in the tab.
+// The collector reads it inside the page; this sends it to Film Tracker with the extension key,
+// so the key never reaches the page.
+import type { Capture, Result } from "./capture/rtl.ts";
+import { parsePlayerUrl } from "./capture/rtl.ts";
+import { showToast, type ToastLink, type ToastState } from "./capture/toast.ts";
+import { loadSettings, type Settings } from "./options/settings.ts";
+
+type Outcome = { message: string; state: ToastState; link?: ToastLink };
+
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id !== undefined) void capture(tab.id, tab.url);
+});
+
+async function capture(tabId: number, url: string | undefined): Promise<void> {
+  const toast = ({ message, state, link }: Outcome) =>
+    chrome.scripting
+      .executeScript({ target: { tabId }, world: "MAIN", func: showToast, args: [message, state, link ?? null] })
+      .catch((error: unknown) => console.warn("Could not show a message in the tab", error));
+
+  if (!url || !parsePlayerUrl(url)) {
+    await toast({ message: "Film Tracker captures only on an RTL+ film player page.", state: "error" });
+    return;
+  }
+  const settings = await loadSettings();
+  if (!settings) {
+    await toast({
+      message: "Film Tracker needs to be configured first: enter its API address and an extension key.",
+      state: "error",
+    });
+    await chrome.runtime.openOptionsPage();
+    return;
+  }
+
+  try {
+    const [injection] = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: "MAIN",
+      files: ["collector.js"],
+    });
+    const collected = injection?.result as Result<Capture> | undefined;
+    if (!collected) throw new Error("the page did not return the film.");
+    if (!collected.ok) {
+      await toast({ message: collected.error, state: "error" });
+      return;
+    }
+    await toast({ message: `Film Tracker: saving “${collected.value.title}”…`, state: "progress" });
+    await toast(await submit(settings, collected.value));
+  } catch (error) {
+    await toast({ message: `Capture failed: ${error instanceof Error ? error.message : String(error)}`, state: "error" });
+  }
+}
+
+async function submit({ apiOrigin, key }: Settings, film: Capture): Promise<Outcome> {
+  let response: Response;
+  try {
+    response = await fetch(`${apiOrigin}/api/extension/films`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(film),
+    });
+  } catch {
+    return { message: `Capture failed: Film Tracker could not be reached at ${apiOrigin}.`, state: "error" };
+  }
+
+  if (response.status === 401) {
+    return {
+      message: "Capture failed: the extension key is invalid or revoked.",
+      state: "error",
+      link: { href: chrome.runtime.getURL("options.html"), text: "Open the options" },
+    };
+  }
+  const body = (await response.json().catch(() => ({}))) as { error?: string; sentenceCount?: number };
+  if (!response.ok) {
+    return { message: `Capture failed: ${body.error ?? `Film Tracker answered ${response.status}`}.`, state: "error" };
+  }
+  return { message: `Saved “${film.title}” with ${body.sentenceCount} sentences.`, state: "success" };
+}

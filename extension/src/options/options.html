@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Film Tracker options</title>
+    <style>
+      /* The --bt-* palette from DESIGN.md. */
+      :root {
+        color-scheme: dark;
+        --bt-surface-0: hsl(221, 39%, 11%);
+        --bt-surface-1: hsl(215, 28%, 17%);
+        --bt-outline: hsl(215, 14%, 34%);
+        --bt-text-strong: #ffffff;
+        --bt-text-default: hsl(220, 13%, 91%);
+        --bt-text-muted: hsl(218, 11%, 65%);
+        --bt-primary: hsl(220, 89%, 53%);
+        --bt-primary-hover: hsl(221, 79%, 48%);
+        --bt-link: hsl(218, 93%, 61%);
+        --bt-link-hint: hsl(217, 93%, 72%);
+        --bt-error: hsl(0, 75%, 51%);
+        --bt-error-soft: hsl(0, 96%, 77%);
+        --bt-success-soft: hsl(145, 78%, 68%);
+      }
+      body {
+        margin: 0;
+        background: var(--bt-surface-0);
+        color: var(--bt-text-default);
+        font: 16px/1.5 system-ui, sans-serif;
+      }
+      main {
+        max-width: 560px;
+        margin: 48px auto;
+        padding: 0 24px;
+      }
+      h1 {
+        color: var(--bt-text-strong);
+        font-size: 1.5rem;
+        margin: 0 0 8px;
+      }
+      p {
+        margin: 0 0 24px;
+        color: var(--bt-text-muted);
+      }
+      form {
+        display: grid;
+        gap: 20px;
+      }
+      label {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        line-height: 1.25rem;
+        margin-bottom: 6px;
+      }
+      input {
+        box-sizing: border-box;
+        width: 100%;
+        height: 40px;
+        padding: 0 12px;
+        border: 1px solid var(--bt-outline);
+        border-radius: 8px;
+        background: var(--bt-surface-1);
+        color: var(--bt-text-default);
+        font: inherit;
+      }
+      input:hover {
+        border-color: var(--bt-text-muted);
+      }
+      input:focus {
+        outline: none;
+        border-color: var(--bt-link);
+      }
+      input[aria-invalid="true"] {
+        border-color: var(--bt-error);
+      }
+      .hint,
+      .error {
+        margin: 6px 0 0;
+        font-size: 0.875rem;
+      }
+      .error {
+        color: var(--bt-error-soft);
+      }
+      .error:empty {
+        display: none;
+      }
+      button {
+        justify-self: start;
+        height: 40px;
+        padding: 0 24px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--bt-primary);
+        color: #ffffff;
+        font: 500 0.875rem system-ui, sans-serif;
+        letter-spacing: 0.006rem;
+        cursor: pointer;
+      }
+      button:hover {
+        background: var(--bt-primary-hover);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--bt-link-hint);
+        outline-offset: 3px;
+      }
+      [role="status"] {
+        margin: 0;
+        color: var(--bt-success-soft);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Film Tracker options</h1>
+      <p>Captures from RTL+ are sent to this Film Tracker with this key. Create a key on its Extension keys page.</p>
+      <form novalidate>
+        <div>
+          <label for="api-address">API address</label>
+          <input
+            id="api-address"
+            name="api-address"
+            type="url"
+            autocomplete="url"
+            placeholder="https://film.example.com"
+            aria-describedby="api-address-hint api-address-error"
+          />
+          <p class="hint" id="api-address-hint">The address you open Film Tracker at.</p>
+          <p class="error" id="api-address-error"></p>
+        </div>
+        <div>
+          <label for="key">Extension key</label>
+          <input id="key" name="key" type="password" autocomplete="off" aria-describedby="key-error" />
+          <p class="error" id="key-error"></p>
+        </div>
+        <button type="submit">Save</button>
+        <p role="status"></p>
+      </form>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

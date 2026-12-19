@@ -5,6 +5,7 @@ import {
   parseDuration,
   parsePlayerUrl,
   parseSegment,
+  subtitleSegmentUrls,
   videoKind,
   type Cue,
   type PlayerUrl,
@@ -189,6 +190,26 @@ describe("parseSegment", () => {
 
   it("fails on a time it cannot read, instead of losing the cue", () => {
     expect(() => parseSegment(segment(`<p begin="12.5s" end="13s">Ja.</p>`))).toThrow('Unsupported subtitle time "12.5s"');
+  });
+});
+
+describe("subtitleSegmentUrls", () => {
+  const track = "https://cdn.example/film/textstream_deu=1000";
+
+  it("lists the German subtitle segments a minute apart, up to the duration, from one the player loaded", () => {
+    const loaded = ["https://cdn.example/film/video=5000-60000.dash", `${track}-60000.dash?token=abc`];
+    expect(subtitleSegmentUrls(loaded, 150)).toEqual([`${track}-0.dash`, `${track}-60000.dash`, `${track}-120000.dash`]);
+  });
+
+  it("finds the track from its initialization segment too", () => {
+    expect(subtitleSegmentUrls([`${track}.dash`], 60)).toEqual([`${track}-0.dash`]);
+  });
+
+  it.each([
+    ["nothing was loaded", []],
+    ["only another language was loaded", ["https://cdn.example/film/textstream_eng=1000-0.dash"]],
+  ])("finds none when %s", (_, loaded) => {
+    expect(subtitleSegmentUrls(loaded, 150)).toBeNull();
   });
 });
 

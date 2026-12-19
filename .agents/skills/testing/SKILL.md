@@ -60,13 +60,15 @@ test/
   playwright.config.ts   # `ui` tests: Chromium, one worker, baseURL http://localhost:8150
   vitest.config.ts       # `api` tests: Node, one file at a time
   fixtures.ts            # Playwright `test`: resets state before every test, signs the context in
+  extension.ts           # Playwright `test` for extension flows: the built extension loaded, RTL+ routed to its mock
   api-setup.ts           # Vitest beforeEach: resetState()
   db.ts                  # PostgreSQL and storage: resetState(), createFilm(), ...
   auth.ts                # real access token from the mock OIDC provider, signIn()/signOut()
   app.ts                 # tableData()
+  rtl.ts                 # the RTL+ mock: its address for an RTL+ URL, reset, the requests it saw
   tests/<feature>.ui.test.ts   # one file per feature or page
   tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")
-  test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/
+  test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/ (mock_rtl/)
 ```
 
 `npm test` runs `test:api` (`vitest run`), then `test:ui` (`playwright test`). Both share the pod's
@@ -122,9 +124,16 @@ database, so they never run at the same time.
   party's pages, subtitles or other content into the repo.
 - **Our own services** in the pod, such as NLP, are real. To test them being unavailable, pause the
   container in the test and resume it in `finally`.
-- **Extension flows:** a fixture launches Chromium with `chromium.launchPersistentContext` and
-  `--load-extension` for the unpacked extension, finds the extension id from its service worker, and
-  routes `https://plus.rtl.de/**` to the RTL+ mock with `context.route`.
+- **Extension flows:** extension tests import `test` and `expect` from `extension.ts`. Its fixture
+  launches Chromium with `chromium.launchPersistentContext` and `--load-extension` for the built
+  extension (`extension/dist`), finds the extension from its service worker, and routes
+  `https://plus.rtl.de/**` to the RTL+ mock with `context.route`. Playwright cannot click the
+  browser's own UI, so the fixture stands in for two clicks and nothing else. It loads a copy whose
+  manifest already grants the host access the toolbar click (`activeTab`) and the options page's
+  permission prompt would give. `extension.clickAction(page)` fires `chrome.action.onClicked` with
+  that tab, as a click does. Configure the extension through its options page, like the owner. The
+  gateway stand-in in `signIn` leaves `POST /api/extension/films` alone, as the gateway does, so
+  the extension's own key reaches the server.
 - **Locators:** follow the `playwright-core` skill's `locator-strategy.md` (decision flowchart) and
   `locators.md`. In short: `getByRole` with the accessible `name` for everything with a role
   (buttons, links, headings, form fields, rows, cells, images, dialogs, options), then `getByLabel`,
