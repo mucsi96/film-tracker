@@ -128,6 +128,13 @@ const keyArtJpeg = Buffer.from(
   "base64",
 );
 
+/** A made-up RTL+ logo, the `og:image` of pages sent to a signed-in visitor: a 48×48 JPEG. */
+const LOGO_ID = 1;
+const logoJpeg = Buffer.from(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAwADADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDIooorkPqAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/2Q==",
+  "base64",
+);
+
 /** A made-up still from a film: a 64×36 JPEG in another colour. */
 const stillJpeg = Buffer.from(
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAkAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCpRRRWxiFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQB//Z",
@@ -191,6 +198,9 @@ function manifest(video: Video): string {
   );
 }
 
+/** The cookie of an RTL+ session; the extension tests' browser has one, as the owner is signed in. */
+const SESSION_COOKIE = "rtlplus_session";
+
 const programPath = (video: Video) => `/${video.slug}-p_${video.programId}`;
 const clipId = (video: Video) => video.programId + 100000;
 const playerPath = (video: Video) => `${programPath(video)}/video/${video.slug}-c_${clipId(video)}`;
@@ -222,18 +232,18 @@ function playerPage(video: Video): string {
 }
 
 /**
- * A program page as RTL+ sends it to a signed-in visitor: the app renders it in the browser from
- * the state embedded in a script, so the line under the title is only in that state. Its
- * `og:image` is the program's key art.
+ * A program page. The app renders it in the browser from the state embedded in a script, so the
+ * line under the title is only in that state. Sent without an RTL+ session, its `og:image` is the
+ * program's key art; to a signed-in visitor RTL+ sends the RTL+ logo there instead.
  */
-function programPage(video: Video): string {
+function programPage(video: Video, signedIn: boolean): string {
   const item = { itemContent: { title: null, highlight: video.highlight, extraDetails: video.extraDetails } };
   const block = { content: { contentTemplateId: "Jumbotron", items: [item] } };
   const reduxState = { layout: { layouts: { main: { program: { [video.programId]: { blocks: [block] } } } } } };
   const state = { __reduxState: JSON.stringify(reduxState), __tanstackQueryState: { queries: [] } };
   const script = `<script>\n(function (root) {\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>`;
-  const keyArt = `<meta property="og:image" content="${imageUrl(video.programId)}">`;
-  return page(video.title, keyArt + script, `<main><h1>${video.title}</h1></main>`);
+  const image = `<meta property="og:image" content="${imageUrl(signedIn ? LOGO_ID : video.programId)}">`;
+  return page(video.title, image + script, `<main><h1>${video.title}</h1></main>`);
 }
 
 function page(title: string, head: string, body: string): string {
@@ -258,7 +268,10 @@ const server = createServer((request, response) => {
   if (pathname === "/") return send(response, 200, "text/html", page("RTL+", "", "<h1>Startseite</h1>"));
   for (const video of videos) {
     if (pathname === playerPath(video)) return send(response, 200, "text/html", playerPage(video));
-    if (pathname === programPath(video)) return send(response, 200, "text/html", programPage(video));
+    if (pathname === programPath(video)) {
+      const signedIn = (request.headers.cookie ?? "").includes(`${SESSION_COOKIE}=`);
+      return send(response, 200, "text/html", programPage(video, signedIn));
+    }
   }
   // The image host allows any origin, so the player page can fetch an image.
   const cors = { "access-control-allow-origin": "*" };
@@ -272,6 +285,7 @@ const server = createServer((request, response) => {
     return send(response, 200, "image/jpeg", keyArtJpeg, cors);
   }
   if (videos.some((video) => clipId(video) === imageId)) return send(response, 200, "image/jpeg", stillJpeg, cors);
+  if (imageId === LOGO_ID) return send(response, 200, "image/jpeg", logoJpeg, cors);
   const streamOf = videos.find((video) => video.programId === Number(MANIFEST.exec(pathname)?.[1]));
   if (streamOf && streamOf.stream !== "not-started") {
     return send(response, 200, "application/dash+xml", manifest(streamOf));

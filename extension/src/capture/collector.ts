@@ -31,7 +31,9 @@ async function collectFilm(): Promise<Result<Capture>> {
   if (!page) return { ok: false, error: "Film Tracker captures only on an RTL+ film player page." };
 
   showToast("Film Tracker: reading the film…", "progress", null);
-  const program = await fetchText(page.programUrl, "the RTL+ program page");
+  // Without the RTL+ session: to a signed-in visitor the program page's og:image is the RTL+ logo,
+  // not the program's key art. Both pages embed the state the year and genres are read from.
+  const program = await fetchText(page.programUrl, "the RTL+ program page", { credentials: "omit" });
   const metadata = filmMetadata(document, new DOMParser().parseFromString(program, "text/html"), page.programId);
   if (!metadata.ok) return metadata;
 
@@ -86,12 +88,12 @@ function base64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-async function fetchText(url: string, what: string): Promise<string> {
-  return (await fetchResponse(url, what)).text();
+async function fetchText(url: string, what: string, init?: RequestInit): Promise<string> {
+  return (await fetchResponse(url, what, init)).text();
 }
 
-async function fetchResponse(url: string, what: string): Promise<Response> {
-  const response = await fetch(url);
+async function fetchResponse(url: string, what: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(url, init);
   if (!response.ok) throw new Error(`${what} could not be loaded (HTTP ${response.status}).`);
   return response;
 }

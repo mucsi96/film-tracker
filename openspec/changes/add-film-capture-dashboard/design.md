@@ -28,6 +28,10 @@
     image host serves only signed addresses (a `hash` parameter; without it, 403), so the poster
     address has to be one RTL+ put in a page; it cannot be built from an image id. That rules out
     the key art's portrait (2:3) version, which no page carries a signed address for.
+  - Only the program page RTL+ sends without a session has the key art as `og:image`. To a
+    signed-in visitor its `og:image` is the RTL+ logo, and the embedded state has the key art's id
+    (`seo.image`) but no signed address for it. The collector therefore fetches the program page
+    without credentials; that page embeds the same state, with the program line.
   - The `og:image` address asks for `format=auto`. A plain `fetch` from the player page gets an
     `image/jpeg` of about 150 KB: the image host answers it with CORS, so the page can read the
     image.
@@ -195,7 +199,7 @@ salted hash.
    origin is an optional host permission, requested when the options page is saved.
 2. The collector:
    - reads the JSON-LD and the program id;
-   - fetches the program page;
+   - fetches the program page without credentials (see Context);
    - finds the stream manifest (`.mpd`) in the resource entries, the latest one;
    - fetches it and lists the German subtitle track's segments from its segment template and
      timeline, resolved against the manifest's final address;
