@@ -12,6 +12,8 @@ export type Film = {
   genres: string[]
   /** Actor names in billing order. */
   cast: string[]
+  /** Changes whenever the poster does; `null` when the film has none. */
+  posterUrl: string | null
 }
 
 export function useFilms(filters: FilmFilters) {

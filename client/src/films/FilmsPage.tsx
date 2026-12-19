@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
 import { useFilms, useGenres, type Film } from "./api"
 import { useFilmFilters, type FilmFilters } from "./filters"
 
@@ -204,7 +205,7 @@ function FilmTable({ films }: { films: Film[] }) {
         {films.map((film) => (
           <TableRow key={film.id}>
             <TableCell>
-              <PosterPlaceholder />
+              <Poster url={film.posterUrl} />
             </TableCell>
             <TableCell className="font-medium whitespace-normal text-strong-foreground">
               {film.title}
@@ -227,9 +228,35 @@ function FilmTable({ films }: { films: Film[] }) {
   )
 }
 
+/** RTL+ posters are 1200 × 630; the placeholder takes the same space. */
+const posterBox = "aspect-40/21 w-24 rounded-md"
+
+/** The poster, or the placeholder when there is none or it fails to load. */
+function Poster({ url }: { url: string | null }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+
+  if (url === null || url === failedUrl) {
+    return <PosterPlaceholder />
+  }
+  return (
+    <img
+      src={url}
+      alt="Poster"
+      loading="lazy"
+      className={cn(posterBox, "bg-muted object-cover")}
+      onError={() => setFailedUrl(url)}
+    />
+  )
+}
+
 function PosterPlaceholder() {
   return (
-    <div className="flex aspect-2/3 w-12 items-center justify-center rounded-md bg-muted text-muted-foreground">
+    <div
+      className={cn(
+        posterBox,
+        "flex items-center justify-center bg-muted text-muted-foreground"
+      )}
+    >
       <HugeiconsIcon
         icon={Film01Icon}
         strokeWidth={2}

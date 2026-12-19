@@ -1,26 +1,31 @@
 //! The film catalog: captures from the extension, the film list with search
-//! and genre filter, and the genres it can be filtered by. Subtitle sentences
+//! and genre filter, the genres it can be filtered by, and the posters. Subtitle sentences
 //! never leave this module.
 
 mod capture;
 mod store;
 
-use axum::extract::DefaultBodyLimit;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::header;
+use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::ReadFilms;
 use crate::db::DbConn;
 use crate::error::AppError;
-use crate::extract::Query;
+use crate::extract::{Path, Query};
+use crate::posters::{self, Posters};
 
 use store::Film;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/films", get(list))
+        .route("/films/{id}/poster", get(poster))
         .route("/genres", get(genres))
         .route(
             CAPTURE_PATH,
@@ -57,6 +62,33 @@ async fn list(
 async fn genres(_: ReadFilms, DbConn(mut conn): DbConn) -> Result<Json<Vec<String>>, AppError> {
     let genres = store::genres(&mut conn).await?;
     Ok(Json(genres))
+}
+
+/// A poster's URL carries its version (`?v=`), and a new poster gets a new
+/// URL, so the browser may keep each one for good.
+const POSTER_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
+
+async fn poster(
+    _: ReadFilms,
+    State(posters): State<Posters>,
+    DbConn(mut conn): DbConn,
+    Path(id): Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    let path = store::poster_path(&mut conn, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let bytes = posters
+        .read(path)
+        .await
+        .map_err(AppError::internal)?
+        .ok_or(AppError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, posters::CONTENT_TYPE),
+            (header::CACHE_CONTROL, POSTER_CACHE_CONTROL),
+        ],
+        bytes,
+    ))
 }
 
 /// An empty or blank parameter means no filter, as an empty search box does.

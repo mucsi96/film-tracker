@@ -1,6 +1,7 @@
 // Node only: direct access to the test pod's PostgreSQL and the server's
 // storage directory, for arranging and resetting state.
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { resetRtl } from "./rtl.ts";
@@ -26,6 +27,8 @@ export type FilmFixture = {
   durationSeconds?: number;
   /** Subtitle sentence texts in film order, two seconds apart. */
   sentences?: string[];
+  /** A JPEG stored as the film's poster file, named as the server names it. */
+  poster?: Buffer;
 };
 
 /** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
@@ -132,13 +135,26 @@ export async function getStoredCounts(): Promise<{ films: number; genres: number
   return counts;
 }
 
+/** Deletes every poster file but keeps the paths stored, as if a file were lost. */
+export async function deletePosterFiles(): Promise<void> {
+  await rm(`${storageDirectory}/posters`, { recursive: true, force: true });
+}
+
+/** Writes a poster as `posters/<programId>-<first 16 hex digits of its SHA-256>.jpg` and returns that path. */
+async function writePosterFile(programId: number, bytes: Buffer): Promise<string> {
+  const path = `posters/${programId}-${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}.jpg`;
+  await mkdir(`${storageDirectory}/posters`, { recursive: true });
+  await writeFile(`${storageDirectory}/${path}`, bytes);
+  return path;
+}
+
 /** Inserts a genre linked to no film, as one left behind by a re-capture. */
 export async function createGenre(name: string): Promise<void> {
   await pool.query("INSERT INTO film_tracker.genres (name) VALUES ($1)", [name]);
 }
 
 /**
- * Inserts a film with its genres and cast, as a capture would store it.
+ * Inserts a film with its genres, cast and poster, as a capture would store it.
  * Program ids and TMDB person ids are assigned in insertion order; an actor
  * already stored under the same name is reused.
  */
@@ -147,15 +163,20 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
   try {
     await client.query("BEGIN");
     const {
-      rows: [{ id }],
-    } = await client.query<{ id: string }>(
+      rows: [{ id, rtl_program_id }],
+    } = await client.query<{ id: string; rtl_program_id: string }>(
       `INSERT INTO film_tracker.films
          (rtl_program_id, rtl_url, title, description, year, duration_seconds)
        SELECT next_id, 'https://plus.rtl.de/video-tv/filme/film-p_' || next_id, $1, $2, $3, $4
        FROM (SELECT coalesce(max(rtl_program_id), 0) + 1 AS next_id FROM film_tracker.films) AS next
-       RETURNING id`,
+       RETURNING id, rtl_program_id`,
       [film.title, film.description ?? null, film.year, film.durationSeconds ?? null],
     );
+
+    if (film.poster) {
+      const posterPath = await writePosterFile(Number(rtl_program_id), film.poster);
+      await client.query("UPDATE film_tracker.films SET poster_path = $2 WHERE id = $1", [id, posterPath]);
+    }
 
     for (const [position, name] of film.genres.entries()) {
       await client.query(

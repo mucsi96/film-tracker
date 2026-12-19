@@ -82,7 +82,8 @@ test.describe("capturing from the extension", () => {
       { startMs: 130000, endMs: 132000, text: "Danke!" },
       { startMs: 130000, endMs: 132000, text: "Bis morgen." },
     ]);
-    // The poster is not shown in the app yet, so it is read back from storage.
+    await expect(page.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 40);
+    // The stored file is the image the RTL+ image host served.
     const posters = await getPosterFiles();
     expect(posters.map(({ path }) => path)).toEqual([await getPosterPath(100001)]);
     expect(posters[0].bytes.equals(await rtlPoster(100001))).toBe(true);
@@ -99,7 +100,7 @@ test.describe("capturing from the extension", () => {
 
       await expect(message(page)).toHaveText(`Saved “${title}” with 4 sentences, without a poster.`);
       await page.goto("/");
-      await expect(page.getByRole("cell", { name: title, exact: true })).toBeVisible();
+      await expect(page.getByRole("row", { name: new RegExp(title) }).getByRole("img", { name: "No poster" })).toBeVisible();
       expect(await getPosterFiles()).toEqual([]);
     });
   }

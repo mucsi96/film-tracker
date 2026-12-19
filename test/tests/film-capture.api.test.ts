@@ -122,6 +122,18 @@ describe("capture with a poster", () => {
     expect(files[0].bytes.equals(jpegBytes("second"))).toBe(true);
   });
 
+  test("of a film captured before gets a new poster URL, serving the new image", async () => {
+    await capture(filmCapture({ poster: jpegPoster("first") }));
+    const [first] = (await getJson("/films")) as { posterUrl: string }[];
+
+    await capture(filmCapture({ poster: jpegPoster("second") }));
+
+    const [second] = (await getJson("/films")) as { posterUrl: string }[];
+    expect(second.posterUrl).not.toBe(first.posterUrl);
+    const response = await fetch(new URL(second.posterUrl, api), { headers: { authorization: `Bearer ${token}` } });
+    expect(Buffer.from(await response.arrayBuffer()).equals(jpegBytes("second"))).toBe(true);
+  });
+
   test("keeps the earlier poster when a re-capture has none", async () => {
     await capture(filmCapture({ poster: jpegPoster("first") }));
     const [first] = await getPosterFiles();
