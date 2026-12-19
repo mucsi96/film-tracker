@@ -68,6 +68,39 @@ test.describe("film list", () => {
     }
   });
 
+  test("keeps posters 192 px wide next to long film details", async ({ page }) => {
+    // Films as RTL+ captures them: long titles, five cast members and long
+    // descriptions, all with a poster. These columns compete for the table's
+    // width, and no placeholder holds the poster column open.
+    for (const title of [
+      "The Royal Nanny - Ein königlicher Geheimauftrag",
+      "Christmas Love Letter - Ein Liebesbrief zu Weihnachten",
+    ]) {
+      await createFilm({
+        title,
+        year: 2019,
+        genres: ["Romantik"],
+        durationSeconds: 4920,
+        poster: await rtlImage(100001),
+        cast: ["Ashley Newbrough", "Tilky Jones", "Chanté Bowser", "Jackie Prucha", "Ben VanderMey"],
+        description:
+          "Die Beziehungsberaterin Amalie Hess erhält einen ununterschriebenen Liebesbrief in einer " +
+          "Weihnachtskarte, der sie dazu veranlasst, in ihre Heimatstadt zurückzukehren. Sie ist entschlossen, " +
+          "das Geheimnis um den Absender des Briefes zu lüften. Dabei hofft sie, nicht nur das Rätsel zu lösen, " +
+          "sondern auch die wahre Liebe zu entdecken.",
+      });
+    }
+
+    await page.goto("/");
+
+    const posters = page.getByRole("img", { name: "Poster", exact: true });
+    await expect(posters).toHaveCount(2);
+    for (const poster of await posters.all()) {
+      await expect(poster).toHaveJSProperty("naturalWidth", 40);
+      expect((await poster.boundingBox())?.width).toBeCloseTo(192, 0);
+    }
+  });
+
   test("shows the placeholder when a poster cannot be loaded", async ({ page }) => {
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlImage(100001) });
     await deletePosterFiles();
