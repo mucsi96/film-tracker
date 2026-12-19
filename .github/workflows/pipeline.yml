@@ -390,7 +390,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-deploy
       cancel-in-progress: false
-    needs: [publish-server, publish-client]
+    needs: [publish-server, publish-nlp, publish-client]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       id-token: write
@@ -459,8 +459,9 @@ jobs:
         with:
           service-key: ${{ secrets.TWINGATE_SERVICE_KEY }}
 
-      - name: Deploy API and static website
+      - name: Deploy NLP service, API and static website
         env:
           AZURE_KEYVAULT_NAME: ${{ secrets.AZURE_KEYVAULT_NAME }}
           SERVER_IMAGE: ghcr.io/${{ github.repository }}-server:${{ needs.publish-server.outputs.version }}
+          NLP_IMAGE: ghcr.io/${{ github.repository }}-nlp:${{ needs.publish-nlp.outputs.version }}
         run: scripts/deploy.sh

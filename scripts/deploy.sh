@@ -4,14 +4,18 @@ set -euo pipefail
 
 : "${AZURE_KEYVAULT_NAME:?Environment variable AZURE_KEYVAULT_NAME is required}"
 : "${SERVER_IMAGE:?Set the versioned server image to deploy}"
-if [[ ! "$SERVER_IMAGE" =~ ^ghcr\.io/.+(:[1-9][0-9]*|@sha256:[a-f0-9]{64})$ ]]; then
-    printf '%s\n' 'SERVER_IMAGE must use GHCR with a release version or sha256 digest.' >&2
-    exit 1
-fi
+: "${NLP_IMAGE:?Set the versioned NLP image to deploy}"
+for image_var in SERVER_IMAGE NLP_IMAGE; do
+    if [[ ! "${!image_var}" =~ ^ghcr\.io/.+(:[1-9][0-9]*|@sha256:[a-f0-9]{64})$ ]]; then
+        printf '%s\n' "$image_var must use GHCR with a release version or sha256 digest." >&2
+        exit 1
+    fi
+done
 
 # Must match the names the platform infrastructure created for this app.
 NAMESPACE=film-tracker
 SERVER_RELEASE_NAME=film-tracker-server
+NLP_RELEASE_NAME=film-tracker-nlp
 CLIENT_RELEASE_NAME=film-tracker-client
 SERVICE_ACCOUNT_NAME=film-tracker-api-workload-identity
 
@@ -41,11 +45,35 @@ helm repo add mucsi96 https://mucsi96.github.io/k8s-helm-charts --force-update
 
 # Look versions up in https://mucsi96.github.io/k8s-helm-charts/index.yaml.
 serverChartVersion=7.0.0
+nlpChartVersion=1.0.0
 staticClientAppChartVersion=5.0.0
 
 helm status "$AUTH_RELEASE" --namespace "$NAMESPACE" >/dev/null
 helm show chart mucsi96/rust-app --version "$serverChartVersion" >/dev/null
+helm show chart mucsi96/python-app --version "$nlpChartVersion" >/dev/null
 helm show chart mucsi96/static-client-app --version "$staticClientAppChartVersion" >/dev/null
+
+echo "Deploying NLP service: $NLP_IMAGE using python-app chart $nlpChartVersion"
+
+# The NLP service is reached only by the API, through the release's ClusterIP
+# Service, so it has no route, no auth and no service account identity.
+# Memory is sized from the image measured with cgroup memory.current/peak
+# (nlp 1, 2026-12-18): about 385Mi idle with de_core_news_md loaded, about
+# 545Mi resident after the first request (Python keeps what it allocated), and
+# a peak of 615Mi for a 1,500-cue film and 645Mi for 3,000 cues. The request
+# covers the steady state after a capture; the limit leaves about 50% headroom
+# over the largest peak. CPU keeps the chart defaults (10m request, no limit):
+# a capture is about one second of CPU.
+helm upgrade "$NLP_RELEASE_NAME" mucsi96/python-app \
+    --install \
+    --reset-values \
+    --namespace "$NAMESPACE" \
+    --version "$nlpChartVersion" \
+    --set-string image="$NLP_IMAGE" \
+    --set route.enabled=false \
+    --set resources.requests.memory=576Mi \
+    --set resources.limits.memory=1Gi \
+    --wait
 
 echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 
