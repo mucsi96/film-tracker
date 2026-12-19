@@ -163,31 +163,51 @@ jobs:
           path: client/dist
           retention-days: 7
 
-  test-e2e:
+  build-extension:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
     concurrency:
-      group: ${{ github.workflow }}-test-e2e-${{ github.ref }}
+      group: ${{ github.workflow }}-build-extension-${{ github.ref }}
       cancel-in-progress: true
-    needs: [check-server, check-nlp, build-server-image, build-nlp-image, build-mock-rtl-image, build-client]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            test/package-lock.json
-            extension/package-lock.json
-      - name: Install dependencies
-        working-directory: test
-        run: npm ci
-      # The extension tests load the unpacked extension from extension/dist.
-      - name: Build extension
+          cache-dependency-path: extension/package-lock.json
+      - name: Check, test and build extension
         working-directory: extension
         run: |
           npm ci
+          npm run typecheck
+          npm test
           npm run build
+      # The unpacked extension the e2e tests load is the one that gets released.
+      - name: Upload extension
+        uses: actions/upload-artifact@v7
+        with:
+          name: extension-dist
+          path: extension/dist
+          retention-days: 7
+
+  test-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: ${{ github.workflow }}-test-e2e-${{ github.ref }}
+      cancel-in-progress: true
+    needs: [check-server, check-nlp, build-server-image, build-nlp-image, build-mock-rtl-image, build-client, build-extension]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: test/package-lock.json
+      - name: Install dependencies
+        working-directory: test
+        run: npm ci
       # Playwright Test drives Chromium for the `ui` tests.
       - name: Restore Playwright browsers
         id: playwright-cache
@@ -215,6 +235,12 @@ jobs:
         with:
           name: client-static
           path: client/dist
+      # The extension tests load the unpacked extension from extension/dist.
+      - name: Download extension
+        uses: actions/download-artifact@v8
+        with:
+          name: extension-dist
+          path: extension/dist
       - name: Load images into Podman
         run: |
           for image in /tmp/*-image.tar; do podman load -i "$image"; done
@@ -415,6 +441,49 @@ jobs:
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           files: /tmp/client-static.tar.gz
+
+  # The extension is not deployed: the owner installs the release zip with "Load unpacked".
+  publish-extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ${{ github.workflow }}-publish-extension-${{ github.ref }}
+      cancel-in-progress: false
+    needs: test-e2e
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.get_next_version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Get next version
+        id: get_next_version
+        uses: mucsi96/get-next-version@main
+        with:
+          prefix: extension
+          src: extension
+      - name: Download tested extension
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: extension-dist
+          path: /tmp/extension-dist
+      # manifest.json at the zip's root, so the unzipped folder is what "Load unpacked" takes.
+      - name: Package extension release
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        working-directory: /tmp/extension-dist
+        run: zip -r /tmp/film-tracker-extension.zip .
+      - name: Create release
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.get_next_version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: /tmp/film-tracker-extension.zip
 
   deploy:
     runs-on: ubuntu-latest
