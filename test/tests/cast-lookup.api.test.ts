@@ -2,10 +2,11 @@ import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { filmCapture, submitCapture } from "../capture.ts";
 import { createExtensionKey, getActors, getTmdbId } from "../db.ts";
-import { changeTmdbCast, makeTmdbFail, makeTmdbSlow, resetTmdb } from "../tmdb.ts";
+import { changeTmdbCast, makeTmdbSlow } from "../tmdb.ts";
 
-// The cast lookup after a capture, against the mock TMDB. Step 10.2 moves what the
-// extension's toast and the film list show to `ui` tests.
+// The cast lookup after a capture, against the mock TMDB: which TMDB movie a title is linked to,
+// how actors are stored, and the cast a failed lookup keeps. The lookup outcome the extension and
+// the film list show is tested in the `ui` tests.
 const key = "capture-key";
 let token: string;
 
@@ -39,13 +40,6 @@ const sixteenBlocksCast = ["Bruce Willis", "Anna Beispiel", "Ben Muster", "Clara
 const lookupTimeout = { timeout: 30_000 };
 
 describe("cast lookup", () => {
-  test("links a film found by title to its top 5 cast in billing order", async () => {
-    expect(await capture(1, "16 Blocks", 2006)).toMatchObject({ castLookup: "found" });
-
-    expect(await listFilms()).toEqual([{ title: "16 Blocks", cast: sixteenBlocksCast, castLookup: "found" }]);
-    expect(await getTmdbId(1)).toBe(2207);
-  });
-
   test("links the movie with the same title released nearest the film's year", async () => {
     expect(await capture(1, "Karate Kid", 2010)).toMatchObject({ castLookup: "found" });
 
@@ -80,21 +74,6 @@ describe("cast lookup", () => {
     expect(await listFilms()).toEqual([{ title, cast: ["Jana Rolle", "Karl Figur"], castLookup: "found" }]);
   });
 
-  test("saves a film TMDB has no movie for without cast", async () => {
-    expect(await capture(1, "Der Wintergarten", 2024)).toMatchObject({ castLookup: "notFound" });
-
-    expect(await listFilms()).toEqual([{ title: "Der Wintergarten", cast: [], castLookup: "notFound" }]);
-    expect(await getTmdbId(1)).toBeNull();
-  });
-
-  test("saves the film when TMDB does not answer within 10 seconds", lookupTimeout, async () => {
-    await makeTmdbSlow();
-
-    expect(await capture(1, "16 Blocks", 2006)).toMatchObject({ castLookup: "failed" });
-
-    expect(await listFilms()).toEqual([{ title: "16 Blocks", cast: [], castLookup: "failed" }]);
-  });
-
   test("keeps the earlier cast when TMDB does not answer on a re-capture", lookupTimeout, async () => {
     await capture(1, "16 Blocks", 2006);
     await makeTmdbSlow();
@@ -103,16 +82,6 @@ describe("cast lookup", () => {
 
     expect(await listFilms()).toEqual([{ title: "16 Blocks", cast: sixteenBlocksCast, castLookup: "failed" }]);
     expect(await getTmdbId(1)).toBe(2207);
-  });
-
-  test("retries the lookup on a re-capture after a failure", async () => {
-    await makeTmdbFail();
-    expect(await capture(1, "16 Blocks", 2006)).toMatchObject({ castLookup: "failed" });
-    await resetTmdb();
-
-    expect(await capture(1, "16 Blocks", 2006)).toMatchObject({ castLookup: "found" });
-
-    expect(await listFilms()).toEqual([{ title: "16 Blocks", cast: sixteenBlocksCast, castLookup: "found" }]);
   });
 
   test("stores an actor of two films once", async () => {
