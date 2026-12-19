@@ -1,6 +1,7 @@
 //! Poster files. The extension sends a film's poster with its capture; it is
 //! kept in `posters/` under the storage directory, named after the program and
-//! a hash of the image, so each version of a poster has its own name.
+//! a hash of the image, so each version of a poster has its own name, and the
+//! web app its own URL.
 
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
@@ -30,7 +31,7 @@ pub const INVALID_POSTER: &str = "The poster must be a JPEG image of at most 1 M
 /// RTL+ posters are JPEGs of about 50 KB. Only JPEG is accepted, as that is all
 /// RTL+ serves today; posters are served from the app's own origin, so a type
 /// is added only when it is needed.
-const CONTENT_TYPE: &str = "image/jpeg";
+pub const CONTENT_TYPE: &str = "image/jpeg";
 const JPEG_SIGNATURE: [u8; 3] = [0xFF, 0xD8, 0xFF];
 const MAX_BYTES: usize = 1024 * 1024;
 
@@ -81,6 +82,19 @@ impl Posters {
         Ok(Stored { path, new_file })
     }
 
+    /// The bytes of a stored poster, or `None` when its file is gone.
+    pub async fn read(&self, path: String) -> io::Result<Option<Vec<u8>>> {
+        let file = self.storage_directory.join(path);
+        match spawn_blocking(move || fs::read(file))
+            .await
+            .map_err(io::Error::other)?
+        {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Removes a file `save` wrote for a capture that was then not saved,
     /// unless an earlier capture stored the same file.
     pub async fn discard(&self, poster: Stored) {
@@ -101,6 +115,13 @@ impl Posters {
         };
         tracing::warn!(error, path, "removing a poster file failed");
     }
+}
+
+/// What tells a poster's versions apart: the content hash in its file name.
+pub fn version(path: &str) -> &str {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let stem = name.strip_suffix(".jpg").unwrap_or(name);
+    stem.rsplit('-').next().unwrap_or(stem)
 }
 
 /// `<programId>-<first 16 hex digits of the SHA-256>.jpg`.

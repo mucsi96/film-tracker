@@ -10,12 +10,22 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use super::capture::{Capture, SentenceRow};
+use crate::posters;
 use crate::schema::film_tracker::{film_genres, film_sentences, films, genres};
 
 /// A film list entry: metadata only, with genre and actor names in display order.
-#[derive(QueryableByName, Serialize)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Film {
+    #[serde(flatten)]
+    row: FilmListRow,
+    /// Where the web app loads the poster from; a new poster gets a new URL.
+    poster_url: Option<String>,
+}
+
+#[derive(QueryableByName, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FilmListRow {
     #[diesel(sql_type = Uuid)]
     id: uuid::Uuid,
     #[diesel(sql_type = Text)]
@@ -31,6 +41,19 @@ pub struct Film {
     /// Actor names in billing order.
     #[diesel(sql_type = Array<Text>)]
     cast: Vec<String>,
+    #[diesel(sql_type = Nullable<Text>)]
+    #[serde(skip)]
+    poster_path: Option<String>,
+}
+
+impl From<FilmListRow> for Film {
+    fn from(row: FilmListRow) -> Self {
+        let poster_url = row
+            .poster_path
+            .as_deref()
+            .map(|path| format!("/api/films/{}/poster?v={}", row.id, posters::version(path)));
+        Self { row, poster_url }
+    }
 }
 
 pub struct Filter {
@@ -42,7 +65,7 @@ pub struct Filter {
 
 /// The sub-selects are why this is raw SQL: Diesel's DSL has no `array(...)`.
 const LIST_SQL: &str = r"
-SELECT f.id, f.title, f.year, f.description, f.duration_seconds,
+SELECT f.id, f.title, f.year, f.description, f.duration_seconds, f.poster_path,
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
@@ -61,11 +84,26 @@ ORDER BY f.captured_at DESC, f.id
 
 /// Most recently captured first.
 pub async fn list(conn: &mut AsyncPgConnection, filter: &Filter) -> QueryResult<Vec<Film>> {
-    diesel::sql_query(LIST_SQL)
+    let rows: Vec<FilmListRow> = diesel::sql_query(LIST_SQL)
         .bind::<Nullable<Text>, _>(filter.text.as_deref().map(contains_pattern))
         .bind::<Nullable<Text>, _>(filter.genre.as_deref())
         .load(conn)
+        .await?;
+    Ok(rows.into_iter().map(Film::from).collect())
+}
+
+/// The film's poster path, or `None` when there is no such film or it has no poster.
+pub async fn poster_path(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+) -> QueryResult<Option<String>> {
+    Ok(films::table
+        .find(film_id)
+        .select(films::poster_path)
+        .first::<Option<String>>(conn)
         .await
+        .optional()?
+        .flatten())
 }
 
 /// Genres linked to at least one film, so one a re-capture left behind is not offered.

@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
 import { listedTitles, tableData } from "../app.ts";
-import { createFilm, createGenre } from "../db.ts";
+import { createFilm, createGenre, deletePosterFiles } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
+import { rtlPoster } from "../rtl.ts";
 
 const filmTable = (page: Page) => page.getByRole("table");
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
@@ -45,12 +46,28 @@ test.describe("film list", () => {
       ]);
   });
 
-  test("shows a poster placeholder for a film without a poster", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+  test("shows each film's poster, or a placeholder for a film without one", async ({ page }) => {
+    // Any real JPEG does; the mock RTL+ serves a 40×60 one.
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlPoster(100001) });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
 
     await page.goto("/");
 
-    await expect(page.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "No poster" })).toBeVisible();
+    const dune = page.getByRole("row", { name: /Dune/ });
+    await expect(dune.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 40);
+    await expect(dune.getByRole("img", { name: "No poster" })).toHaveCount(0);
+    await expect(page.getByRole("row", { name: /16 Blocks/ }).getByRole("img", { name: "No poster" })).toBeVisible();
+  });
+
+  test("shows the placeholder when a poster cannot be loaded", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlPoster(100001) });
+    await deletePosterFiles();
+
+    await page.goto("/");
+
+    const dune = page.getByRole("row", { name: /Dune/ });
+    await expect(dune.getByRole("img", { name: "No poster" })).toBeVisible();
+    await expect(dune.getByRole("img", { name: "Poster", exact: true })).toHaveCount(0);
   });
 
   test("explains that films are added with the browser extension when there are none", async ({ page }) => {

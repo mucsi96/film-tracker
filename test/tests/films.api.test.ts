@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
+import { jpegBytes } from "../capture.ts";
 import { createFilm } from "../db.ts";
 
 const api = "http://localhost:8150/api";
@@ -33,6 +34,45 @@ describe("film list", () => {
 
     expect(body).toContain("Dune");
     expect(body).not.toContain("Angst");
+  });
+});
+
+// The list shows the poster (films.ui.test.ts). Here: how it is served.
+describe("poster", () => {
+  async function posterUrl(): Promise<string> {
+    const [film] = (await (await get("/films")).json()) as { posterUrl: string | null }[];
+    if (!film.posterUrl) throw new Error("The film has no poster URL");
+    return film.posterUrl;
+  }
+
+  test("is served as a JPEG with immutable caching, at a URL versioned by its content", async () => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: jpegBytes("dune") });
+    const url = await posterUrl();
+
+    const response = await fetch(new URL(url, api), { headers: { authorization: `Bearer ${token}` } });
+
+    expect(url).toMatch(/^\/api\/films\/[0-9a-f-]{36}\/poster\?v=[0-9a-f]{16}$/);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("image/jpeg");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(Buffer.from(await response.arrayBuffer()).equals(jpegBytes("dune"))).toBe(true);
+  });
+
+  test("of a film without one is not found, and the list gives it no URL", async () => {
+    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+
+    expect(await (await get("/films")).json()).toEqual([expect.objectContaining({ posterUrl: null })]);
+    expect((await get(`/films/${id}/poster`)).status).toBe(404);
+  });
+
+  test("of an unknown film is not found", async () => {
+    expect((await get("/films/00000000-0000-0000-0000-000000000000/poster")).status).toBe(404);
+  });
+
+  test("is rejected without a token", async () => {
+    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: jpegBytes("dune") });
+
+    expect((await get(`/films/${id}/poster`, null)).status).toBe(401);
   });
 });
 
