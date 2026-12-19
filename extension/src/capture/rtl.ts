@@ -207,19 +207,56 @@ function textOf(node: Node): string {
   return [...node.childNodes].map(textOf).join("");
 }
 
-const SUBTITLE_TRACK = /^(.*\/textstream_deu=\d+)(?:-\d+)?\.dash(?:[?#].*)?$/;
-const SEGMENT_MS = 60_000;
+/**
+ * The film's DASH manifest among the addresses the page has loaded, the latest one. The player
+ * loads it when the film starts, before anything else of the stream.
+ */
+export function manifestUrl(loaded: string[]): string | null {
+  return loaded.findLast((address) => URL.parse(address)?.pathname.endsWith(".mpd")) ?? null;
+}
+
+const GERMAN = /^(de|deu|ger)(-|$)/i;
 
 /**
- * Lists the German subtitle segments of the whole film, one a minute up to its duration, from the
- * addresses the page has loaded: `…/textstream_deu=<n>-<startMs>.dash`. The player loads a segment
- * only while German subtitles are on, so none means they were never turned on.
+ * Lists the segments of the film's German subtitle track from its DASH manifest: the text track in
+ * German, whose segment template (`…-$RepresentationID$-$Time$.dash`) is filled in from its segment
+ * timeline. Addresses are resolved against the manifest's address. Null when the film has no German
+ * subtitles.
  */
-export function subtitleSegmentUrls(loaded: string[], durationSeconds: number): string[] | null {
-  const track = loaded.map((url) => SUBTITLE_TRACK.exec(url)?.[1]).find(Boolean);
+export function subtitleSegmentUrls(manifest: string, manifestAddress: string): string[] | null {
+  const mpd = new DOMParser().parseFromString(manifest, "application/xml");
+  if (mpd.getElementsByTagName("parsererror").length > 0) throw new Error("the film's stream manifest could not be read.");
+  const track = [...mpd.getElementsByTagNameNS("*", "AdaptationSet")].find(
+    (set) => set.getAttribute("contentType") === "text" && GERMAN.test(set.getAttribute("lang") ?? ""),
+  );
   if (!track) return null;
-  const count = Math.ceil((durationSeconds * 1000) / SEGMENT_MS);
-  return Array.from({ length: count }, (_, i) => `${track}-${i * SEGMENT_MS}.dash`);
+
+  const id = track.getElementsByTagNameNS("*", "Representation")[0]?.getAttribute("id");
+  const template = track.getElementsByTagNameNS("*", "SegmentTemplate")[0];
+  const media = template?.getAttribute("media");
+  const times = template && segmentTimes(template);
+  if (!id || !media || !times) throw new Error("the German subtitle track of the film's stream could not be read.");
+  return times.map((time) => new URL(media.replaceAll("$RepresentationID$", id).replaceAll("$Time$", String(time)), manifestAddress).href);
+}
+
+/**
+ * The start times of a segment template's segments, from its timeline: each `S` is a segment of
+ * duration `d` starting at `t` (or where the previous one ended), repeated `r` more times.
+ */
+function segmentTimes(template: Element): number[] | null {
+  const entries = [...template.getElementsByTagNameNS("*", "S")];
+  if (entries.length === 0) return null;
+  const times: number[] = [];
+  let next = 0;
+  for (const entry of entries) {
+    const start = Number(entry.getAttribute("t") ?? next);
+    const duration = Number(entry.getAttribute("d"));
+    const repeat = Number(entry.getAttribute("r") ?? 0);
+    if (!Number.isInteger(start) || !(duration > 0) || !Number.isInteger(repeat) || repeat < 0) return null;
+    for (let i = 0; i <= repeat; i++) times.push(start + i * duration);
+    next = start + (repeat + 1) * duration;
+  }
+  return times;
 }
 
 /**

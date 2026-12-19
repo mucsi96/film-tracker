@@ -79,19 +79,29 @@ fail and nothing SHALL be sent to the API.
 
 The extension SHALL collect every German subtitle cue of the whole film, each with its start and
 end time in milliseconds and its text, with line breaks turned into spaces and whitespace
-collapsed. It SHALL NOT include duplicates, and SHALL order cues by start time.
+collapsed. It SHALL NOT include duplicates, and SHALL order cues by start time. It SHALL find the
+subtitles through the film's stream manifest, which the player loads when the film starts, so the
+owner does not have to turn subtitles on.
 
-#### Scenario: Subtitles were shown at least once
+#### Scenario: Film with German subtitles
 
-- **GIVEN** German subtitles have been turned on during playback
+- **GIVEN** the film is playing and its stream has a German subtitle track
 - **WHEN** the owner triggers a capture
 - **THEN** the texts of cues covering the whole film duration are submitted, ordered by start time
 
-#### Scenario: Subtitles were never turned on
+#### Scenario: Film without German subtitles
 
-- **GIVEN** no subtitle segment has been loaded on this page
+- **GIVEN** the film's stream has no German subtitle track
 - **WHEN** the owner triggers a capture
-- **THEN** the extension asks the owner to turn on German subtitles, play a few seconds and retry
+- **THEN** the extension reports that the film has no German subtitles on RTL+
+- **AND** no subtitles are fetched and nothing is sent to the API
+
+#### Scenario: Film not started
+
+- **GIVEN** the player page has not loaded the film's stream manifest
+- **WHEN** the owner triggers a capture
+- **THEN** the extension asks the owner to start the film and try again, reloading the page first if
+  it is already playing
 - **AND** nothing is sent to the API
 
 #### Scenario: Cue with a line break

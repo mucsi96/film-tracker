@@ -14,7 +14,7 @@ export async function resetRtl(): Promise<void> {
   if (!response.ok) throw new Error(`Mock RTL+ reset failed: ${response.status}`);
 }
 
-/** The subtitle segments requested since the last reset, by the player page or the extension. */
+/** The subtitle segments requested since the last reset. */
 export async function rtlSegmentRequests(): Promise<string[]> {
   const response = await fetch(`${mock}/requests`);
   const paths = (await response.json()) as string[];

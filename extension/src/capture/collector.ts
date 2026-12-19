@@ -1,10 +1,12 @@
 // Runs in the RTL+ player page's own (MAIN) world, injected by the service worker when the toolbar
 // button is clicked: only there are the page's loaded resources visible and its segments fetched
-// as the player fetches them. It decides the kind of video before it fetches any subtitles, and
-// returns plain data; the service worker submits it.
+// as the player fetches them. It finds the subtitle segments through the film's stream manifest,
+// which the player loads when the film starts. It decides the kind of video before it fetches any
+// subtitles, and returns plain data; the service worker submits it.
 import {
   capturePayload,
   filmMetadata,
+  manifestUrl,
   parsePlayerUrl,
   parseSegment,
   subtitleSegmentUrls,
@@ -31,15 +33,16 @@ async function collectFilm(): Promise<Result<Capture>> {
   const metadata = filmMetadata(document, new DOMParser().parseFromString(program, "text/html"), page.programId);
   if (!metadata.ok) return metadata;
 
-  const durationSeconds = metadata.value.durationSeconds ?? document.querySelector("video")?.duration ?? 0;
-  const loaded = performance.getEntriesByType("resource").map((entry) => entry.name);
-  const urls = subtitleSegmentUrls(loaded, Number.isFinite(durationSeconds) ? durationSeconds : 0);
-  if (!urls) {
+  const manifestAddress = manifestUrl(performance.getEntriesByType("resource").map((entry) => entry.name));
+  if (!manifestAddress) {
     return {
       ok: false,
-      error: "No German subtitles have been loaded on this page. Turn on German subtitles, play a few seconds and try again.",
+      error: "Film Tracker could not find the film's stream. Start the film and try again; if it is already playing, reload the page first.",
     };
   }
+  const manifest = await fetchResponse(manifestAddress, "the film's stream manifest");
+  const urls = subtitleSegmentUrls(await manifest.text(), manifest.url);
+  if (!urls) return { ok: false, error: "This film has no German subtitles on RTL+." };
 
   const segments: Cue[][] = [];
   for (const [index, url] of urls.entries()) {
@@ -50,7 +53,11 @@ async function collectFilm(): Promise<Result<Capture>> {
 }
 
 async function fetchText(url: string, what: string): Promise<string> {
+  return (await fetchResponse(url, what)).text();
+}
+
+async function fetchResponse(url: string, what: string): Promise<Response> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${what} could not be loaded (HTTP ${response.status}).`);
-  return response.text();
+  return response;
 }
