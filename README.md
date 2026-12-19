@@ -10,3 +10,50 @@ don't know yet.
 A web app lists the captured films, with search and a genre filter.
 
 Scope: RTL+ only, German subtitles only, films only (no series).
+
+## The browser extension
+
+The extension is not in the Chrome Web Store. Every change to `extension/` that reaches `main`
+publishes a GitHub release tagged `extension-<N>` with `film-tracker-extension.zip` attached.
+
+### Install
+
+1. Open the [releases](https://github.com/mucsi96/film-tracker/releases), find the latest
+   `extension-<N>` release and download `film-tracker-extension.zip`.
+2. Unzip it into a folder you keep, such as `Documents\Film Tracker extension`. Chrome loads the
+   extension from that folder every time it starts, so don't delete or move it.
+3. Open `chrome://extensions` and turn on **Developer mode** (top right).
+4. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json` in it).
+5. Pin Film Tracker from the puzzle-piece menu in the toolbar, so its button is always visible.
+
+### Configure
+
+1. Open Film Tracker in Chrome, sign in and go to **Extension keys**.
+2. Enter a name for this browser, such as "Windows Chrome", and click **Create key**. Click **Copy**
+   and keep the dialog open: the key is shown only once.
+3. Open the extension's options: right-click its toolbar button and choose **Options**.
+4. Enter the **API address**, the address you open Film Tracker at (`https://` only), paste the key
+   into **Extension key**, and click **Save**.
+5. Chrome asks to let the extension read and change data on that site. Allow it: this is how the
+   extension sends captures to Film Tracker. The page then says **Saved.**
+
+The key is kept only in the extension's local storage and is sent only to that address. If it is
+lost or leaks, revoke it on the **Extension keys** page and configure a new one.
+
+### Capture a film
+
+1. Play the film on RTL+ and turn on **German subtitles** for at least a few seconds. The extension
+   finds the subtitles from what the player has loaded, so it needs them turned on once; you don't
+   have to watch the whole film.
+2. Click the Film Tracker button in the toolbar. A message at the top of the page shows the
+   progress, one minute of subtitles at a time, and then the result, such as
+   "Saved “…” with 1234 sentences."
+3. The film appears in Film Tracker's list. Capturing the same film again replaces it.
+
+Series episodes are refused, and so is a video whose page doesn't say it is a film.
+
+### Update
+
+Download the zip of the newer `extension-<N>` release, replace the contents of the folder with it,
+and click the reload button on the Film Tracker card in `chrome://extensions`. The API address and
+the key are kept.
