@@ -471,6 +471,17 @@ jobs:
         with:
           name: extension-dist
           path: /tmp/extension-dist
+      # Like the server image's tag, the release number is the extension's version: Chrome shows
+      # it on chrome://extensions. The source manifest says "0", an unreleased build.
+      - name: Set extension version
+        if: steps.get_next_version.outputs.hasNextVersion == 'true'
+        working-directory: /tmp/extension-dist
+        env:
+          VERSION: ${{ steps.get_next_version.outputs.version }}
+        run: |
+          jq --arg version "$VERSION" '.version = $version' manifest.json > manifest.json.tmp
+          mv manifest.json.tmp manifest.json
+          jq -e --arg version "$VERSION" '.version == $version' manifest.json
       # manifest.json at the zip's root, so the unzipped folder is what "Load unpacked" takes.
       - name: Package extension release
         if: steps.get_next_version.outputs.hasNextVersion == 'true'
@@ -482,6 +493,14 @@ jobs:
         with:
           tag_name: ${{ steps.get_next_version.outputs.tag }}
           target_commitish: ${{ github.sha }}
+          # The install and update steps, ahead of the generated notes. `chrome://` addresses
+          # are not links: GitHub drops them and Chrome does not open them from a page.
+          body: |
+            Film Tracker extension, version ${{ steps.get_next_version.outputs.version }}.
+
+            **Update:** download `film-tracker-extension.zip` below and unzip it over the contents of your extension folder. Paste `chrome://extensions` into the address bar and click the reload button on the Film Tracker card. The API address and the key are kept, and the card shows version ${{ steps.get_next_version.outputs.version }}.
+
+            **First install:** unzip it into a folder you keep. Paste `chrome://extensions` into the address bar, turn on **Developer mode** and click **Load unpacked** on that folder. Then set the API address and an extension key in its options. See the [README](https://github.com/${{ github.repository }}#the-browser-extension) for details.
           generate_release_notes: true
           files: /tmp/film-tracker-extension.zip
 
