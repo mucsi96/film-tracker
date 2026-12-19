@@ -22,9 +22,15 @@
   - The player page has JSON-LD for the video: `Movie` for a film and `TVEpisode` for a series
     episode, with `name`, `description`, `duration` (`PT#H#M#S`) and `image` (on
     `images-fio.rtlde.bedrock.tech`).
-  - The `image` address asks for `format=auto` (1200 × 630). A plain `fetch` from the player page
-    gets an `image/jpeg` of about 55 KB: the image host answers it with CORS, so the page can read
-    the image.
+  - The JSON-LD `image` is the clip's image, a still from the film, not the program's key art (the
+    image with the title that RTL+ shows as the player page background and in its teasers). The
+    program page's `<meta property="og:image">` is the key art at 1200 × 630, the same size. The
+    image host serves only signed addresses (a `hash` parameter; without it, 403), so the poster
+    address has to be one RTL+ put in a page; it cannot be built from an image id. That rules out
+    the key art's portrait (2:3) version, which no page carries a signed address for.
+  - The `og:image` address asks for `format=auto`. A plain `fetch` from the player page gets an
+    `image/jpeg` of about 150 KB: the image host answers it with CORS, so the page can read the
+    image.
   - The program page (`/<slug>-p_<id>`) shows `<kind> • <genre…> • <year> • <runtime>` under its
     `h1`, where the kind is `Film` for a film. The app renders that line in the browser from the
     state the server embeds in a script (`root.__dehydratedState`, a JSON `__reduxState`). To a
@@ -194,7 +200,8 @@ salted hash.
    - fetches it and lists the German subtitle track's segments from its segment template and
      timeline, resolved against the manifest's final address;
    - fetches those segments;
-   - fetches the poster from the JSON-LD `image` address and keeps it only when it is a JPEG of at
+   - fetches the poster from the program page's `og:image` address (the program's key art, see
+     Context) and keeps it only when it is a JPEG of at
      most 1 MB, which the API takes. A poster that cannot be fetched or is not such an image is left
      out, and the film is captured without it;
    - returns plain data.
@@ -208,7 +215,8 @@ The parsing code is pure functions over strings or `Document` and holds the RTL+
   `Movie` and the program page line starts with `Film`, and `series` when the JSON-LD `@type` is
   `TVEpisode`. Anything else, including the two sources disagreeing, is `unknown`. The kind is decided before any subtitle
   segment is fetched, so a series capture fails at once;
-- JSON-LD to metadata, including the duration;
+- JSON-LD to metadata, including the duration, and the program page's `og:image` to the poster
+  address;
 - the program page line, read from the page's embedded state, to year and genres. A page without a
   year or without a genre is a capture error that names the missing value, because the catalog's
   genre filter and the TMDB match rely on both;
@@ -418,7 +426,7 @@ one-task-per-PR gate meaningful.
   only affects the cast, and the TMDB id is stored so a manual correction feature can be added later.
 - [Subtitle segment URLs expire or need the session] → Segments are fetched in the page, inside the
   owner's own session, right after playback, the same way as the proven script.
-- [Large capture payloads (about 1,500 cue texts, roughly 100 KB, and a poster of about 75 KB in
+- [Large capture payloads (about 1,500 cue texts, roughly 100 KB, and a poster of about 200 KB in
   base64)] → Raise the JSON body limit for the ingest route to 5 MB. A poster of the 1 MB maximum
   is about 1.4 MB in base64, which still fits.
 - [spaCy splits a sentence wrongly, for example in short, colloquial subtitle lines] → Its German
