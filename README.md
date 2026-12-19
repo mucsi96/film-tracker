@@ -22,7 +22,8 @@ publishes a GitHub release tagged `extension-<N>` with `film-tracker-extension.z
    `extension-<N>` release and download `film-tracker-extension.zip`.
 2. Unzip it into a folder you keep, such as `Documents\Film Tracker extension`. Chrome loads the
    extension from that folder every time it starts, so don't delete or move it.
-3. Open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Open `chrome://extensions` by pasting it into the address bar (Chrome does not open it from a
+   link), and turn on **Developer mode** (top right).
 4. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json` in it).
 5. Pin Film Tracker from the puzzle-piece menu in the toolbar, so its button is always visible.
 
@@ -56,8 +57,10 @@ German subtitles.
 ### Update
 
 Download the zip of the newer `extension-<N>` release, replace the contents of the folder with it,
-and click the reload button on the Film Tracker card in `chrome://extensions`. The API address and
-the key are kept.
+and click the reload button on the Film Tracker card in `chrome://extensions` (paste it into the
+address bar). The API address and the key are kept. The card shows the installed release as its
+version: `extension-<N>` is version `<N>`. A build that was not released, such as one made locally,
+is version `0`.
 
 ## License
 
