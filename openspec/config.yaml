@@ -50,6 +50,10 @@ operations:
       - When the step's checkboxes are all ticked, run the tests, commit on the step branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - <N.M> - <checkbox summary>" (for several checkboxes, "<N.M>-<N.K>"). In the body, list the ticked items, say why they were bundled if more than one, and give progress as "group N of G, checkbox M of K".
       - When the step changes what a user sees in the SPA or the extension, show every affected screen and state (for example the list, its empty state and an error state) as screenshots in the PR description. After `gh pr create`, start the test pod with `scripts/pod_up.sh`, arrange readable data with the functions in `test/db.ts`, and capture each screen at a 1400x900 viewport with a throwaway Playwright script in `test/`, signed in with `signIn` from `test/auth.ts`. Delete the script afterwards and don't commit it or the PNGs. Upload the PNGs with `scripts/pr_screenshots.sh <pr-number> <file>...`, then add a "## Screenshots" section to the PR body with `gh pr edit --body-file`, giving each image the Markdown it printed and a one-line caption naming the screen and state.
       - Then stop. Report the PR URL and tell the user to review and merge it, then start the next step in a new session. Do not continue in this session, even if the user just says "continue"; ask them to open a new session instead.
+  archive:
+    guidance:
+      - After the change is moved to the archive, commit only `openspec/specs/` and `openspec/changes/` on the archive branch, push it, and open a pull request with `gh pr create`. Title it "<change-name> - archive". In the body, list the main specs created or updated by the sync, the archive path, and any warnings (incomplete tasks or skipped sync).
+      - Then stop. Report the PR URL and tell the user to review and merge it.
 
 lifecycle:
   actions:
@@ -100,15 +104,31 @@ lifecycle:
         6. Announce "Implementing <N.M>: <checkbox text>" (or "<N.M>-<N.K>"
            with the reason for bundling) and implement only that step,
            following the apply guidance.
-    clean-tree-gate:
-      title: Clean working tree before archiving
-      description: Checks that the git working tree is clean before a change is archived.
+    archive-pr-gate:
+      title: Archive on a fresh branch and pull request
+      description: Checks that every PR for the change is merged and archives it on a fresh branch from the default branch.
       instructions: |
         This is a standing instruction from the project owner. Pause and report
-        to the user, without changing files, if the check below fails.
+        to the user, without changing files, if any check below fails.
         1. Run `git status --porcelain`. If it prints anything (modified,
            staged or untracked files), stop and show the user the list. Never
            stash, commit, reset or delete those files yourself.
+        2. Run `gh pr list --state open --search "<change-name> - in:title"`.
+           If a PR for this change is open (its plan or a step), stop. Tell the
+           user to merge it (or close it) first, and give its URL.
+        3. Find the default branch with
+           `gh repo view --json defaultBranchRef --jq .defaultBranchRef.name`.
+           Run `git fetch origin && git switch <default> && git pull --ff-only`.
+           If the pull fails, stop. Then check that `git rev-parse HEAD` equals
+           `git rev-parse origin/<default>` and `git status --porcelain` is still
+           empty. If not, stop and report. Merged PRs land on the default
+           branch, so its tasks.md shows the real progress.
+        4. Run `openspec list --json` again and recheck the change's task
+           counts on the default branch. If tasks are incomplete there, warn the
+           user and ask before continuing.
+        5. Create the archive branch with
+           `git switch -c openspec/<change-name>/archive`, then sync and archive
+           as the workflow says, following the archive guidance.
   triggers:
     - on: change.create.before
       action: plan-review-pr
@@ -117,5 +137,5 @@ lifecycle:
       action: one-step-per-pr-gate
       mode: auto
     - on: change.archive.before
-      action: clean-tree-gate
+      action: archive-pr-gate
       mode: auto
