@@ -1,14 +1,18 @@
-// Mock of the two TMDB endpoints the API calls: movie search and a movie's credits. It answers by
-// title: a film it finds, one it finds only by the part of the title before " - ", one it never
-// finds, and two films sharing an actor. Control endpoints make it fail, answer too late, or give
-// a film a new cast; `POST /reset` undoes them.
+// Mock of the two TMDB endpoints the API calls: movie search and a movie's credits. Like TMDB, its
+// search finds every movie whose title contains the query, and `year` keeps only that year. Its
+// movies cover each way the API picks among results: an equal title, two equal titles from
+// different years, a movie dated in another year than RTL+ gives, a first result with another
+// title from a close and from a distant year, a movie found only by the part of the title before
+// " - ", and two films sharing an actor. Any other title finds nothing. Control endpoints make it
+// fail, answer too late, or give a film a new cast; `POST /reset` undoes them.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 /** The key the test pod gives the API in TMDB_API_KEY. */
 const API_KEY = "test-tmdb-key";
 
 type CastMember = { id: number; name: string; order: number };
-type Movie = { id: number; title: string; year: number; cast: CastMember[] };
+/** `title` is the German title, which the API searches with `de-DE`. */
+type Movie = { id: number; title: string; originalTitle?: string; year: number; cast: CastMember[] };
 
 const bruceWillis = { id: 62, name: "Bruce Willis" };
 
@@ -27,11 +31,10 @@ const movies: Movie[] = [
       { id: 4242, name: "David Vorlage", order: 4 },
     ],
   },
-  // A second result for the same search, which the API must not pick.
-  { id: 9999, title: "16 Blocks", year: 2006, cast: [{ id: 9998, name: "Nicht gewählt", order: 0 }] },
   {
     id: 562,
     title: "Stirb langsam",
+    originalTitle: "Die Hard",
     year: 1988,
     cast: [
       { ...bruceWillis, order: 0 },
@@ -50,6 +53,21 @@ const movies: Movie[] = [
       { id: 12, name: "Karl Figur", order: 1 },
     ],
   },
+  // Two movies with the same title: the API picks the one nearest the film's year.
+  { id: 1885, title: "Karate Kid", year: 1984, cast: [{ id: 31, name: "Lena Früher", order: 0 }] },
+  { id: 38575, title: "Karate Kid", year: 2010, cast: [{ id: 32, name: "Moritz Später", order: 0 }] },
+  // RTL+ gives this film 2018.
+  { id: 315588, title: "Traumfrauen", year: 2015, cast: [{ id: 41, name: "Nora Traum", order: 0 }] },
+  // The first result for "Wach auf, es ist Weihnachten!" (2022 on RTL+), a year apart.
+  {
+    id: 1182573,
+    title: "Angelo! - Wach auf, es ist Weihnachten!",
+    originalTitle: "Angelo - Réveille-toi ! C'est Noël",
+    year: 2021,
+    cast: [{ id: 51, name: "Otto Stimme", order: 0 }],
+  },
+  // The only result for "Nachtzug" (2021 on RTL+), eight years apart: not the film.
+  { id: 152259, title: "Der Nachtzug nach Lissabon", year: 2013, cast: [{ id: 61, name: "Paula Reise", order: 0 }] },
 ];
 
 /** The cast a film gets after `POST /change-cast`: five other actors. */
@@ -102,11 +120,17 @@ const server = createServer(async (request, response) => {
   if (pathname === "/3/search/movie") {
     // The API searches German titles; without the language the mock answers nothing.
     const german = searchParams.get("language") === "de-DE";
-    const query = searchParams.get("query")?.toLowerCase();
-    const year = Number(searchParams.get("year"));
-    const results = movies
-      .filter((movie) => german && movie.title.toLowerCase() === query && movie.year === year)
-      .map(({ id, title, year }) => ({ id, title, release_date: `${year}-01-01` }));
+    const query = searchParams.get("query")?.toLowerCase() ?? "";
+    const year = searchParams.get("year");
+    const results = (german ? movies : [])
+      .filter((movie) => [movie.title, movie.originalTitle ?? movie.title].some((t) => t.toLowerCase().includes(query)))
+      .filter((movie) => year === null || movie.year === Number(year))
+      .map(({ id, title, originalTitle, year }) => ({
+        id,
+        title,
+        original_title: originalTitle ?? title,
+        release_date: `${year}-06-01`,
+      }));
     return send(response, 200, { page: 1, results, total_results: results.length });
   }
   const movieId = Number(CREDITS.exec(pathname)?.[1]);

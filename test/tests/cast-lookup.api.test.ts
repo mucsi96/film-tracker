@@ -39,11 +39,37 @@ const sixteenBlocksCast = ["Bruce Willis", "Anna Beispiel", "Ben Muster", "Clara
 const lookupTimeout = { timeout: 30_000 };
 
 describe("cast lookup", () => {
-  test("links a film found by title and year to the first result and its top 5 cast in billing order", async () => {
+  test("links a film found by title to its top 5 cast in billing order", async () => {
     expect(await capture(1, "16 Blocks", 2006)).toMatchObject({ castLookup: "found" });
 
     expect(await listFilms()).toEqual([{ title: "16 Blocks", cast: sixteenBlocksCast, castLookup: "found" }]);
     expect(await getTmdbId(1)).toBe(2207);
+  });
+
+  test("links the movie with the same title released nearest the film's year", async () => {
+    expect(await capture(1, "Karate Kid", 2010)).toMatchObject({ castLookup: "found" });
+
+    expect(await listFilms()).toEqual([{ title: "Karate Kid", cast: ["Moritz Später"], castLookup: "found" }]);
+    expect(await getTmdbId(1)).toBe(38575);
+  });
+
+  test("links the movie with the same title when TMDB gives it another year", async () => {
+    expect(await capture(1, "Traumfrauen", 2018)).toMatchObject({ castLookup: "found" });
+
+    expect(await getTmdbId(1)).toBe(315588);
+  });
+
+  test("links a first result with another title released a year apart", async () => {
+    expect(await capture(1, "Wach auf, es ist Weihnachten!", 2022)).toMatchObject({ castLookup: "found" });
+
+    expect(await getTmdbId(1)).toBe(1182573);
+  });
+
+  test("does not link a first result with another title released years apart", async () => {
+    expect(await capture(1, "Nachtzug", 2021)).toMatchObject({ castLookup: "notFound" });
+
+    expect(await listFilms()).toEqual([{ title: "Nachtzug", cast: [], castLookup: "notFound" }]);
+    expect(await getTmdbId(1)).toBeNull();
   });
 
   test("searches again with the part of the title before ' - '", async () => {
