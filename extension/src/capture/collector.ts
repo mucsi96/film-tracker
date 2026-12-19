@@ -55,7 +55,7 @@ async function collectFilm(): Promise<Result<Capture>> {
   return { ok: true, value: capturePayload(page, metadata.value, segments, poster) };
 }
 
-/** RTL+ posters are JPEGs of about 50 KB; the API takes JPEGs of at most 1 MB. */
+/** RTL+ key art posters are JPEGs of about 150 KB; the API takes JPEGs of at most 1 MB. */
 const POSTER_TYPE = "image/jpeg";
 const MAX_POSTER_BYTES = 1024 * 1024;
 

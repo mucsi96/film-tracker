@@ -8,10 +8,13 @@ export function mockRtlUrl(rtlUrl: string): string {
   return `${mock}${pathname}${search}`;
 }
 
-/** The poster the mock's image host serves for a program. */
-export async function rtlPoster(programId: number): Promise<Buffer> {
-  const response = await fetch(`${mock}/v2/images/${programId}/raw`);
-  if (!response.ok) throw new Error(`Mock RTL+ poster ${programId}: ${response.status}`);
+/**
+ * An image the mock's image host serves: a program's key art under the program id, or a clip's
+ * still from the film under the clip id.
+ */
+export async function rtlImage(imageId: number): Promise<Buffer> {
+  const response = await fetch(`${mock}/v2/images/${imageId}/raw`);
+  if (!response.ok) throw new Error(`Mock RTL+ image ${imageId}: ${response.status}`);
   return Buffer.from(await response.arrayBuffer());
 }
 

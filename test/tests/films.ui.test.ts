@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { listedTitles, tableData } from "../app.ts";
 import { createFilm, createGenre, deletePosterFiles } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
-import { rtlPoster } from "../rtl.ts";
+import { rtlImage } from "../rtl.ts";
 
 const filmTable = (page: Page) => page.getByRole("table");
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
@@ -48,7 +48,7 @@ test.describe("film list", () => {
 
   test("shows each film's poster, or a placeholder for a film without one", async ({ page }) => {
     // Any real JPEG does; the mock RTL+ serves a 40×60 one.
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlPoster(100001) });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlImage(100001) });
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
 
     await page.goto("/");
@@ -60,7 +60,7 @@ test.describe("film list", () => {
   });
 
   test("shows the placeholder when a poster cannot be loaded", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlPoster(100001) });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlImage(100001) });
     await deletePosterFiles();
 
     await page.goto("/");

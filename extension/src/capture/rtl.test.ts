@@ -24,8 +24,11 @@ const movie = {
   name: "Der Wintergarten",
   description: "Eine Gärtnerin erbt ein Gewächshaus.",
   duration: "PT1H25M57S",
-  image: "https://images.example/poster.jpg",
+  // The clip's image, a still from the film; the poster is the key art on the program page.
+  image: "https://images.example/still.jpg",
 };
+
+const keyArt = "https://images.example/key-art.jpg";
 
 // The page has other JSON-LD too; only the video's counts.
 const playerWith = (video: unknown) => html(jsonLd({ "@type": "WebPage" }) + jsonLd(video));
@@ -35,21 +38,26 @@ const programId = 123456;
  * A program page as RTL+ sends it to a signed-in visitor: the app renders it in the browser, so the
  * line under the title, such as `Film • Romantik • 2025 • 1 Std. 25 Min.`, is only in the state the
  * server embeds. Its first item holds the kind and genres (`highlight`) and the year and runtime
- * (`extraDetails`).
+ * (`extraDetails`). Its `og:image` is the program's key art.
  */
-function programWith(highlight: string | null, extraDetails: string | null = null, id = programId): Document {
+function programWith(
+  highlight: string | null,
+  extraDetails: string | null = null,
+  { id = programId, poster }: { id?: number; poster?: string } = {},
+): Document {
   const item = { itemContent: { title: null, highlight, extraDetails } };
   const block = { content: { contentTemplateId: "Jumbotron", items: [item] } };
   const reduxState = { layout: { layouts: { main: { program: { [id]: { blocks: [block] } } } } } };
   const state = { __reduxState: JSON.stringify(reduxState), __tanstackQueryState: { queries: [] } };
   return html(
-    `<script>\n(function (root) {\n/* -- Data -- */\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>` +
+    (poster ? `<meta property="og:image" content="${poster}">` : "") +
+      `<script>\n(function (root) {\n/* -- Data -- */\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>` +
       `<main><h1>Der Wintergarten</h1></main>`,
   );
 }
 
 const filmPlayer = () => playerWith(movie);
-const filmProgram = () => programWith("Film • Romantik", "2025 • 1 Std. 25 Min.");
+const filmProgram = () => programWith("Film • Romantik", "2025 • 1 Std. 25 Min.", { poster: keyArt });
 
 /** A segment as the collector reads it with `Response.text()`: TTML inside binary data. */
 const segment = (paragraphs: string) =>
@@ -110,7 +118,7 @@ describe("videoKind", () => {
   it.each([
     ["the program page line does not start with Film", movie, programWith("Serie • Comedy", "2026 • 23 Min.")],
     ["the program page has no line", movie, programWith(null)],
-    ["the program page state is about another program", movie, programWith("Film • Romantik", "2025", 999)],
+    ["the program page state is about another program", movie, programWith("Film • Romantik", "2025", { id: 999 })],
     ["the program page has no state", movie, html(`<main><h1>Der Wintergarten</h1><p>Film • Romantik • 2025</p></main>`)],
     ["the player page describes neither", { "@type": "VideoObject" }, programWith("Film • Romantik", "2025")],
   ])("cannot tell when %s", (_, video, program) => {
@@ -129,14 +137,14 @@ describe("videoKind", () => {
 });
 
 describe("filmMetadata", () => {
-  it("reads a film from its player page and its program page", () => {
+  it("reads a film from its player page and its program page, with the key art as the poster", () => {
     expect(filmMetadata(filmPlayer(), filmProgram(), programId)).toEqual({
       ok: true,
       value: {
         title: "Der Wintergarten",
         description: "Eine Gärtnerin erbt ein Gewächshaus.",
         durationSeconds: 5157,
-        posterUrl: "https://images.example/poster.jpg",
+        posterUrl: keyArt,
         year: 2025,
         genres: ["Romantik"],
       },
@@ -149,8 +157,9 @@ describe("filmMetadata", () => {
     expect(result.ok && result.value).toMatchObject({ year: 2022, genres: ["Romantik", "Komödie"] });
   });
 
-  it("leaves out what the player page does not say besides the title", () => {
-    expect(filmMetadata(playerWith({ "@type": "Movie", name: " Film " }), filmProgram(), programId)).toEqual({
+  it("leaves out what the pages do not say besides the title, the year and the genre", () => {
+    const program = programWith("Film • Romantik", "2025 • 1 Std. 25 Min.");
+    expect(filmMetadata(playerWith({ "@type": "Movie", name: " Film " }), program, programId)).toEqual({
       ok: true,
       value: { title: "Film", year: 2025, genres: ["Romantik"] },
     });

@@ -2,8 +2,8 @@
 // served for https://plus.rtl.de and the RTL+ image host, which the extension
 // tests route here. Every page, film, subtitle and image is made up, in the
 // shape the extension's parsers read: the player page's JSON-LD, the program
-// page's embedded state, the stream's DASH manifest, TTML inside binary
-// segments and a JPEG poster. Nothing is copied from RTL+.
+// page's embedded state and key art, the stream's DASH manifest, TTML inside
+// binary segments and JPEG images. Nothing is copied from RTL+.
 import { createServer, type ServerResponse } from "node:http";
 
 type Video = {
@@ -23,7 +23,7 @@ type Video = {
    * nothing, as before the film is started.
    */
   stream: "german-subtitles" | "no-german-subtitles" | "not-started";
-  /** What the image host answers for the poster: a JPEG unless the video says otherwise. */
+  /** What the image host answers for the key art: a JPEG unless the video says otherwise. */
   poster?: "not-an-image" | "unavailable";
 };
 
@@ -113,13 +113,24 @@ const videos: Video[] = [
   },
 ];
 
-/** The image host for posters, as in the player page's JSON-LD. */
+/**
+ * The RTL+ image host. It serves each program's key art, which the program page's `og:image` points
+ * to, under the program id, and the clip's still from the film, which the player page's JSON-LD
+ * points to, under the clip id.
+ */
 const IMAGE_HOST = "https://images-fio.rtlde.bedrock.tech";
-const POSTER = /^\/v2\/images\/(\d+)\/raw$/;
+const IMAGE = /^\/v2\/images\/(\d+)\/raw$/;
+const imageUrl = (imageId: number) => `${IMAGE_HOST}/v2/images/${imageId}/raw?format=auto&width=1200&height=630`;
 
-/** A made-up poster: a 40×60 JPEG in one colour. */
-const posterJpeg = Buffer.from(
+/** Made-up key art: a 40×60 JPEG in one colour. */
+const keyArtJpeg = Buffer.from(
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAA8ACgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDz6iiivpzxAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/9k=",
+  "base64",
+);
+
+/** A made-up still from a film: a 64×36 JPEG in another colour. */
+const stillJpeg = Buffer.from(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAAkAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCpRRRWxiFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQAUUUUAFFFFABRRRQB//Z",
   "base64",
 );
 
@@ -181,7 +192,8 @@ function manifest(video: Video): string {
 }
 
 const programPath = (video: Video) => `/${video.slug}-p_${video.programId}`;
-const playerPath = (video: Video) => `${programPath(video)}/video/${video.slug}-c_${video.programId + 100000}`;
+const clipId = (video: Video) => video.programId + 100000;
+const playerPath = (video: Video) => `${programPath(video)}/video/${video.slug}-c_${clipId(video)}`;
 
 function playerPage(video: Video): string {
   const jsonLd = {
@@ -190,7 +202,7 @@ function playerPage(video: Video): string {
     name: video.title,
     description: `${video.title}: eine ausgedachte Geschichte für die Tests.`,
     duration,
-    image: `${IMAGE_HOST}/v2/images/${video.programId}/raw?format=auto&width=1200&height=630`,
+    image: imageUrl(clipId(video)),
   };
   // The player loads the stream's manifest when the film starts.
   const player =
@@ -211,7 +223,8 @@ function playerPage(video: Video): string {
 
 /**
  * A program page as RTL+ sends it to a signed-in visitor: the app renders it in the browser from
- * the state embedded in a script, so the line under the title is only in that state.
+ * the state embedded in a script, so the line under the title is only in that state. Its
+ * `og:image` is the program's key art.
  */
 function programPage(video: Video): string {
   const item = { itemContent: { title: null, highlight: video.highlight, extraDetails: video.extraDetails } };
@@ -219,7 +232,8 @@ function programPage(video: Video): string {
   const reduxState = { layout: { layouts: { main: { program: { [video.programId]: { blocks: [block] } } } } } };
   const state = { __reduxState: JSON.stringify(reduxState), __tanstackQueryState: { queries: [] } };
   const script = `<script>\n(function (root) {\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>`;
-  return page(video.title, script, `<main><h1>${video.title}</h1></main>`);
+  const keyArt = `<meta property="og:image" content="${imageUrl(video.programId)}">`;
+  return page(video.title, keyArt + script, `<main><h1>${video.title}</h1></main>`);
 }
 
 function page(title: string, head: string, body: string): string {
@@ -246,16 +260,18 @@ const server = createServer((request, response) => {
     if (pathname === playerPath(video)) return send(response, 200, "text/html", playerPage(video));
     if (pathname === programPath(video)) return send(response, 200, "text/html", programPage(video));
   }
-  const posterOf = videos.find((video) => video.programId === Number(POSTER.exec(pathname)?.[1]));
-  if (posterOf) {
-    // The image host allows any origin, so the player page can fetch a poster.
-    const cors = { "access-control-allow-origin": "*" };
-    if (posterOf.poster === "unavailable") return send(response, 503, "text/plain", "Service unavailable", cors);
-    if (posterOf.poster === "not-an-image") {
+  // The image host allows any origin, so the player page can fetch an image.
+  const cors = { "access-control-allow-origin": "*" };
+  const imageId = Number(IMAGE.exec(pathname)?.[1]);
+  const keyArtOf = videos.find((video) => video.programId === imageId);
+  if (keyArtOf) {
+    if (keyArtOf.poster === "unavailable") return send(response, 503, "text/plain", "Service unavailable", cors);
+    if (keyArtOf.poster === "not-an-image") {
       return send(response, 200, "text/html", page("Fehler", "", "<h1>Kein Bild</h1>"), cors);
     }
-    return send(response, 200, "image/jpeg", posterJpeg, cors);
+    return send(response, 200, "image/jpeg", keyArtJpeg, cors);
   }
+  if (videos.some((video) => clipId(video) === imageId)) return send(response, 200, "image/jpeg", stillJpeg, cors);
   const streamOf = videos.find((video) => video.programId === Number(MANIFEST.exec(pathname)?.[1]));
   if (streamOf && streamOf.stream !== "not-started") {
     return send(response, 200, "application/dash+xml", manifest(streamOf));

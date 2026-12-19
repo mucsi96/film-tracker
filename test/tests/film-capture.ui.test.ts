@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { tableData } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
-import { rtlPoster, rtlSegmentRequests } from "../rtl.ts";
+import { rtlImage, rtlSegmentRequests } from "../rtl.ts";
 
 // Player pages of the mock RTL+ (test/mock_rtl), each a capture scenario.
 const rtl = "https://plus.rtl.de";
@@ -83,10 +83,19 @@ test.describe("capturing from the extension", () => {
       { startMs: 130000, endMs: 132000, text: "Bis morgen." },
     ]);
     await expect(page.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 40);
-    // The stored file is the image the RTL+ image host served.
+  });
+
+  test("stores the program's key art as the poster, not a still from the film", async ({ page, extension }) => {
+    await play(page, players.film);
+
+    await extension.clickAction(page);
+
+    await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
+    // The program page's key art is image 100001; the player page's still is the clip's, 200001.
     const posters = await getPosterFiles();
     expect(posters.map(({ path }) => path)).toEqual([await getPosterPath(100001)]);
-    expect(posters[0].bytes.equals(await rtlPoster(100001))).toBe(true);
+    expect(posters[0].bytes.equals(await rtlImage(100001))).toBe(true);
+    expect(posters[0].bytes.equals(await rtlImage(200001))).toBe(false);
   });
 
   for (const [problem, player, title] of [
