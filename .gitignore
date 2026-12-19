@@ -40,6 +40,9 @@
 /test/playwright-report/
 /client/dist/
 
+# Extension
+/extension/node_modules/
+
 # NLP service
 /nlp/.venv/
 /nlp/.pytest_cache/

@@ -118,7 +118,8 @@ database, so they never run at the same time.
 - **External systems** are mock containers (`mock_tmdb/`, `mock_rtl/`). Each has `POST /reset` and
   control endpoints that switch it into a scenario, such as `POST /test-failure` or a slow answer.
   When the outgoing request itself is the behavior, the mock records requests, and a helper reads
-  them back. Answers come from fixtures based on real responses.
+  them back. Answers are synthetic, written in the shape of real responses. Don't copy a third
+  party's pages, subtitles or other content into the repo.
 - **Our own services** in the pod, such as NLP, are real. To test them being unavailable, pause the
   container in the test and resume it in `finally`.
 - **Extension flows:** a fixture launches Chromium with `chromium.launchPersistentContext` and
@@ -211,8 +212,9 @@ query plan.
   `vitest run`.
 - Server: a `#[cfg(test)] mod tests` next to the code, with plain `#[test]`. `cargo test` needs no
   database or other running service.
-- Use table-driven cases for edge inputs. Use fixtures trimmed from real data, kept in `fixtures/`
-  next to the test.
+- Use table-driven cases for edge inputs. Write test data by hand in the shape of the real data,
+  in the test file or in `fixtures/` next to it. Don't commit content copied from a third party,
+  such as RTL+ pages or subtitles.
 - Don't unit test components, hooks, handlers, store functions, thin wrappers, constants or code that
   only wires things together. The e2e suite covers those.
 - Don't test the server's router in process (`tower::ServiceExt::oneshot`, `Router::into_service`)

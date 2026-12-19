@@ -17,19 +17,14 @@
   - postgres-azure-backup mounts that backup volume under `/app/storage/<app>`.
   - Key-authenticated endpoints bypass the platform sign-in through `excluded_routes` of the p07
     forward-auth module and authenticate in the backend.
-- What RTL+ exposes:
+- What the capture needs from RTL+:
   - The player page address carries the program id (`-p_<id>`).
-  - The player page has `schema.org/Movie` JSON-LD with `name`, `description`, `duration` (ISO 8601)
-    and `image` (on `images-fio.rtlde.bedrock.tech`).
-  - The public program page (`/<slug>-p_<id>`) shows `Film • <genre…> • <year> • <runtime>`.
-  - Whether a video is a film or a series episode shows in two places the extension already reads:
-    the JSON-LD `@type` on the player page (`Movie` for a film) and the first word of the program
-    page line (`Film`). RTL+'s own page data agrees: a film has `programType` `Film | <genre>`,
-    `programNature` `Unitary` and no season or episode. Only a film page has been checked so far;
-    the series markers are assumed to be the JSON-LD types `TVEpisode`/`TVSeries` and a program page
-    line that does not start with `Film`, and are confirmed with a real series fixture in task 7.3.
-  - Subtitles are TTML inside `textstream_<lang>=<n>-<startMs>.dash` segments, already parsed by the
-    owner's existing script.
+  - The player page has JSON-LD for the video: `Movie` for a film and `TVEpisode` for a series
+    episode, with `name`, `description`, `duration` (`PT#H#M#S`) and `image` (on
+    `images-fio.rtlde.bedrock.tech`).
+  - The program page (`/<slug>-p_<id>`) shows `<kind> • <genre…> • <year> • <runtime>` in the first
+    paragraph after its `h1`, where the kind is `Film` for a film.
+  - Subtitles are TTML inside `textstream_deu` segments.
   - RTL+ has no cast data.
 
 ## Goals / Non-Goals
@@ -191,11 +186,10 @@ salted hash.
 The parsing code is pure functions over strings or `Document` and holds the RTL+ knowledge:
 - the player URL pattern;
 - the kind of video: `film`, `series` or `unknown`. It is `film` only when the JSON-LD `@type` is
-  `Movie` and the program page line starts with `Film`. It is `series` when the JSON-LD `@type` is
-  `TVEpisode`, `TVSeason` or `TVSeries`, or the JSON-LD has a season or an episode number. Anything
-  else, including the two sources disagreeing, is `unknown`. The kind is decided before any subtitle
+  `Movie` and the program page line starts with `Film`, and `series` when the JSON-LD `@type` is
+  `TVEpisode`. Anything else, including the two sources disagreeing, is `unknown`. The kind is decided before any subtitle
   segment is fetched, so a series capture fails at once;
-- JSON-LD to metadata, including ISO 8601 durations;
+- JSON-LD to metadata, including the duration;
 - the program page line to year and genres. A page without a year or without a genre is a capture
   error that names the missing value, because the catalog's genre filter and the TMDB match rely on
   both;
@@ -203,10 +197,12 @@ The parsing code is pure functions over strings or `Document` and holds the RTL+
 - de-duplication and ordering of cues.
 
 The capture sends the subtitles as the ordered list of cues, each with `startMs`, `endMs` and `text`.
-Cue ids are only used in the extension, for de-duplication.
+Segments overlap at their edges, so a cue with the same times and text is kept once.
 
 These functions are tested with Vitest unit tests (`jsdom` environment, for `DOMParser`) against
-trimmed HTML and TTML fixtures taken from real pages. Chrome API calls stay in a thin shell.
+synthetic pages and segments written in the test, with a made-up film and only the parts the
+parsers read. No RTL+ content is committed. Chrome API calls stay
+in a thin shell.
 
 ### Films and series
 
@@ -352,7 +348,8 @@ nginx for `client/dist`), the test pod contains:
   two films sharing an actor. Control endpoints switch it to failing or to answering after the
   budget;
 - a mock RTL+ static server with player and program pages for each capture scenario, TTML segments,
-  and poster responses (an image, an HTML page, an unavailable path).
+  and poster responses (an image, an HTML page, an unavailable path), all synthetic like the parser
+  tests' pages (no content copied from RTL+).
 
 Each mock has `POST /reset`. PostgreSQL and the mocks' control ports are published on the host for the
 test helpers. Traefik on `:8150` stays the only entry point to the app.
@@ -383,7 +380,7 @@ one-task-per-PR gate meaningful.
 ## Risks / Trade-offs
 
 - [RTL+ changes its markup, JSON-LD or segment naming] → All RTL+ parsing is in the extension's pure
-  parsers with fixture tests. A breakage shows up as a clear capture error, and the fix is an
+  parsers with unit tests on synthetic pages. A breakage shows up as a clear capture error, and the fix is an
   extension release with no API change.
 - [The `hostPath` folder is root-owned, but the API runs as UID 65532 with a read-only root
   filesystem] → p07 must create `/data/film-tracker` owned by 65532:65532. `fsGroup` does not apply to `hostPath`. The deploy task checks this
@@ -420,5 +417,4 @@ Rollback: redeploy the previous image tags. Migrations are forward-only and addi
 
 ## Open Questions
 
-- The series markers on RTL+ pages (see Context) are assumed until task 7.3 captures a fixture from a
-  real series episode.
+None.

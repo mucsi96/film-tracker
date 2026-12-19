@@ -77,7 +77,7 @@ fail and nothing SHALL be sent to the API.
 
 ### Requirement: All German subtitle cues are collected
 
-The extension SHALL collect every German subtitle cue of the whole film, each with an id, start and
+The extension SHALL collect every German subtitle cue of the whole film, each with its start and
 end time in milliseconds and its text, with line breaks turned into spaces and whitespace
 collapsed. It SHALL NOT include duplicates, and SHALL order cues by start time.
 
