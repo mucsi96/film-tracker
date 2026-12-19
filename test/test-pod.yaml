@@ -99,6 +99,9 @@ spec:
           value: mock-api-client-id
         - name: STORAGE_DIRECTORY
           value: /app/storage
+        # The nlp container below; containers in a pod share localhost.
+        - name: NLP_URL
+          value: http://localhost:8090
       # In rootless Podman the container's root is the host user, so the server
       # can write to test/storage and resetState can empty what it wrote.
       # Production runs it as 65532 on a volume owned by 65532.

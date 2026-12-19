@@ -1,10 +1,13 @@
-use diesel::dsl::exists;
+use std::collections::HashMap;
+
+use diesel::dsl::{exists, now};
 use diesel::sql_types::{Array, Integer, Nullable, Text, Uuid};
-use diesel::{ExpressionMethods, QueryDsl, QueryResult, QueryableByName};
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel::{AsChangeset, ExpressionMethods, Insertable, QueryDsl, QueryResult, QueryableByName};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
-use crate::schema::film_tracker::{film_genres, genres};
+use super::capture::{Capture, SentenceRow};
+use crate::schema::film_tracker::{film_genres, film_sentences, films, genres};
 
 /// A film list entry: metadata only, with genre and actor names in display order.
 #[derive(QueryableByName, Serialize)]
@@ -81,4 +84,122 @@ fn contains_pattern(text: &str) -> String {
         .replace('%', r"\%")
         .replace('_', r"\_");
     format!("%{escaped}%")
+}
+
+#[derive(Insertable, AsChangeset)]
+#[diesel(table_name = films, treat_none_as_null = true)]
+struct FilmRow<'a> {
+    rtl_program_id: i64,
+    rtl_url: &'a str,
+    title: &'a str,
+    description: Option<&'a str>,
+    year: i32,
+    duration_seconds: Option<i32>,
+}
+
+#[derive(Insertable)]
+#[diesel(table_name = film_sentences)]
+struct NewSentence<'a> {
+    film_id: uuid::Uuid,
+    start_ms: i32,
+    end_ms: i32,
+    text: &'a str,
+}
+
+/// Rows per sentence insert, well below PostgreSQL's 65,535 bind parameters.
+const SENTENCES_PER_INSERT: usize = 10_000;
+
+/// Saves a capture in one transaction: the film is inserted, or updated when
+/// its program id was captured before, and its genres and sentences replace
+/// the stored ones. Returns the film's id.
+pub async fn save(
+    conn: &mut AsyncPgConnection,
+    capture: &Capture,
+    sentences: &[SentenceRow],
+) -> QueryResult<uuid::Uuid> {
+    conn.transaction(async |conn| {
+        let film = FilmRow {
+            rtl_program_id: capture.program_id,
+            rtl_url: &capture.url,
+            title: &capture.title,
+            description: capture.description.as_deref(),
+            year: capture.year,
+            duration_seconds: capture.duration_seconds,
+        };
+        let film_id: uuid::Uuid = diesel::insert_into(films::table)
+            .values(&film)
+            .on_conflict(films::rtl_program_id)
+            .do_update()
+            .set((&film, films::captured_at.eq(now)))
+            .returning(films::id)
+            .get_result(conn)
+            .await?;
+
+        replace_genres(conn, film_id, &capture.genres).await?;
+
+        diesel::delete(film_sentences::table.filter(film_sentences::film_id.eq(film_id)))
+            .execute(conn)
+            .await?;
+        for chunk in sentences.chunks(SENTENCES_PER_INSERT) {
+            let rows: Vec<NewSentence> = chunk
+                .iter()
+                .map(|sentence| NewSentence {
+                    film_id,
+                    start_ms: sentence.start_ms,
+                    end_ms: sentence.end_ms,
+                    text: &sentence.text,
+                })
+                .collect();
+            // One statement per chunk: identity ids follow the row order, which
+            // keeps two sentences of the same cue in film order.
+            diesel::insert_into(film_sentences::table)
+                .values(&rows)
+                .execute(conn)
+                .await?;
+        }
+        Ok(film_id)
+    })
+    .await
+}
+
+/// Links the film to exactly these genres, in this order, creating the ones
+/// not stored yet.
+async fn replace_genres(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+    names: &[String],
+) -> QueryResult<()> {
+    let new_genres: Vec<_> = names.iter().map(|name| genres::name.eq(name)).collect();
+    diesel::insert_into(genres::table)
+        .values(&new_genres)
+        .on_conflict_do_nothing()
+        .execute(conn)
+        .await?;
+    let ids: HashMap<String, uuid::Uuid> = genres::table
+        .filter(genres::name.eq_any(names))
+        .select((genres::name, genres::id))
+        .load(conn)
+        .await?
+        .into_iter()
+        .collect();
+
+    diesel::delete(film_genres::table.filter(film_genres::film_id.eq(film_id)))
+        .execute(conn)
+        .await?;
+    let links: Vec<_> = names
+        .iter()
+        .zip(0i16..)
+        .map(|(name, position)| {
+            (
+                film_genres::film_id.eq(film_id),
+                film_genres::genre_id.eq(ids[name]),
+                film_genres::position.eq(position),
+            )
+        })
+        .collect();
+    diesel::insert_into(film_genres::table)
+        .values(&links)
+        .execute(conn)
+        .await?;
+    Ok(())
 }

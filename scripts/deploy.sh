@@ -85,7 +85,8 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 # busy request from taking the node while leaving startup unthrottled in
 # practice. Set the CPU limit to a real value, never `null`: Helm 4 renders
 # `cpu: null`, which server-side apply reads as a limit of 0.
-# The storage volume is p07's `film-tracker-app` hostPath volume.
+# The storage volume is p07's `film-tracker-app` hostPath volume. NLP_URL is
+# the NLP release's ClusterIP Service, on the python-app chart's port 8080.
 helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --install \
     --reset-values \
@@ -99,6 +100,7 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set serviceAccountName="$SERVICE_ACCOUNT_NAME" \
     --set env.AZURE_KEYVAULT_ENDPOINT="$AZURE_KEYVAULT_ENDPOINT" \
     --set env.STORAGE_DIRECTORY=/app/storage \
+    --set env.NLP_URL="http://$NLP_RELEASE_NAME:8080" \
     --set 'persistentVolumeClaims[0].name=film-tracker-pvc' \
     --set 'persistentVolumeClaims[0].volumeName=film-tracker-app' \
     --set 'persistentVolumeClaims[0].mountPath=/app/storage' \

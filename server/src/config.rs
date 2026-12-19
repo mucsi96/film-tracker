@@ -16,6 +16,9 @@ pub struct Config {
     /// Where the server keeps its files. An environment variable in every
     /// environment, because it is where the deployment mounts the volume.
     pub storage_directory: PathBuf,
+    /// The NLP service's base URL. An environment variable in every
+    /// environment, because the deployment knows its in-cluster address.
+    pub nlp_url: Url,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -33,6 +36,8 @@ pub enum ConfigError {
     InvalidDbUrl,
     #[error("OIDC_ISSUER must be an HTTPS URL, or HTTP on localhost")]
     InvalidOidcIssuer,
+    #[error("NLP_URL must be an HTTP or HTTPS URL")]
+    InvalidNlpUrl,
 }
 
 impl Config {
@@ -56,6 +61,7 @@ impl Config {
             oidc_issuer: oidc_issuer(required("OIDC_ISSUER")?)?,
             api_client_id: required("API_CLIENT_ID")?,
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
+            nlp_url: nlp_url(&required("NLP_URL")?)?,
         })
     }
 
@@ -75,6 +81,7 @@ impl Config {
             oidc_issuer: oidc_issuer(entra_issuer(&secret(&client, "tenant-id").await?))?,
             api_client_id: secret(&client, "api-client-id").await?,
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
+            nlp_url: nlp_url(&required("NLP_URL")?)?,
         })
     }
 }
@@ -126,4 +133,12 @@ fn oidc_issuer(issuer: String) -> Result<String, ConfigError> {
         "http" if local => Ok(issuer),
         _ => Err(ConfigError::InvalidOidcIssuer),
     }
+}
+
+/// The service is reached over the cluster network, where plain HTTP is the norm.
+fn nlp_url(value: &str) -> Result<Url, ConfigError> {
+    Url::parse(value)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+        .ok_or(ConfigError::InvalidNlpUrl)
 }

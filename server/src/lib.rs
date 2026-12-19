@@ -4,6 +4,7 @@ use tower_sec_fetch::SecFetchLayer;
 
 use crate::auth::Auth;
 use crate::db::DbPool;
+use crate::nlp::Nlp;
 use crate::storage::Storage;
 
 pub mod auth;
@@ -14,6 +15,7 @@ mod extension_keys;
 mod extract;
 mod films;
 mod health;
+pub mod nlp;
 pub mod schema;
 pub mod storage;
 
@@ -23,6 +25,7 @@ pub struct AppState {
     pub pool: DbPool,
     pub auth: Auth,
     pub storage: Storage,
+    pub nlp: Nlp,
 }
 
 /// Every route. Used by `main` and shared with anything that builds the app.
