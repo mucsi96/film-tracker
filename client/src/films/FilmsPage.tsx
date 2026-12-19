@@ -216,7 +216,7 @@ function FilmTable({ films }: { films: Film[] }) {
             </TableCell>
             <TableCell>{formatDuration(film.durationSeconds)}</TableCell>
             <TableCell className="min-w-40 whitespace-normal">
-              {film.cast.join(", ")}
+              <Cast film={film} />
             </TableCell>
             <TableCell className="max-w-md min-w-64 whitespace-normal text-muted-foreground">
               <p className="line-clamp-3">{film.description}</p>
@@ -225,6 +225,29 @@ function FilmTable({ films }: { films: Film[] }) {
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+/** Why a film's latest cast lookup found no cast, by its outcome. */
+const castLookupNotes: Record<Film["castLookup"], string | null> = {
+  found: null,
+  notFound: "No cast found on TMDB.",
+  failed: "Cast lookup failed. Capture the film again to retry.",
+  pending: "Cast lookup did not finish. Capture the film again to retry.",
+}
+
+/**
+ * The actors in billing order, and why the cast is missing when the lookup
+ * did not find it. A failed lookup keeps the cast of an earlier capture.
+ */
+function Cast({ film }: { film: Film }) {
+  const note = castLookupNotes[film.castLookup]
+
+  return (
+    <>
+      {film.cast.length > 0 && <p>{film.cast.join(", ")}</p>}
+      {note && <p className="text-muted-foreground">{note}</p>}
+    </>
   )
 }
 

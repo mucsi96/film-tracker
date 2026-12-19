@@ -30,6 +30,8 @@ export type FilmFixture = {
   sentences?: string[];
   /** A JPEG stored as the film's poster file, named as the server names it. */
   poster?: Buffer;
+  /** The outcome of the film's latest TMDB cast lookup; `found` unless given. */
+  castLookup?: "pending" | "found" | "not_found" | "failed";
 };
 
 /** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
@@ -188,11 +190,11 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
       rows: [{ id, rtl_program_id }],
     } = await client.query<{ id: string; rtl_program_id: string }>(
       `INSERT INTO film_tracker.films
-         (rtl_program_id, rtl_url, title, description, year, duration_seconds)
-       SELECT next_id, 'https://plus.rtl.de/video-tv/filme/film-p_' || next_id, $1, $2, $3, $4
+         (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup)
+       SELECT next_id, 'https://plus.rtl.de/video-tv/filme/film-p_' || next_id, $1, $2, $3, $4, $5
        FROM (SELECT coalesce(max(rtl_program_id), 0) + 1 AS next_id FROM film_tracker.films) AS next
        RETURNING id, rtl_program_id`,
-      [film.title, film.description ?? null, film.year, film.durationSeconds ?? null],
+      [film.title, film.description ?? null, film.year, film.durationSeconds ?? null, film.castLookup ?? "found"],
     );
 
     if (film.poster) {

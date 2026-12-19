@@ -12,6 +12,8 @@ export type Film = {
   genres: string[]
   /** Actor names in billing order. */
   cast: string[]
+  /** The outcome of the film's latest TMDB cast lookup; `pending` if it never finished. */
+  castLookup: "pending" | "found" | "notFound" | "failed"
   /** Changes whenever the poster does; `null` when the film has none. */
   posterUrl: string | null
 }
