@@ -13,6 +13,7 @@ RUN uv sync --locked --no-dev --no-install-project
 
 FROM docker.io/library/python:3.13.18-slim-trixie
 LABEL org.opencontainers.image.source="https://github.com/mucsi96/film-tracker"
+LABEL org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"
 WORKDIR /app
 # The root filesystem is read-only: no bytecode is written at runtime, it was compiled at build.
 ENV PATH="/app/.venv/bin:$PATH" \

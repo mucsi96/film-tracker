@@ -58,6 +58,12 @@ German subtitles.
 
 Download the zip of the newer `extension-<N>` release, replace the contents of the folder with it,
 and click the reload button on the Film Tracker card in `chrome://extensions` (paste it into the
-address bar). The API address and
-the key are kept. The card shows the installed release as its version: `extension-<N>` is version
-`<N>`. A build that was not released, such as one made locally, is version `0`.
+address bar). The API address and the key are kept. The card shows the installed release as its
+version: `extension-<N>` is version `<N>`. A build that was not released, such as one made locally,
+is version `0`.
+
+## License
+
+Film Tracker is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is meant only
+for personal, non-commercial learning, with your own RTL+ subscription. Film Tracker is not affiliated
+with or endorsed by RTL+, and using RTL+ stays subject to RTL+'s own terms of use.
