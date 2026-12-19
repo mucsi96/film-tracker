@@ -13,10 +13,6 @@ export function jpegBytes(content: string): Buffer {
   return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(content)]);
 }
 
-export function jpegPoster(content: string): Poster {
-  return { contentType: "image/jpeg", data: jpegBytes(content).toString("base64") };
-}
-
 export type Capture = {
   kind: string;
   programId: number;

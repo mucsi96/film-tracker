@@ -4,7 +4,7 @@
 // shape the extension's parsers read: the player page's JSON-LD, the program
 // page's embedded state and key art, the stream's DASH manifest, TTML inside
 // binary segments and JPEG images. Nothing is copied from RTL+.
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 type Video = {
   programId: number;
@@ -114,9 +114,28 @@ const videos: Video[] = [
 ];
 
 /**
+ * How a film changed on RTL+ since the tests first captured it, set with `POST /change` and undone by
+ * `POST /reset`: its title, genres and subtitles always, and its key art when `keyArt` says so.
+ */
+type Change = { keyArt?: "new" | "unavailable" };
+let changes = new Map<number, Change>();
+
+/** A video as RTL+ shows it now, after any change. */
+function current(video: Video): Video {
+  const change = changes.get(video.programId);
+  if (!change) return video;
+  return {
+    ...video,
+    title: `${video.title} (Neufassung)`,
+    highlight: "Film • Drama • Musik",
+    poster: change.keyArt === "unavailable" ? "unavailable" : video.poster,
+  };
+}
+
+/**
  * The RTL+ image host. It serves each program's key art, which the program page's `og:image` points
  * to, under the program id, and the clip's still from the film, which the player page's JSON-LD
- * points to, under the clip id.
+ * points to, under the clip id. A program whose key art changed points to its new key art instead.
  */
 const IMAGE_HOST = "https://images-fio.rtlde.bedrock.tech";
 const IMAGE = /^\/v2\/images\/(\d+)\/raw$/;
@@ -125,6 +144,17 @@ const imageUrl = (imageId: number) => `${IMAGE_HOST}/v2/images/${imageId}/raw?fo
 /** Made-up key art: a 40×60 JPEG in one colour. */
 const keyArtJpeg = Buffer.from(
   "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAA8ACgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDz6iiivpzxAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAP/9k=",
+  "base64",
+);
+
+/** The id of a program's new key art, after a change. */
+const newKeyArtId = (video: Video) => video.programId + 200000;
+const keyArtId = (video: Video) =>
+  changes.get(video.programId)?.keyArt === "new" ? newKeyArtId(video) : video.programId;
+
+/** Made-up new key art: a 36×54 JPEG in another colour. */
+const newKeyArtJpeg = Buffer.from(
+  "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAA2ACQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDJooorvOIKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//2Q==",
   "base64",
 );
 
@@ -158,6 +188,13 @@ const segments: Record<number, string> = {
   120000: cue("00:02:10.000", "00:02:12.000", "Danke! Bis morgen."),
 };
 
+/** The cues of each segment of a changed film. */
+const changedSegments: Record<number, string> = {
+  0: cue("00:00:10.000", "00:00:12.000", "Der Garten ist leer."),
+  60000: cue("00:01:10.000", "00:01:12.000", "Wer hat die Rosen mitgenommen?"),
+  120000: cue("00:02:05.000", "00:02:07.000", "Niemand weiß es."),
+};
+
 function cue(begin: string, end: string, text: string): string {
   return `<p begin="${begin}" end="${end}"><span>${text.replace("<br/>", "</span><br/><span>")}</span></p>`;
 }
@@ -170,7 +207,7 @@ function segment(cues: string): Buffer {
   return Buffer.concat([Buffer.from([0, 0, 0, 0x2c, 0x6d, 0x64, 0x61, 0x74]), Buffer.from(ttml), Buffer.from([0])]);
 }
 
-const SEGMENT = /^\/subtitles\/\d+\/textstream_deu=1000-(\d+)\.dash$/;
+const SEGMENT = /^\/subtitles\/(\d+)\/textstream_deu=1000-(\d+)\.dash$/;
 const MANIFEST = /^\/streams\/(\d+)\/manifest\.mpd$/;
 
 /**
@@ -242,7 +279,7 @@ function programPage(video: Video, signedIn: boolean): string {
   const reduxState = { layout: { layouts: { main: { program: { [video.programId]: { blocks: [block] } } } } } };
   const state = { __reduxState: JSON.stringify(reduxState), __tanstackQueryState: { queries: [] } };
   const script = `<script>\n(function (root) {\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>`;
-  const image = `<meta property="og:image" content="${imageUrl(signedIn ? LOGO_ID : video.programId)}">`;
+  const image = `<meta property="og:image" content="${imageUrl(signedIn ? LOGO_ID : keyArtId(video))}">`;
   return page(video.title, image + script, `<main><h1>${video.title}</h1></main>`);
 }
 
@@ -253,11 +290,18 @@ function page(title: string, head: string, body: string): string {
 /** Paths requested since the last reset, so a test can check what the extension fetched. */
 let requests: string[] = [];
 
-const server = createServer((request, response) => {
+const server = createServer(async (request, response) => {
   const { pathname } = new URL(request.url ?? "/", "http://localhost");
   if (request.method === "GET" && pathname === "/health") return send(response, 200, "text/plain", "ok");
   if (request.method === "POST" && pathname === "/reset") {
     requests = [];
+    changes = new Map();
+    return send(response, 204, "text/plain", "");
+  }
+  if (request.method === "POST" && pathname === "/change") {
+    const { programId, keyArt } = JSON.parse(await text(request)) as Change & { programId: number };
+    if (!videos.some((video) => video.programId === programId)) return send(response, 404, "text/plain", "No such film");
+    changes.set(programId, { keyArt });
     return send(response, 204, "text/plain", "");
   }
   if (request.method === "GET" && pathname === "/requests") {
@@ -266,7 +310,7 @@ const server = createServer((request, response) => {
 
   requests.push(pathname);
   if (pathname === "/") return send(response, 200, "text/html", page("RTL+", "", "<h1>Startseite</h1>"));
-  for (const video of videos) {
+  for (const video of videos.map(current)) {
     if (pathname === playerPath(video)) return send(response, 200, "text/html", playerPage(video));
     if (pathname === programPath(video)) {
       const signedIn = (request.headers.cookie ?? "").includes(`${SESSION_COOKIE}=`);
@@ -276,7 +320,7 @@ const server = createServer((request, response) => {
   // The image host allows any origin, so the player page can fetch an image.
   const cors = { "access-control-allow-origin": "*" };
   const imageId = Number(IMAGE.exec(pathname)?.[1]);
-  const keyArtOf = videos.find((video) => video.programId === imageId);
+  const keyArtOf = videos.map(current).find((video) => video.programId === imageId);
   if (keyArtOf) {
     if (keyArtOf.poster === "unavailable") return send(response, 503, "text/plain", "Service unavailable", cors);
     if (keyArtOf.poster === "not-an-image") {
@@ -285,16 +329,26 @@ const server = createServer((request, response) => {
     return send(response, 200, "image/jpeg", keyArtJpeg, cors);
   }
   if (videos.some((video) => clipId(video) === imageId)) return send(response, 200, "image/jpeg", stillJpeg, cors);
+  if (videos.some((video) => newKeyArtId(video) === imageId)) {
+    return send(response, 200, "image/jpeg", newKeyArtJpeg, cors);
+  }
   if (imageId === LOGO_ID) return send(response, 200, "image/jpeg", logoJpeg, cors);
   const streamOf = videos.find((video) => video.programId === Number(MANIFEST.exec(pathname)?.[1]));
   if (streamOf && streamOf.stream !== "not-started") {
     return send(response, 200, "application/dash+xml", manifest(streamOf));
   }
-  // Every video has the same German subtitles.
-  const cues = segments[Number(SEGMENT.exec(pathname)?.[1])];
+  // Every video has the same German subtitles, until it is changed.
+  const [, segmentProgramId, segmentStart] = SEGMENT.exec(pathname) ?? [];
+  const cues = (changes.has(Number(segmentProgramId)) ? changedSegments : segments)[Number(segmentStart)];
   if (cues) return send(response, 200, "application/octet-stream", segment(cues));
   send(response, 404, "text/plain", "Not found");
 });
+
+async function text(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString();
+}
 
 function send(
   response: ServerResponse,

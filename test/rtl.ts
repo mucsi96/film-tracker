@@ -24,6 +24,19 @@ export async function resetRtl(): Promise<void> {
   if (!response.ok) throw new Error(`Mock RTL+ reset failed: ${response.status}`);
 }
 
+/**
+ * Changes a film on the mock, as RTL+ might between two captures: its title, genres and subtitles.
+ * Its key art stays, unless `keyArt` makes it a new image or unavailable. `POST /reset` undoes it.
+ */
+export async function changeRtlFilm(programId: number, change: { keyArt?: "new" | "unavailable" } = {}): Promise<void> {
+  const response = await fetch(`${mock}/change`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ programId, ...change }),
+  });
+  if (!response.ok) throw new Error(`Mock RTL+ change of ${programId} failed: ${response.status}`);
+}
+
 /** The subtitle segments requested since the last reset. */
 export async function rtlSegmentRequests(): Promise<string[]> {
   const response = await fetch(`${mock}/requests`);

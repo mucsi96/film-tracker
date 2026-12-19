@@ -3,7 +3,7 @@ import { tableData } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
 import { whilePaused } from "../pod.ts";
-import { rtlImage, rtlSegmentRequests } from "../rtl.ts";
+import { changeRtlFilm, rtlImage, rtlSegmentRequests } from "../rtl.ts";
 
 // Player pages of the mock RTL+ (test/mock_rtl), each a capture scenario.
 const rtl = "https://plus.rtl.de";
@@ -114,6 +114,80 @@ test.describe("capturing from the extension", () => {
       expect(await getPosterFiles()).toEqual([]);
     });
   }
+
+  test.describe("a film captured again", () => {
+    /** Captures the film as it first is on RTL+. */
+    async function captureFirst(page: Page, extension: Extension): Promise<void> {
+      await play(page, players.film);
+      await extension.clickAction(page);
+      await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
+    }
+
+    test("replaces its metadata, genres and sentences", async ({ page, extension }) => {
+      await captureFirst(page, extension);
+      await changeRtlFilm(100001);
+
+      await play(page, players.film);
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText("Saved “Der Wintergarten (Neufassung)” with 3 sentences.");
+      await page.goto("/");
+      await expect
+        .poll(() => tableData(page.getByRole("table")))
+        .toEqual([
+          {
+            Poster: "",
+            Title: "Der Wintergarten (Neufassung)",
+            Year: "2024",
+            Genres: "Drama, Musik",
+            Duration: "3 min",
+            Cast: "",
+            Description: "Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests.",
+          },
+        ]);
+      await expect(page.getByRole("combobox", { name: "Genre" }).getByRole("option")).toHaveText([
+        "All genres",
+        "Drama",
+        "Musik",
+      ]);
+      expect(await getFilmSentences(await getFilmId(100001))).toEqual([
+        { startMs: 10000, endMs: 12000, text: "Der Garten ist leer." },
+        { startMs: 70000, endMs: 72000, text: "Wer hat die Rosen mitgenommen?" },
+        { startMs: 125000, endMs: 127000, text: "Niemand weiß es." },
+      ]);
+    });
+
+    test("shows its new key art and stores only that poster", async ({ page, extension }) => {
+      await captureFirst(page, extension);
+      await changeRtlFilm(100001, { keyArt: "new" });
+
+      await play(page, players.film);
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText("Saved “Der Wintergarten (Neufassung)” with 3 sentences.");
+      await page.goto("/");
+      // The first key art is 40 pixels wide, the new one 36.
+      await expect(page.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 36);
+      const posters = await getPosterFiles();
+      expect(posters.map(({ path }) => path)).toEqual([await getPosterPath(100001)]);
+      expect(posters[0].bytes.equals(await rtlImage(300001))).toBe(true);
+    });
+
+    test("keeps its earlier poster when the key art is unavailable", async ({ page, extension }) => {
+      await captureFirst(page, extension);
+      const earlier = await getPosterFiles();
+      await changeRtlFilm(100001, { keyArt: "unavailable" });
+
+      await play(page, players.film);
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText("Saved “Der Wintergarten (Neufassung)” with 3 sentences, without a poster.");
+      await page.goto("/");
+      await expect(page.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 40);
+      expect(await getPosterFiles()).toEqual(earlier);
+      expect(await getPosterPath(100001)).toBe(earlier[0].path);
+    });
+  });
 
   test("saves nothing when the subtitles cannot be split into sentences", async ({ page, extension }) => {
     // The API waits 30 s for the paused NLP service before it gives up.
