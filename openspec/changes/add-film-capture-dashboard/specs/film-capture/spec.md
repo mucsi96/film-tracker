@@ -56,7 +56,7 @@ SHALL reject a capture whose kind is not film.
 ### Requirement: Metadata is collected from RTL+
 
 The extension SHALL collect the RTL+ program id, the page address, the title, the description,
-the duration and the poster image address from the player page. It SHALL collect the release year
+the duration and the poster image from the player page. It SHALL collect the release year
 and at least one genre from the film's RTL+ program page. If either is missing, the capture SHALL
 fail and nothing SHALL be sent to the API.
 
@@ -65,7 +65,7 @@ fail and nothing SHALL be sent to the API.
 - **GIVEN** "The Royal Nanny - Ein königlicher Geheimauftrag" is playing at program id 277130
 - **WHEN** the owner triggers a capture
 - **THEN** the submitted capture has program id 277130, that title, a duration of 5021 seconds, the
-  poster address, and the year and genres shown on the program page
+  poster image, and the year and genres shown on the program page
 
 #### Scenario: Program page has no year or genre
 

@@ -70,9 +70,14 @@ async function submit({ apiOrigin, key }: Settings, film: Capture): Promise<Outc
       link: { href: chrome.runtime.getURL("options.html"), text: "Open the options" },
     };
   }
-  const body = (await response.json().catch(() => ({}))) as { error?: string; sentenceCount?: number };
+  const body = (await response.json().catch(() => ({}))) as {
+    error?: string;
+    sentenceCount?: number;
+    posterSaved?: boolean;
+  };
   if (!response.ok) {
     return { message: `Capture failed: ${body.error ?? `Film Tracker answered ${response.status}`}.`, state: "error" };
   }
-  return { message: `Saved “${film.title}” with ${body.sentenceCount} sentences.`, state: "success" };
+  const withoutPoster = body.posterSaved ? "" : ", without a poster";
+  return { message: `Saved “${film.title}” with ${body.sentenceCount} sentences${withoutPoster}.`, state: "success" };
 }

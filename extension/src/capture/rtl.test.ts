@@ -308,4 +308,19 @@ describe("capturePayload", () => {
       cues: [cue(1000, 1800, "a"), cue(1000, 1800, "other text"), cue(2000, 2500, "c"), cue(2000, 3000, "b")],
     });
   });
+
+  it("sends the poster image instead of its address", () => {
+    const poster = { contentType: "image/jpeg" as const, data: "/9j/4A==" };
+
+    const payload = capturePayload(page, { ...metadata, posterUrl: "https://images.example/poster.jpg" }, [], poster);
+
+    expect(payload).toEqual({ kind: "film", programId: 123456, url: playerUrl, ...metadata, poster, cues: [] });
+  });
+
+  it("sends no poster when it could not be fetched", () => {
+    const payload = capturePayload(page, { ...metadata, posterUrl: "https://images.example/poster.jpg" }, []);
+
+    expect(payload).not.toHaveProperty("poster");
+    expect(payload).not.toHaveProperty("posterUrl");
+  });
 });

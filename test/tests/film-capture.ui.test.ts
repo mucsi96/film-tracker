@@ -1,8 +1,8 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { tableData } from "../app.ts";
-import { createExtensionKey, getFilmId, getFilmSentences } from "../db.ts";
+import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
-import { rtlSegmentRequests } from "../rtl.ts";
+import { rtlPoster, rtlSegmentRequests } from "../rtl.ts";
 
 // Player pages of the mock RTL+ (test/mock_rtl), each a capture scenario.
 const rtl = "https://plus.rtl.de";
@@ -14,6 +14,8 @@ const players = {
   noGenre: `${rtl}/nachtzug-p_100005/video/nachtzug-c_200005`,
   noGermanSubtitles: `${rtl}/stille-wasser-p_100006/video/stille-wasser-c_200006`,
   notStarted: `${rtl}/spaeter-mal-p_100007/video/spaeter-mal-c_200007`,
+  posterUnavailable: `${rtl}/ohne-bild-p_100008/video/ohne-bild-c_200008`,
+  posterNotAnImage: `${rtl}/falsches-bild-p_100009/video/falsches-bild-c_200009`,
 };
 
 const key = "extension-test-key";
@@ -80,7 +82,27 @@ test.describe("capturing from the extension", () => {
       { startMs: 130000, endMs: 132000, text: "Danke!" },
       { startMs: 130000, endMs: 132000, text: "Bis morgen." },
     ]);
+    // The poster is not shown in the app yet, so it is read back from storage.
+    const posters = await getPosterFiles();
+    expect(posters.map(({ path }) => path)).toEqual([await getPosterPath(100001)]);
+    expect(posters[0].bytes.equals(await rtlPoster(100001))).toBe(true);
   });
+
+  for (const [problem, player, title] of [
+    ["is unavailable", players.posterUnavailable, "Ohne Bild"],
+    ["is not an image", players.posterNotAnImage, "Falsches Bild"],
+  ]) {
+    test(`saves the film without a poster when its poster ${problem}`, async ({ page, extension }) => {
+      await play(page, player);
+
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText(`Saved “${title}” with 4 sentences, without a poster.`);
+      await page.goto("/");
+      await expect(page.getByRole("cell", { name: title, exact: true })).toBeVisible();
+      expect(await getPosterFiles()).toEqual([]);
+    });
+  }
 
   test("says it works only on an RTL+ film player page", async ({ page, extension }) => {
     await page.goto(`${rtl}/`);

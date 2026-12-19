@@ -1,6 +1,6 @@
 // Node only: direct access to the test pod's PostgreSQL and the server's
 // storage directory, for arranging and resetting state.
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { resetRtl } from "./rtl.ts";
@@ -97,6 +97,27 @@ export async function getFilmId(programId: number): Promise<string> {
   ]);
   if (!rows[0]) throw new Error(`No film is stored for program ${programId}`);
   return rows[0].id;
+}
+
+/** The poster path stored for an RTL+ program id, relative to the storage directory. */
+export async function getPosterPath(programId: number): Promise<string | null> {
+  const { rows } = await pool.query<{ poster_path: string | null }>(
+    "SELECT poster_path FROM film_tracker.films WHERE rtl_program_id = $1",
+    [programId],
+  );
+  if (!rows[0]) throw new Error(`No film is stored for program ${programId}`);
+  return rows[0].poster_path;
+}
+
+/** Every file in the server's poster folder, as paths relative to the storage directory with their bytes. */
+export async function getPosterFiles(): Promise<{ path: string; bytes: Buffer }[]> {
+  const entries = await readdir(`${storageDirectory}/posters`).catch(() => []);
+  return Promise.all(
+    entries.sort().map(async (name) => ({
+      path: `posters/${name}`,
+      bytes: await readFile(`${storageDirectory}/posters/${name}`),
+    })),
+  );
 }
 
 /** How many films, genres and sentences are stored, to check that nothing was saved. */

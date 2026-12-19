@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use diesel::dsl::{exists, now};
 use diesel::sql_types::{Array, Integer, Nullable, Text, Uuid};
-use diesel::{AsChangeset, ExpressionMethods, Insertable, QueryDsl, QueryResult, QueryableByName};
+use diesel::{
+    AsChangeset, ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult,
+    QueryableByName,
+};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
@@ -109,15 +112,34 @@ struct NewSentence<'a> {
 /// Rows per sentence insert, well below PostgreSQL's 65,535 bind parameters.
 const SENTENCES_PER_INSERT: usize = 10_000;
 
+pub struct Saved {
+    pub film_id: uuid::Uuid,
+    /// The poster file the film referred to before this capture replaced it.
+    pub replaced_poster: Option<String>,
+}
+
 /// Saves a capture in one transaction: the film is inserted, or updated when
 /// its program id was captured before, and its genres and sentences replace
-/// the stored ones. Returns the film's id.
+/// the stored ones. A new poster path replaces the stored one; without one,
+/// the stored poster is kept.
 pub async fn save(
     conn: &mut AsyncPgConnection,
     capture: &Capture,
     sentences: &[SentenceRow],
-) -> QueryResult<uuid::Uuid> {
+    poster_path: Option<&str>,
+) -> QueryResult<Saved> {
     conn.transaction(async |conn| {
+        // Locked, so a capture of the same film at the same time waits and
+        // reads the poster path this one stores.
+        let previous_poster: Option<String> = films::table
+            .filter(films::rtl_program_id.eq(capture.program_id))
+            .select(films::poster_path)
+            .for_update()
+            .first::<Option<String>>(conn)
+            .await
+            .optional()?
+            .flatten();
+
         let film = FilmRow {
             rtl_program_id: capture.program_id,
             rtl_url: &capture.url,
@@ -134,6 +156,13 @@ pub async fn save(
             .returning(films::id)
             .get_result(conn)
             .await?;
+
+        if let Some(path) = poster_path {
+            diesel::update(films::table.find(film_id))
+                .set(films::poster_path.eq(path))
+                .execute(conn)
+                .await?;
+        }
 
         replace_genres(conn, film_id, &capture.genres).await?;
 
@@ -157,7 +186,11 @@ pub async fn save(
                 .execute(conn)
                 .await?;
         }
-        Ok(film_id)
+        Ok(Saved {
+            film_id,
+            replaced_poster: previous_poster
+                .filter(|previous| poster_path.is_some_and(|path| path != previous.as_str())),
+        })
     })
     .await
 }

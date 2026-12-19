@@ -3,61 +3,76 @@
 ## Purpose
 
 Keeps a local copy of each film's poster on the API's file system, serves it to the web app, and makes
-sure posters are backed up together with the database.
+sure posters are backed up together with the database. The extension fetches the poster from RTL+ and
+sends the image with the capture, so the API never contacts RTL+.
 
 ## ADDED Requirements
 
-### Requirement: Poster is downloaded when a film is captured
+### Requirement: Poster is stored when a film is captured
 
-When a capture includes a poster address, the API SHALL download the image and store it as a file in
-its storage directory, not in the database. The database SHALL keep only the file's relative path.
+When a capture includes a poster image, the API SHALL store it as a file in its storage directory, not
+in the database. The database SHALL keep only the file's relative path.
 
 #### Scenario: Poster saved as a file
 
-- **WHEN** a capture for program id 277130 with a poster address is saved
-- **THEN** a poster file for that film exists in the storage directory
+- **WHEN** a capture for program id 277130 with a poster image is saved
+- **THEN** a poster file for that film, with that image, exists in the storage directory
 - **AND** the film list shows that poster
 
 #### Scenario: Re-capture replaces the poster
 
 - **GIVEN** program id 277130 already has a poster file
-- **WHEN** it is captured again
+- **WHEN** it is captured again with another poster image
 - **THEN** the film still has exactly one poster file, with the latest image
 
-### Requirement: Only RTL+ images are downloaded
+#### Scenario: Re-capture without a poster
 
-The API SHALL download posters only over HTTPS from the RTL+ image host, SHALL accept only image
-content types, and SHALL refuse responses larger than 10 MB.
+- **GIVEN** program id 277130 already has a poster file
+- **WHEN** it is captured again without a poster image
+- **THEN** the film keeps its poster file
 
-#### Scenario: Poster address on another host
+### Requirement: Only images of the type RTL+ serves are accepted
 
-- **WHEN** a capture's poster address points to a host other than the RTL+ image host
-- **THEN** the capture is rejected with a validation error and nothing is downloaded
+The API SHALL accept only JPEG posters (content type `image/jpeg` and JPEG content), the only type RTL+
+serves today, of at most 1 MB. The extension SHALL send a poster only when it is such an image.
 
-#### Scenario: Response is not an image
+#### Scenario: Poster of another type
 
-- **WHEN** the poster address returns an HTML page
-- **THEN** no poster file is stored
+- **WHEN** a capture's poster is declared as another image type, or its content is not a JPEG
+- **THEN** the capture is rejected with a validation error and nothing is saved
 
-### Requirement: A failed poster download does not lose the capture
+#### Scenario: Poster too large
 
-If the poster cannot be downloaded, the API SHALL still save the film and its subtitles, without a
-poster, and SHALL report that the poster is missing in its response.
+- **WHEN** a capture's poster is larger than 1 MB
+- **THEN** the capture is rejected with a validation error and nothing is saved
+
+### Requirement: A poster that cannot be fetched does not lose the capture
+
+If the extension cannot fetch the poster, or the image host answers with something other than a
+JPEG of at most 1 MB, the extension SHALL send the capture without a poster. The API SHALL save the
+film and its subtitles, and the extension SHALL report that no poster was saved.
 
 #### Scenario: Image host unavailable
 
-- **GIVEN** the RTL+ image host does not respond
-- **WHEN** a capture is submitted
-- **THEN** the film and its sentences are saved
+- **GIVEN** the RTL+ image host answers with an error for the film's poster
+- **WHEN** the owner triggers a capture
+- **THEN** the film and its sentences are saved, without a poster
+- **AND** the extension reports that the film was saved without a poster
 - **AND** the film list shows a placeholder instead of a poster
+
+#### Scenario: Response is not an image
+
+- **GIVEN** the RTL+ image host answers with an HTML page for the film's poster
+- **WHEN** the owner triggers a capture
+- **THEN** the film is saved without a poster, and no poster file is stored
 
 ### Requirement: Posters are never left half written
 
 A poster file SHALL become visible only once it is completely written.
 
-#### Scenario: Download interrupted
+#### Scenario: Write interrupted
 
-- **GIVEN** a poster download breaks off halfway
+- **GIVEN** writing a poster file breaks off halfway
 - **WHEN** the film is listed
 - **THEN** it shows either the previous complete poster or the placeholder, never a truncated image
 

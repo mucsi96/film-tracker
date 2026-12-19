@@ -22,6 +22,9 @@
   - The player page has JSON-LD for the video: `Movie` for a film and `TVEpisode` for a series
     episode, with `name`, `description`, `duration` (`PT#H#M#S`) and `image` (on
     `images-fio.rtlde.bedrock.tech`).
+  - The `image` address asks for `format=auto` (1200 × 630). A plain `fetch` from the player page
+    gets an `image/jpeg` of about 55 KB: the image host answers it with CORS, so the page can read
+    the image.
   - The program page (`/<slug>-p_<id>`) shows `<kind> • <genre…> • <year> • <runtime>` under its
     `h1`, where the kind is `Film` for a film. The app renders that line in the browser from the
     state the server embeds in a script (`root.__dehydratedState`, a JSON `__reduxState`). To a
@@ -45,8 +48,8 @@
 - Store each film's German subtitles as sentences, in a shape a later story can use to extract the
   film's words and rate how hard the film is for a German learner. That is the purpose of the app.
 - One deployable walking skeleton per the delivery skill: Rust API, static SPA, MV3 extension.
-- All RTL+-specific knowledge lives in the extension. The API knows nothing about RTL+ pages, only
-  the poster host it is allowed to download from.
+- All RTL+-specific knowledge lives in the extension. The API knows nothing about RTL+: the extension
+  also fetches the poster and sends the image with the capture.
 - The database and the poster files are backed up together by the existing platform backup.
 
 **Non-Goals:**
@@ -191,6 +194,9 @@ salted hash.
    - fetches it and lists the German subtitle track's segments from its segment template and
      timeline, resolved against the manifest's final address;
    - fetches those segments;
+   - fetches the poster from the JSON-LD `image` address and keeps it only when it is a JPEG of at
+     most 1 MB, which the API takes. A poster that cannot be fetched or is not such an image is left
+     out, and the film is captured without it;
    - returns plain data.
    Progress is shown with an in-page toast, like in the owner's script. The toast is attached to the
    fullscreen element when there is one.
@@ -213,7 +219,8 @@ The parsing code is pure functions over strings or `Document` and holds the RTL+
 - de-duplication and ordering of cues.
 
 The capture sends the subtitles as the ordered list of cues, each with `startMs`, `endMs` and `text`.
-Segments overlap at their edges, so a cue with the same times and text is kept once.
+Segments overlap at their edges, so a cue with the same times and text is kept once. It sends the
+poster as `poster: { contentType: "image/jpeg", data: <base64> }`, not its address.
 
 These functions are tested with Vitest unit tests (`jsdom` environment, for `DOMParser`) against
 synthetic pages and segments written in the test, with a made-up film and only the parts the
@@ -238,14 +245,18 @@ own tables (series, season, episode) rather than a flag on `films`.
 The handler is one deep module, `films::capture`.
 
 1. It validates the payload: the `kind` is `film`, the program id, title, year, at least one genre and at least one cue
-   with non-empty text are present, every cue has `startMs <= endMs`, and the poster URL is HTTPS on the configured host. It
+   with non-empty text are present, every cue has `startMs <= endMs`, and a poster, when present, is a JPEG
+   (`image/jpeg`, starting with the JPEG signature) of at most 1 MB. It
    turns the cues into sentences through the NLP service (see below). If the NLP service fails or
    does not answer within 30 s, the capture fails with a clear error and nothing is saved, because
    a film without its sentences is of no use; the owner captures again.
-2. It downloads the poster before the transaction, with a 10 s timeout, a 10 MB cap and an
-   `image/*` content-type check. The file is written to a temporary file in `posters/` and renamed
-   to `posters/<programId>-<sha256 prefix>.<ext>`. The content hash in the name gives each poster
-   version its own immutable URL. After the transaction commits, the old poster file is deleted.
+2. It writes the poster before the transaction to a temporary file in `posters/`, then renames it
+   to `posters/<programId>-<sha256 prefix>.jpg`. The content hash in the name gives each poster
+   version its own immutable URL. After the transaction commits, the old poster file is deleted. A
+   capture without a poster keeps the stored one. If the file cannot be written, the capture is
+   saved without a new poster.
+   Only JPEG is accepted because it is all RTL+ serves today, and posters are served from the app's
+   own origin. A type is added when RTL+ starts serving it.
 3. In one transaction it upserts the film on `rtl_program_id` with `cast_lookup = pending`, upserts
    its genres on `name`, and replaces its `film_genres` rows and its sentences.
 4. It looks up the cast on TMDB after the commit, synchronously, with a 10 s budget, and records the
@@ -327,11 +338,10 @@ Settings:
 - `db-url`, `db-username`, `db-password`
 - `tmdb-api-key`
 - `STORAGE_DIRECTORY`
-- `POSTER_HOST` (`images-fio.rtlde.bedrock.tech` in production)
 - `TMDB_BASE_URL`
 - `NLP_URL` (the in-cluster address of the NLP service)
 
-`POSTER_HOST` and `TMDB_BASE_URL` let the end-to-end pod point at mocks. The image is the same in
+`TMDB_BASE_URL` lets the end-to-end pod point at a mock. The image is the same in
 every environment.
 
 ### Hostname
@@ -366,8 +376,9 @@ nginx for `client/dist`), the test pod contains:
 - a mock RTL+ static server with player and program pages for each capture scenario, the program
   line in embedded state as RTL+ sends it to a signed-in visitor, a DASH manifest the player page
   loads when its film "starts", TTML segments,
-  and poster responses (an image, an HTML page, an unavailable path), all synthetic like the parser
-  tests' pages (no content copied from RTL+).
+  and posters on the image host (a JPEG, an HTML page, an unavailable one), all synthetic like the
+  parser tests' pages (no content copied from RTL+). The extension tests route the image host to
+  it too.
 
 Each mock has `POST /reset`. PostgreSQL and the mocks' control ports are published on the host for the
 test helpers. Traefik on `:8150` stays the only entry point to the app.
@@ -407,8 +418,9 @@ one-task-per-PR gate meaningful.
   only affects the cast, and the TMDB id is stored so a manual correction feature can be added later.
 - [Subtitle segment URLs expire or need the session] → Segments are fetched in the page, inside the
   owner's own session, right after playback, the same way as the proven script.
-- [Large capture payloads (about 1,500 cue texts, roughly 100 KB)] → Raise the JSON body limit for
-  the ingest route to 5 MB.
+- [Large capture payloads (about 1,500 cue texts, roughly 100 KB, and a poster of about 75 KB in
+  base64)] → Raise the JSON body limit for the ingest route to 5 MB. A poster of the 1 MB maximum
+  is about 1.4 MB in base64, which still fits.
 - [spaCy splits a sentence wrongly, for example in short, colloquial subtitle lines] → Its German
   parser scores about 95% F1 on sentence boundaries. A wrong split keeps the same words, so the later
   difficulty rating is barely affected. A re-capture re-splits the film after a model upgrade.

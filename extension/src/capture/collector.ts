@@ -2,7 +2,8 @@
 // button is clicked: only there are the page's loaded resources visible and its segments fetched
 // as the player fetches them. It finds the subtitle segments through the film's stream manifest,
 // which the player loads when the film starts. It decides the kind of video before it fetches any
-// subtitles, and returns plain data; the service worker submits it.
+// subtitles, fetches the poster, which the RTL+ image host allows from the page, and returns plain
+// data; the service worker submits it.
 import {
   capturePayload,
   filmMetadata,
@@ -12,6 +13,7 @@ import {
   subtitleSegmentUrls,
   type Capture,
   type Cue,
+  type Poster,
   type Result,
 } from "./rtl.ts";
 import { showToast } from "./toast.ts";
@@ -49,7 +51,39 @@ async function collectFilm(): Promise<Result<Capture>> {
     showToast(`Film Tracker: collecting subtitles, minute ${index + 1} of ${urls.length}…`, "progress", null);
     segments.push(parseSegment(await fetchText(url, `subtitle segment ${index + 1} of ${urls.length}`)));
   }
-  return { ok: true, value: capturePayload(page, metadata.value, segments) };
+  const poster = metadata.value.posterUrl ? await fetchPoster(metadata.value.posterUrl) : undefined;
+  return { ok: true, value: capturePayload(page, metadata.value, segments, poster) };
+}
+
+/** RTL+ posters are JPEGs of about 50 KB; the API takes JPEGs of at most 1 MB. */
+const POSTER_TYPE = "image/jpeg";
+const MAX_POSTER_BYTES = 1024 * 1024;
+
+/**
+ * The poster as the API takes it, or nothing when it cannot be fetched or is not a JPEG of at most
+ * 1 MB: the film is then captured without it. The image address asks for `format=auto`, and the
+ * host answers a plain fetch, which accepts any type, with a JPEG.
+ */
+async function fetchPoster(url: string): Promise<Poster | undefined> {
+  try {
+    const response = await fetch(url, { credentials: "omit" });
+    const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    if (!response.ok || type !== POSTER_TYPE) return undefined;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > MAX_POSTER_BYTES) return undefined;
+    return { contentType: POSTER_TYPE, data: base64(bytes) };
+  } catch {
+    return undefined;
+  }
+}
+
+function base64(bytes: Uint8Array): string {
+  let binary = "";
+  // In chunks, as spreading a whole image into one call can exceed the argument limit.
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
+  }
+  return btoa(binary);
 }
 
 async function fetchText(url: string, what: string): Promise<string> {

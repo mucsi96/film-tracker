@@ -1,6 +1,7 @@
-//! Capture ingest: the extension submits a film's metadata and German subtitle
-//! cues; the cues become sentences through the NLP service, and the film,
-//! its genres and its sentences replace what an earlier capture stored.
+//! Capture ingest: the extension submits a film's metadata, its poster image
+//! and German subtitle cues; the cues become sentences through the NLP
+//! service, and the film, its genres, its sentences and its poster replace
+//! what an earlier capture stored.
 
 use axum::Json;
 use axum::extract::State;
@@ -12,6 +13,7 @@ use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
 use crate::nlp::{self, Nlp};
+use crate::posters::{Poster, PosterPayload, Posters};
 
 use super::store;
 
@@ -29,6 +31,7 @@ pub struct Payload {
     duration_seconds: Option<i32>,
     #[serde(default)]
     genres: Vec<String>,
+    poster: Option<PosterPayload>,
     #[serde(default)]
     cues: Vec<Cue>,
 }
@@ -52,6 +55,7 @@ pub struct Capture {
     pub duration_seconds: Option<i32>,
     /// Trimmed, without duplicates, in the order RTL+ shows them.
     pub genres: Vec<String>,
+    poster: Option<Poster>,
     /// In film order.
     cues: Vec<Cue>,
 }
@@ -68,27 +72,57 @@ pub struct SentenceRow {
 pub struct Captured {
     film_id: Uuid,
     sentence_count: usize,
+    /// False when the capture had no poster or writing it failed; the film is
+    /// saved either way, keeping a poster an earlier capture stored.
+    poster_saved: bool,
 }
 
 /// The extension key is checked before the body is read. The NLP call comes
-/// before the transaction, so a failure there saves nothing.
+/// before the transaction, so a failure there saves nothing. The poster file
+/// is written before the transaction and the one it replaced is removed after
+/// the commit, so the stored path always names a complete file.
 pub async fn capture(
     _: ExtensionKeyHolder,
     State(nlp): State<Nlp>,
+    State(posters): State<Posters>,
     DbConn(mut conn): DbConn,
     extract::Json(payload): extract::Json<Payload>,
 ) -> Result<Json<Captured>, AppError> {
-    let capture = Capture::try_from(payload).map_err(AppError::Invalid)?;
+    let mut capture = Capture::try_from(payload).map_err(AppError::Invalid)?;
     let cue_texts: Vec<&str> = capture.cues.iter().map(|cue| cue.text.as_str()).collect();
     let sentences = nlp
         .sentences(&cue_texts)
         .await
         .map_err(|error| AppError::SentencesUnavailable(error.into()))?;
     let rows = sentence_rows(&capture.cues, sentences)?;
-    let film_id = store::save(&mut conn, &capture, &rows).await?;
+    let poster = match capture.poster.take() {
+        Some(poster) => posters
+            .save(capture.program_id, poster)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(%error, program_id = capture.program_id, "poster not saved");
+            })
+            .ok(),
+        None => None,
+    };
+
+    let poster_path = poster.as_ref().map(|poster| poster.path.as_str());
+    let saved = match store::save(&mut conn, &capture, &rows, poster_path).await {
+        Ok(saved) => saved,
+        Err(error) => {
+            if let Some(poster) = poster {
+                posters.discard(poster).await;
+            }
+            return Err(error.into());
+        }
+    };
+    if let Some(replaced) = saved.replaced_poster {
+        posters.remove(replaced).await;
+    }
     Ok(Json(Captured {
-        film_id,
+        film_id: saved.film_id,
         sentence_count: rows.len(),
+        poster_saved: poster.is_some(),
     }))
 }
 
@@ -122,6 +156,7 @@ impl TryFrom<Payload> for Capture {
                 seconds => seconds,
             },
             genres,
+            poster: payload.poster.map(Poster::try_from).transpose()?,
             cues: payload.cues,
         })
     }

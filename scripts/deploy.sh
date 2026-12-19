@@ -81,7 +81,7 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 # first deploy (server 1, 2026-12-18): 1m CPU and 3Mi memory. 16Mi leaves room
 # for the database pool, the OIDC key cache and request buffers; 10m matches the
 # chart default. The limits bound the process: 128Mi still leaves headroom for
-# the coming 5 MB capture bodies and 10 MB poster downloads, and 500m keeps a
+# 5 MB capture bodies, posters of up to 1 MB included, and 500m keeps a
 # busy request from taking the node while leaving startup unthrottled in
 # practice. Set the CPU limit to a real value, never `null`: Helm 4 renders
 # `cpu: null`, which server-side apply reads as a limit of 0.
