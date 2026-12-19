@@ -28,7 +28,7 @@ async function collectFilm(): Promise<Result<Capture>> {
 
   showToast("Film Tracker: reading the film…", "progress", null);
   const program = await fetchText(page.programUrl, "the RTL+ program page");
-  const metadata = filmMetadata(document, new DOMParser().parseFromString(program, "text/html"));
+  const metadata = filmMetadata(document, new DOMParser().parseFromString(program, "text/html"), page.programId);
   if (!metadata.ok) return metadata;
 
   const durationSeconds = metadata.value.durationSeconds ?? document.querySelector("video")?.duration ?? 0;
