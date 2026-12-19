@@ -21,7 +21,12 @@ pull request, so each review is small. When a checkbox cannot be merged on its o
 next checkboxes of the same `## N.` group, only as many as it needs to be mergeable. Apply checks that no PR
 for the change is still open, branches from an up-to-date `main`, implements only the next step, opens a PR
 and stops. After the PR is merged, start a new session for the next step.
-Both are set in `openspec/config.yaml` (`rules.tasks`, `operations.apply` and the `lifecycle` actions), not
+
+Archiving works the same way: archive checks that no PR for the change is still open, branches
+`openspec/<change-name>/archive` from an up-to-date `main`, syncs the specs, archives the change, opens a
+PR titled `<change-name> - archive` and stops.
+All of this is set in `openspec/config.yaml` (`rules.tasks`, `operations.apply`, `operations.archive` and the
+`lifecycle` actions), not
 in the skill files, so `openspec update` does not overwrite them.
 The OpenSpec workflow skills are committed in `.agents/skills/openspec*`. To refresh them after an
 OpenSpec upgrade, run `npx @fission-ai/openspec@latest update` and commit the result.
