@@ -251,8 +251,12 @@ function Cast({ film }: { film: Film }) {
   )
 }
 
-/** RTL+ posters are 1200 × 630; the placeholder takes the same space. */
-const posterBox = "aspect-40/21 w-48 rounded-md"
+/**
+ * RTL+ posters are 1200 × 630; the placeholder takes the same space.
+ * `max-w-none` lifts the base `max-width: 100%` on images, which lets a table
+ * squeeze the poster column when other columns hold long text.
+ */
+const posterBox = "aspect-40/21 w-48 max-w-none rounded-md"
 
 /** The poster, or the placeholder when there is none or it fails to load. */
 function Poster({ url }: { url: string | null }) {
