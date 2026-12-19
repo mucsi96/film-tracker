@@ -65,21 +65,21 @@ type JsonLd = Record<string, unknown>;
  * program page line (`Film`) to say so; an episode's JSON-LD is a `TVEpisode`. Anything else is
  * unknown.
  */
-export function videoKind(player: Document, program: Document): VideoKind {
+export function videoKind(player: Document, program: Document, programId: number): VideoKind {
   const type = videoJsonLd(player)?.["@type"];
   if (type === "TVEpisode") return "series";
-  return type === "Movie" && programLine(program)?.kind === "Film" ? "film" : "unknown";
+  return type === "Movie" && programLine(program, programId)?.kind === "Film" ? "film" : "unknown";
 }
 
 /** Reads a film's metadata, or says why the video cannot be captured as a film. */
-export function filmMetadata(player: Document, program: Document): Result<FilmMetadata> {
-  const kind = videoKind(player, program);
+export function filmMetadata(player: Document, program: Document, programId: number): Result<FilmMetadata> {
+  const kind = videoKind(player, program, programId);
   if (kind === "series") return { ok: false, error: "Series are not supported yet, only films." };
   if (kind === "unknown") return { ok: false, error: "Could not tell whether this video is a film." };
 
   // A film always has JSON-LD and a program line, or videoKind would not have said so.
   const video = videoJsonLd(player) as JsonLd;
-  const line = programLine(program) as ProgramLine;
+  const line = programLine(program, programId) as ProgramLine;
 
   const title = text(video.name);
   if (!title) {
@@ -125,15 +125,13 @@ const RUNTIME = /\b(Std|Min)\.$/;
 
 /**
  * Reads the line under the program page title, such as `Film • Romantik • 2025 • 1 Std. 25 Min.`:
- * the kind, then the genres, the year and the runtime. It is the first paragraph after the title.
+ * the kind, then the genres, the year and the runtime.
  */
-function programLine(program: Document): ProgramLine | null {
-  const title = program.querySelector("h1");
-  if (!title) return null;
-  const line = [...program.querySelectorAll("p")].find(
-    (p) => title.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING,
-  );
-  const [kind, ...rest] = (line?.textContent ?? "")
+function programLine(program: Document, programId: number): ProgramLine | null {
+  const header = programHeader(program, programId);
+  const [kind, ...rest] = [text(header?.highlight), text(header?.extraDetails)]
+    .filter(Boolean)
+    .join(" • ")
     .split("•")
     .map((part) => part.replace(/\s+/g, " ").trim())
     .filter(Boolean);
@@ -144,6 +142,35 @@ function programLine(program: Document): ProgramLine | null {
     ...(year && { year: Number(year) }),
     genres: rest.filter((part) => part !== year && !RUNTIME.test(part)),
   };
+}
+
+const DEHYDRATED_STATE = /root\.__dehydratedState = (\{.*\});\s*$/m;
+
+/**
+ * The first item of a program page, which holds the line under the title: the kind and genres
+ * (`highlight`, `Film • Romantik`) and the year and runtime (`extraDetails`, `2025 • 1 Std. 25 Min.`).
+ * RTL+ renders the page in the browser from state the server embeds in a script, and to a signed-in
+ * visitor it sends no HTML for the line at all, so it is read from that state.
+ */
+function programHeader(program: Document, programId: number): JsonLd | null {
+  for (const script of program.querySelectorAll("script:not([src])")) {
+    const match = DEHYDRATED_STATE.exec(script.textContent ?? "");
+    if (!match) continue;
+    const state = parseJson(match[1]);
+    const redux = isObject(state) && typeof state.__reduxState === "string" ? parseJson(state.__reduxState) : null;
+    const path = ["layout", "layouts", "main", "program", String(programId), "blocks", 0, "content", "items", 0];
+    const item = at(redux, path);
+    return isObject(item) && isObject(item.itemContent) ? item.itemContent : null;
+  }
+  return null;
+}
+
+/** The value at a path of object keys and array indexes, or undefined where the path breaks off. */
+function at(value: unknown, path: (string | number)[]): unknown {
+  return path.reduce<unknown>(
+    (current, key) => (isObject(current) || Array.isArray(current) ? (current as Record<string, unknown>)[key] : undefined),
+    value,
+  );
 }
 
 const CLOCK_TIME = /^(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/;

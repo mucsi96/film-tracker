@@ -28,10 +28,27 @@ const movie = {
 
 // The page has other JSON-LD too; only the video's counts.
 const playerWith = (video: unknown) => html(jsonLd({ "@type": "WebPage" }) + jsonLd(video));
-const programWith = (line: string) => html(`<main><h1>Der Wintergarten</h1><p>${line}</p><p>Mehr</p></main>`);
+const programId = 123456;
+
+/**
+ * A program page as RTL+ sends it to a signed-in visitor: the app renders it in the browser, so the
+ * line under the title, such as `Film • Romantik • 2025 • 1 Std. 25 Min.`, is only in the state the
+ * server embeds. Its first item holds the kind and genres (`highlight`) and the year and runtime
+ * (`extraDetails`).
+ */
+function programWith(highlight: string | null, extraDetails: string | null = null, id = programId): Document {
+  const item = { itemContent: { title: null, highlight, extraDetails } };
+  const block = { content: { contentTemplateId: "Jumbotron", items: [item] } };
+  const reduxState = { layout: { layouts: { main: { program: { [id]: { blocks: [block] } } } } } };
+  const state = { __reduxState: JSON.stringify(reduxState), __tanstackQueryState: { queries: [] } };
+  return html(
+    `<script>\n(function (root) {\n/* -- Data -- */\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>` +
+      `<main><h1>Der Wintergarten</h1></main>`,
+  );
+}
 
 const filmPlayer = () => playerWith(movie);
-const filmProgram = () => programWith("Film • Romantik • 2025 • 1 Std. 25 Min.");
+const filmProgram = () => programWith("Film • Romantik", "2025 • 1 Std. 25 Min.");
 
 /** A segment as the collector reads it with `Response.text()`: TTML inside binary data. */
 const segment = (paragraphs: string) =>
@@ -81,32 +98,38 @@ describe("parseDuration", () => {
 
 describe("videoKind", () => {
   it("is a film when the player page describes a movie and the program page line starts with Film", () => {
-    expect(videoKind(filmPlayer(), filmProgram())).toBe("film");
+    expect(videoKind(filmPlayer(), filmProgram(), programId)).toBe("film");
   });
 
   it("is a series when the player page describes an episode", () => {
-    expect(videoKind(playerWith({ "@type": "TVEpisode" }), programWith("Serie • Comedy • 2026 • 23 Min."))).toBe(
-      "series",
-    );
+    const program = programWith("Serie • Comedy", "2026 • 23 Min.");
+    expect(videoKind(playerWith({ "@type": "TVEpisode" }), program, programId)).toBe("series");
   });
 
   it.each([
-    ["the program page line does not start with Film", movie, "Serie • Comedy • 2026 • 23 Min."],
-    ["the program page has no line", movie, ""],
-    ["the player page describes neither", { "@type": "VideoObject" }, "Film • Romantik • 2025"],
-  ])("cannot tell when %s", (_, video, line) => {
-    expect(videoKind(playerWith(video), programWith(line))).toBe("unknown");
+    ["the program page line does not start with Film", movie, programWith("Serie • Comedy", "2026 • 23 Min.")],
+    ["the program page has no line", movie, programWith(null)],
+    ["the program page state is about another program", movie, programWith("Film • Romantik", "2025", 999)],
+    ["the program page has no state", movie, html(`<main><h1>Der Wintergarten</h1><p>Film • Romantik • 2025</p></main>`)],
+    ["the player page describes neither", { "@type": "VideoObject" }, programWith("Film • Romantik", "2025")],
+  ])("cannot tell when %s", (_, video, program) => {
+    expect(videoKind(playerWith(video), program, programId)).toBe("unknown");
+  });
+
+  it("cannot tell when the program page state is not JSON", () => {
+    const program = html(`<script>root.__dehydratedState = {"__reduxState":"{not json"};</script>`);
+    expect(videoKind(filmPlayer(), program, programId)).toBe("unknown");
   });
 
   it("cannot tell without JSON-LD it can read", () => {
     const player = html(`<script type="application/ld+json">{not json</script>`);
-    expect(videoKind(player, filmProgram())).toBe("unknown");
+    expect(videoKind(player, filmProgram(), programId)).toBe("unknown");
   });
 });
 
 describe("filmMetadata", () => {
   it("reads a film from its player page and its program page", () => {
-    expect(filmMetadata(filmPlayer(), filmProgram())).toEqual({
+    expect(filmMetadata(filmPlayer(), filmProgram(), programId)).toEqual({
       ok: true,
       value: {
         title: "Der Wintergarten",
@@ -120,44 +143,45 @@ describe("filmMetadata", () => {
   });
 
   it("reads every genre between the kind and the year", () => {
-    const result = filmMetadata(filmPlayer(), programWith("Film • Romantik • Komödie • 2022 • 1 Std. 22 Min."));
+    const program = programWith("Film • Romantik • Komödie", "2022 • 1 Std. 22 Min.");
+    const result = filmMetadata(filmPlayer(), program, programId);
     expect(result.ok && result.value).toMatchObject({ year: 2022, genres: ["Romantik", "Komödie"] });
   });
 
   it("leaves out what the player page does not say besides the title", () => {
-    expect(filmMetadata(playerWith({ "@type": "Movie", name: " Film " }), filmProgram())).toEqual({
+    expect(filmMetadata(playerWith({ "@type": "Movie", name: " Film " }), filmProgram(), programId)).toEqual({
       ok: true,
       value: { title: "Film", year: 2025, genres: ["Romantik"] },
     });
   });
 
   it("refuses a series episode", () => {
-    expect(filmMetadata(playerWith({ "@type": "TVEpisode", name: "Folge 1" }), filmProgram())).toEqual({
+    expect(filmMetadata(playerWith({ "@type": "TVEpisode", name: "Folge 1" }), filmProgram(), programId)).toEqual({
       ok: false,
       error: "Series are not supported yet, only films.",
     });
   });
 
   it("refuses a video it cannot tell is a film", () => {
-    expect(filmMetadata(filmPlayer(), programWith("Serie • Comedy • 2026"))).toEqual({
+    expect(filmMetadata(filmPlayer(), programWith("Serie • Comedy", "2026"), programId)).toEqual({
       ok: false,
       error: "Could not tell whether this video is a film.",
     });
   });
 
   it.each([
-    ["the year", "Film • Romantik • 1 Std. 25 Min."],
-    ["the genre", "Film • 2025 • 1 Std. 25 Min."],
-    ["the year and the genre", "Film"],
-  ])("names %s when the program page does not show it", (missing, line) => {
-    expect(filmMetadata(filmPlayer(), programWith(line))).toEqual({
+    ["the year", "Film • Romantik", "1 Std. 25 Min."],
+    ["the genre", "Film", "2025 • 1 Std. 25 Min."],
+    ["the year and the genre", "Film", null],
+  ])("names %s when the program page does not show it", (missing, highlight, extraDetails) => {
+    expect(filmMetadata(filmPlayer(), programWith(highlight, extraDetails), programId)).toEqual({
       ok: false,
       error: `Capture failed: ${missing} could not be read from the RTL+ program page.`,
     });
   });
 
   it("fails without a title on the player page", () => {
-    expect(filmMetadata(playerWith({ ...movie, name: " " }), filmProgram())).toEqual({
+    expect(filmMetadata(playerWith({ ...movie, name: " " }), filmProgram(), programId)).toEqual({
       ok: false,
       error: "Capture failed: the title could not be read from the RTL+ player page.",
     });

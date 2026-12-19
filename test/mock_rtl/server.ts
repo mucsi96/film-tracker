@@ -1,7 +1,7 @@
 // Mock of the RTL+ pages and subtitle segments the extension reads, served for
 // https://plus.rtl.de, which the extension tests route here. Every page, film
 // and subtitle is made up, in the shape the extension's parsers read: the
-// player page's JSON-LD, the line under the program page title and TTML inside
+// player page's JSON-LD, the program page's embedded state and TTML inside
 // binary segments. Nothing is copied from RTL+.
 import { createServer, type ServerResponse } from "node:http";
 
@@ -11,8 +11,12 @@ type Video = {
   title: string;
   /** The JSON-LD type of the player page: a film is a `Movie`, a series episode a `TVEpisode`. */
   type: "Movie" | "TVEpisode";
-  /** The line under the program page title: kind, genres, year and runtime. */
-  programLine: string;
+  /**
+   * The line under the program page title, as the program page state holds it: the kind and genres
+   * (`highlight`), then the year and runtime (`extraDetails`).
+   */
+  highlight: string;
+  extraDetails: string;
   /** Whether the player has loaded a German subtitle segment, as it does once they are turned on. */
   subtitlesOn: boolean;
 };
@@ -23,7 +27,8 @@ const videos: Video[] = [
     slug: "der-wintergarten",
     title: "Der Wintergarten",
     type: "Movie",
-    programLine: "Film • Romantik • Drama • 2024 • 2 Min.",
+    highlight: "Film • Romantik • Drama",
+    extraDetails: "2024 • 2 Min.",
     subtitlesOn: true,
   },
   {
@@ -31,7 +36,8 @@ const videos: Video[] = [
     slug: "die-nachbarn",
     title: "Die Nachbarn - Folge 1",
     type: "TVEpisode",
-    programLine: "Serie • Comedy • 2023 • 1 Staffel",
+    highlight: "Serie • Comedy",
+    extraDetails: "2023 • 1 Staffel",
     subtitlesOn: true,
   },
   {
@@ -39,7 +45,8 @@ const videos: Video[] = [
     slug: "der-fall-morgenrot",
     title: "Der Fall Morgenrot",
     type: "Movie",
-    programLine: "Dokumentation • Krimi • 2022 • 2 Min.",
+    highlight: "Dokumentation • Krimi",
+    extraDetails: "2022 • 2 Min.",
     subtitlesOn: true,
   },
   {
@@ -47,7 +54,8 @@ const videos: Video[] = [
     slug: "sommer-am-see",
     title: "Sommer am See",
     type: "Movie",
-    programLine: "Film • Komödie • 2 Min.",
+    highlight: "Film • Komödie",
+    extraDetails: "2 Min.",
     subtitlesOn: true,
   },
   {
@@ -55,7 +63,8 @@ const videos: Video[] = [
     slug: "nachtzug",
     title: "Nachtzug",
     type: "Movie",
-    programLine: "Film • 2021 • 2 Min.",
+    highlight: "Film",
+    extraDetails: "2021 • 2 Min.",
     subtitlesOn: true,
   },
   {
@@ -63,7 +72,8 @@ const videos: Video[] = [
     slug: "stille-wasser",
     title: "Stille Wasser",
     type: "Movie",
-    programLine: "Film • Drama • 2020 • 2 Min.",
+    highlight: "Film • Drama",
+    extraDetails: "2020 • 2 Min.",
     subtitlesOn: false,
   },
 ];
@@ -128,8 +138,17 @@ function playerPage(video: Video): string {
   );
 }
 
+/**
+ * A program page as RTL+ sends it to a signed-in visitor: the app renders it in the browser from
+ * the state embedded in a script, so the line under the title is only in that state.
+ */
 function programPage(video: Video): string {
-  return page(video.title, "", `<main><h1>${video.title}</h1><p>${video.programLine}</p><p>Jetzt ansehen</p></main>`);
+  const item = { itemContent: { title: null, highlight: video.highlight, extraDetails: video.extraDetails } };
+  const block = { content: { contentTemplateId: "Jumbotron", items: [item] } };
+  const reduxState = { layout: { layouts: { main: { program: { [video.programId]: { blocks: [block] } } } } } };
+  const state = { __reduxState: JSON.stringify(reduxState), __tanstackQueryState: { queries: [] } };
+  const script = `<script>\n(function (root) {\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>`;
+  return page(video.title, script, `<main><h1>${video.title}</h1></main>`);
 }
 
 function page(title: string, head: string, body: string): string {
