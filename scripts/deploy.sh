@@ -81,14 +81,12 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 # first deploy (server 1, 2026-12-18): 1m CPU and 3Mi memory. 16Mi leaves room
 # for the database pool, the OIDC key cache and request buffers; 10m matches the
 # chart default. The limits bound the process: 128Mi still leaves headroom for
-# the coming 5 MB capture bodies and 10 MB poster downloads, and 500m keeps a
+# 5 MB capture bodies, posters of up to 1 MB included, and 500m keeps a
 # busy request from taking the node while leaving startup unthrottled in
 # practice. Set the CPU limit to a real value, never `null`: Helm 4 renders
 # `cpu: null`, which server-side apply reads as a limit of 0.
 # The storage volume is p07's `film-tracker-app` hostPath volume. NLP_URL is
 # the NLP release's ClusterIP Service, on the python-app chart's port 8080.
-# POSTER_HOST is the RTL+ image host the player page's JSON-LD points to, the
-# only host the server downloads posters from.
 helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --install \
     --reset-values \
@@ -103,7 +101,6 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set env.AZURE_KEYVAULT_ENDPOINT="$AZURE_KEYVAULT_ENDPOINT" \
     --set env.STORAGE_DIRECTORY=/app/storage \
     --set env.NLP_URL="http://$NLP_RELEASE_NAME:8080" \
-    --set env.POSTER_HOST=images-fio.rtlde.bedrock.tech \
     --set 'persistentVolumeClaims[0].name=film-tracker-pvc' \
     --set 'persistentVolumeClaims[0].volumeName=film-tracker-app' \
     --set 'persistentVolumeClaims[0].mountPath=/app/storage' \

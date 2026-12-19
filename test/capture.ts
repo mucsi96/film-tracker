@@ -2,6 +2,21 @@
 
 export type Cue = { startMs: number; endMs: number; text: string };
 
+/** A poster image as the extension sends it: its content type and its bytes in base64. */
+export type Poster = { contentType: string; data: string };
+
+/**
+ * Bytes that start like a JPEG, which is all the API checks of the image,
+ * followed by `content`, so two contents give two different posters.
+ */
+export function jpegBytes(content: string): Buffer {
+  return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(content)]);
+}
+
+export function jpegPoster(content: string): Poster {
+  return { contentType: "image/jpeg", data: jpegBytes(content).toString("base64") };
+}
+
 export type Capture = {
   kind: string;
   programId: number;
@@ -11,7 +26,7 @@ export type Capture = {
   year: number;
   durationSeconds?: number;
   genres: string[];
-  posterUrl?: string;
+  poster?: Poster;
   cues: Cue[];
 };
 

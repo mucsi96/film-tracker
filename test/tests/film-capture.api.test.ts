@@ -1,13 +1,12 @@
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
-import { filmCapture, submitCapture } from "../capture.ts";
+import { filmCapture, jpegBytes, jpegPoster, submitCapture } from "../capture.ts";
 import { createExtensionKey, getFilmSentences, getPosterFiles, getPosterPath, getStoredCounts } from "../db.ts";
 import { whilePaused } from "../pod.ts";
-import { rtlImage, rtlImageUrl } from "../rtl.ts";
 
 // A capture through the extension is tested in film-capture.ui.test.ts. Here:
-// payloads the extension never builds and body limits, plus re-capture, an
-// NLP outage and posters, which the extension's tests do not cover yet.
+// payloads the extension never builds and body limits, plus re-capture and an
+// NLP outage, which the extension's tests do not cover yet.
 const api = "http://localhost:8150/api";
 const key = "capture-key";
 let token: string;
@@ -108,67 +107,45 @@ describe("capture", () => {
   });
 });
 
-// The poster is stored but not shown until the film list serves it, so these
-// read the poster folder and the stored path back directly.
+// A capture through the extension stores its poster (film-capture.ui.test.ts).
+// Here: posters the extension never sends, and a re-capture with a new one.
 describe("capture with a poster", () => {
-  test("saves the poster as a file named after the program", async () => {
-    const response = await submitCapture(key, filmCapture({ posterUrl: rtlImageUrl("/images/royal-nanny.png") }));
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ posterSaved: true });
-    const files = await getPosterFiles();
-    expect(files).toEqual([{ path: expect.stringMatching(/^posters\/277130-[0-9a-f]{16}\.png$/), bytes: expect.anything() }]);
-    expect(files[0].bytes.equals(await rtlImage("/images/royal-nanny.png"))).toBe(true);
-    expect(await getPosterPath(277130)).toBe(files[0].path);
-  });
-
   test("of a film captured before keeps only the latest poster", async () => {
-    await capture(filmCapture({ posterUrl: rtlImageUrl("/images/first.png") }));
+    await capture(filmCapture({ poster: jpegPoster("first") }));
 
-    const response = await submitCapture(key, filmCapture({ posterUrl: rtlImageUrl("/images/second.png") }));
+    const response = await submitCapture(key, filmCapture({ poster: jpegPoster("second") }));
 
     expect(await response.json()).toMatchObject({ posterSaved: true });
     const files = await getPosterFiles();
     expect(files.map(({ path }) => path)).toEqual([await getPosterPath(277130)]);
-    expect(files[0].bytes.equals(await rtlImage("/images/second.png"))).toBe(true);
+    expect(files[0].path).toMatch(/^posters\/277130-[0-9a-f]{16}\.jpg$/);
+    expect(files[0].bytes.equals(jpegBytes("second"))).toBe(true);
   });
 
-  test.each([
-    ["on another host", "https://images.example/poster.png"],
-    ["over plain HTTP", "http://localhost:8155/images/royal-nanny.png"],
-    ["that is not an address", "poster.png"],
-  ])("%s is rejected and nothing is saved or downloaded", async (_, posterUrl) => {
-    const response = await submitCapture(key, filmCapture({ posterUrl }));
+  test("keeps the earlier poster when a re-capture has none", async () => {
+    await capture(filmCapture({ poster: jpegPoster("first") }));
+    const [first] = await getPosterFiles();
 
-    expect({ status: response.status, body: await response.json() }).toEqual({
-      status: 400,
-      body: { error: "The poster must be an HTTPS address on the RTL+ image host" },
-    });
-    expect(await getStoredCounts()).toEqual(nothingSaved);
-    expect(await getPosterFiles()).toEqual([]);
-  });
-
-  test.each([
-    ["is not an image", "/images/html-page.jpg"],
-    ["is unavailable", "/images/unavailable.jpg"],
-  ])("that %s is not stored, but the film and its sentences are", async (_, path) => {
-    const response = await submitCapture(key, filmCapture({ posterUrl: rtlImageUrl(path) }));
-
-    expect(response.status).toBe(200);
-    const { filmId, posterSaved } = await response.json();
-    expect(posterSaved).toBe(false);
-    expect(await getFilmSentences(filmId)).toEqual([
-      { startMs: 10000, endMs: 13000, text: "Komm her!" },
-      { startMs: 10000, endMs: 13000, text: "Wir müssen los." },
-    ]);
-    expect(await getPosterPath(277130)).toBeNull();
-    expect(await getPosterFiles()).toEqual([]);
-  });
-
-  test("is not reported as saved when the capture has none", async () => {
     const response = await submitCapture(key, filmCapture());
 
     expect(await response.json()).toMatchObject({ posterSaved: false });
+    expect(await getPosterFiles()).toEqual([first]);
+    expect(await getPosterPath(277130)).toBe(first.path);
+  });
+
+  test.each([
+    ["of another image type", { contentType: "image/png", data: jpegBytes("png").toString("base64") }],
+    ["whose bytes are not a JPEG", { contentType: "image/jpeg", data: Buffer.from("<html>").toString("base64") }],
+    ["that is not base64", { contentType: "image/jpeg", data: "not base64!" }],
+    ["over 1 MB", { contentType: "image/jpeg", data: jpegBytes("x".repeat(1024 * 1024)).toString("base64") }],
+  ])("%s is rejected and nothing is saved", async (_, poster) => {
+    const response = await submitCapture(key, filmCapture({ poster }));
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 400,
+      body: { error: "The poster must be a JPEG image of at most 1 MB" },
+    });
+    expect(await getStoredCounts()).toEqual(nothingSaved);
     expect(await getPosterFiles()).toEqual([]);
   });
 });

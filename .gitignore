@@ -36,7 +36,6 @@
 # Test suite
 /test/node_modules/
 /test/storage/
-/test/certs/
 /test/test-results/
 /test/playwright-report/
 /client/dist/

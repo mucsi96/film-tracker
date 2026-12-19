@@ -16,13 +16,13 @@ also brings up the API, the web app, the extension and their hosting.
 - New React web app (`client/`): a film list dashboard with search and genre filter (metadata only, no
   subtitles), plus a page to create and revoke extension keys.
 - New Chrome MV3 extension (`extension/`), loaded unpacked from a zip attached to each release. When
-  triggered on an RTL+ player page it collects the film metadata, the poster URL and all German subtitle
+  triggered on an RTL+ player page it collects the film metadata, the poster image and all German subtitle
   cues, and sends them to the API with an extension key.
 - New German language service (`nlp/`, Python with spaCy and its German model), reachable only inside
   the cluster. It splits subtitles into sentences without breaking at abbreviations like "Dr." or
   "z. B.". A later story uses it to turn words into their base forms, including separable verbs.
-- The API saves the film, turns its subtitles into German sentences with their timings and stores them, downloads the
-  poster to the local file system, and looks up the main cast on TMDB. Genres, actors and sentences
+- The API saves the film, turns its subtitles into German sentences with their timings and stores them, stores the
+  poster on the local file system, and looks up the main cast on TMDB. Genres, actors and sentences
   are stored in their own tables.
 - Platform work outside this repo:
   - `p07`: register Film Tracker (database schema, Key Vault and secrets including the TMDB API key,
@@ -41,10 +41,10 @@ also brings up the API, the web app, the extension and their hosting.
   display. Subtitles are not shown.
 - `extension-auth`: creating, listing and revoking extension keys in the web app, and authenticating
   extension requests with them.
-- `film-capture`: capturing a playing RTL+ film from the browser extension (metadata, poster URL, German
+- `film-capture`: capturing a playing RTL+ film from the browser extension (metadata, poster image, German
   subtitles) and saving it through the API with the subtitles as sentences, including re-capture of
   the same film.
-- `poster-storage`: downloading posters to the local file system, serving them, and including them in
+- `poster-storage`: storing the posters the extension sends on the local file system, serving them, and including them in
   backups together with the database.
 - `cast-lookup`: finding the film on TMDB and storing its main cast.
 
@@ -58,7 +58,7 @@ None. There are no existing specs.
   `extension/` (Chrome MV3), `test/` (end-to-end), plus `.github/` and `scripts/` from the delivery
   skill templates.
 - New external dependencies: RTL+ pages and subtitle segments (read in the browser only), the RTL+ image
-  host (poster download from the API) and the TMDB API (needs a free API key).
+  host (poster fetched in the browser) and the TMDB API (needs a free API key).
 - New code also includes `nlp/` (Python, FastAPI, spaCy with `de_core_news_md`).
 - Other repositories: `p07` (infrastructure as code), `postgres-azure-backup` (backup volume mount) and
   `k8s-helm-charts` (`python-app` chart).

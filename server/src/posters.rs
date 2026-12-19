@@ -1,115 +1,89 @@
-//! Poster files. A capture's poster is downloaded from the RTL+ image host and
+//! Poster files. The extension sends a film's poster with its capture; it is
 //! kept in `posters/` under the storage directory, named after the program and
 //! a hash of the image, so each version of a poster has its own name.
 
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use reqwest::StatusCode;
-use reqwest::header::CONTENT_TYPE;
-use reqwest::redirect::Policy;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use tokio::task::{JoinError, spawn_blocking};
-use url::Url;
+use tokio::task::spawn_blocking;
+
+/// A poster as a capture carries it: the image's content type and its bytes in base64.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PosterPayload {
+    content_type: String,
+    data: String,
+}
+
+/// A poster that passed validation.
+pub struct Poster {
+    bytes: Vec<u8>,
+}
+
+pub const INVALID_POSTER: &str = "The poster must be a JPEG image of at most 1 MB";
+
+/// RTL+ posters are JPEGs of about 50 KB. Only JPEG is accepted, as that is all
+/// RTL+ serves today; posters are served from the app's own origin, so a type
+/// is added only when it is needed.
+const CONTENT_TYPE: &str = "image/jpeg";
+const JPEG_SIGNATURE: [u8; 3] = [0xFF, 0xD8, 0xFF];
+const MAX_BYTES: usize = 1024 * 1024;
+
+impl TryFrom<PosterPayload> for Poster {
+    type Error = &'static str;
+
+    fn try_from(payload: PosterPayload) -> Result<Self, Self::Error> {
+        if payload.content_type != CONTENT_TYPE {
+            return Err(INVALID_POSTER);
+        }
+        let bytes = STANDARD.decode(payload.data).map_err(|_| INVALID_POSTER)?;
+        if bytes.len() > MAX_BYTES || !bytes.starts_with(&JPEG_SIGNATURE) {
+            return Err(INVALID_POSTER);
+        }
+        Ok(Self { bytes })
+    }
+}
 
 #[derive(Clone)]
 pub struct Posters {
-    http: reqwest::Client,
-    /// The image host, as `authority` writes it.
-    host: String,
     storage_directory: PathBuf,
 }
 
-/// A poster file `Posters::download` wrote.
-pub struct Downloaded {
+/// A poster file `Posters::save` wrote.
+pub struct Stored {
     /// Relative to the storage directory, as the database stores it.
     pub path: String,
     /// False when the file was already there: the same image of the same program.
     new_file: bool,
 }
 
-#[derive(Debug, thiserror::Error)]
-pub enum PosterError {
-    #[error("download failed: {0}")]
-    Http(#[from] reqwest::Error),
-    #[error("the image host answered {0}")]
-    Status(StatusCode),
-    #[error("not a supported image type: {0:?}")]
-    NotAnImage(Option<String>),
-    #[error("larger than {MAX_BYTES} bytes")]
-    TooLarge,
-    #[error("writing the file failed: {0}")]
-    Io(#[from] io::Error),
-    #[error("writing the file failed: {0}")]
-    Join(#[from] JoinError),
-}
-
 const FOLDER: &str = "posters";
-const TIMEOUT: Duration = Duration::from_secs(10);
-const MAX_BYTES: usize = 10 * 1024 * 1024;
 
 impl Posters {
-    pub fn new(storage_directory: PathBuf, host: String) -> Result<Self, reqwest::Error> {
-        let http = reqwest::Client::builder()
-            .timeout(TIMEOUT)
-            .https_only(true)
-            // A redirect could lead off the image host.
-            .redirect(Policy::none())
-            .build()?;
-        Ok(Self {
-            http,
-            host,
-            storage_directory,
-        })
+    pub fn new(storage_directory: PathBuf) -> Self {
+        Self { storage_directory }
     }
 
-    /// Only HTTPS addresses on the image host are downloaded.
-    pub fn accepts(&self, url: &Url) -> bool {
-        url.scheme() == "https" && authority(url).as_deref() == Some(self.host.as_str())
-    }
-
-    /// Downloads an image the caller checked with `accepts`. The file appears
-    /// under its final name only once it is completely written.
-    pub async fn download(&self, program_id: i64, url: &Url) -> Result<Downloaded, PosterError> {
-        let mut response = self.http.get(url.clone()).send().await?;
-        if !response.status().is_success() {
-            return Err(PosterError::Status(response.status()));
-        }
-        let content_type = response
-            .headers()
-            .get(CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-        let extension = content_type
-            .as_deref()
-            .and_then(extension)
-            .ok_or(PosterError::NotAnImage(content_type.clone()))?;
-        if response
-            .content_length()
-            .is_some_and(|length| length > MAX_BYTES as u64)
-        {
-            return Err(PosterError::TooLarge);
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await? {
-            if bytes.len() + chunk.len() > MAX_BYTES {
-                return Err(PosterError::TooLarge);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-
-        let name = file_name(program_id, &bytes, extension);
+    /// Writes the poster as `posters/<programId>-<hash>.jpg`. The file appears
+    /// under that name only once it is completely written.
+    pub async fn save(&self, program_id: i64, poster: Poster) -> io::Result<Stored> {
+        let name = file_name(program_id, &poster.bytes);
         let path = format!("{FOLDER}/{name}");
         let directory = self.storage_directory.join(FOLDER);
-        let new_file = spawn_blocking(move || write_once(&directory, &name, &bytes)).await??;
-        Ok(Downloaded { path, new_file })
+        let new_file = spawn_blocking(move || write_once(&directory, &name, &poster.bytes))
+            .await
+            .map_err(io::Error::other)??;
+        Ok(Stored { path, new_file })
     }
 
-    /// Removes a file `download` wrote for a capture that was then not saved,
+    /// Removes a file `save` wrote for a capture that was then not saved,
     /// unless an earlier capture stored the same file.
-    pub async fn discard(&self, poster: Downloaded) {
+    pub async fn discard(&self, poster: Stored) {
         if poster.new_file {
             self.remove(poster.path).await;
         }
@@ -129,37 +103,13 @@ impl Posters {
     }
 }
 
-/// A URL's host, with its port when that is not the scheme's default, as
-/// `POSTER_HOST` is written.
-pub fn authority(url: &Url) -> Option<String> {
-    let host = url.host_str()?;
-    Some(match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_owned(),
-    })
-}
-
-/// Raster images only. SVG is an image type too, but it can carry script and
-/// posters are served from the app's own origin.
-fn extension(content_type: &str) -> Option<&'static str> {
-    let mime = content_type.split(';').next()?.trim().to_ascii_lowercase();
-    match mime.as_str() {
-        "image/jpeg" => Some("jpg"),
-        "image/png" => Some("png"),
-        "image/webp" => Some("webp"),
-        "image/avif" => Some("avif"),
-        "image/gif" => Some("gif"),
-        _ => None,
-    }
-}
-
-/// `<programId>-<first 16 hex digits of the SHA-256>.<extension>`.
-fn file_name(program_id: i64, bytes: &[u8], extension: &str) -> String {
+/// `<programId>-<first 16 hex digits of the SHA-256>.jpg`.
+fn file_name(program_id: i64, bytes: &[u8]) -> String {
     let hash: String = Sha256::digest(bytes)[..8]
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    format!("{program_id}-{hash}.{extension}")
+    format!("{program_id}-{hash}.jpg")
 }
 
 /// Writes a temporary file, flushes it to disk and renames it to `name`, so a

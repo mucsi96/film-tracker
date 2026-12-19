@@ -1,6 +1,6 @@
 // The `test` every extension test imports: the `fixtures.ts` test, in a
-// Chromium that has the built extension loaded and reaches RTL+ through the
-// mock in the pod. The app's pages are signed in as usual.
+// Chromium that has the built extension loaded and reaches RTL+ and its image
+// host through the mock in the pod. The app's pages are signed in as usual.
 import { chromium, type Page } from "@playwright/test";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -47,10 +47,12 @@ export const test = base.extend<{ extension: Extension }, { extensionPath: strin
       timezoneId,
       args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
     });
-    await context.route("https://plus.rtl.de/**", async (route) => {
-      const response = await route.fetch({ url: mockRtlUrl(route.request().url()) });
-      await route.fulfill({ response });
-    });
+    for (const rtlOrigin of ["https://plus.rtl.de", "https://images-fio.rtlde.bedrock.tech"]) {
+      await context.route(`${rtlOrigin}/**`, async (route) => {
+        const response = await route.fetch({ url: mockRtlUrl(route.request().url()) });
+        await route.fulfill({ response });
+      });
+    }
     await signIn(context);
     await use(context);
     await context.close();

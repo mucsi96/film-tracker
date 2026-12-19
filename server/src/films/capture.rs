@@ -1,12 +1,11 @@
-//! Capture ingest: the extension submits a film's metadata, its poster address
+//! Capture ingest: the extension submits a film's metadata, its poster image
 //! and German subtitle cues; the cues become sentences through the NLP
-//! service, the poster is downloaded, and the film, its genres, its sentences
-//! and its poster replace what an earlier capture stored.
+//! service, and the film, its genres, its sentences and its poster replace
+//! what an earlier capture stored.
 
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
-use url::Url;
 use uuid::Uuid;
 
 use crate::db::DbConn;
@@ -14,7 +13,7 @@ use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
 use crate::nlp::{self, Nlp};
-use crate::posters::Posters;
+use crate::posters::{Poster, PosterPayload, Posters};
 
 use super::store;
 
@@ -32,7 +31,7 @@ pub struct Payload {
     duration_seconds: Option<i32>,
     #[serde(default)]
     genres: Vec<String>,
-    poster_url: Option<String>,
+    poster: Option<PosterPayload>,
     #[serde(default)]
     cues: Vec<Cue>,
 }
@@ -56,8 +55,7 @@ pub struct Capture {
     pub duration_seconds: Option<i32>,
     /// Trimmed, without duplicates, in the order RTL+ shows them.
     pub genres: Vec<String>,
-    /// Whether it is on the image host is checked against the configuration.
-    poster_url: Option<Url>,
+    poster: Option<Poster>,
     /// In film order.
     cues: Vec<Cue>,
 }
@@ -74,16 +72,15 @@ pub struct SentenceRow {
 pub struct Captured {
     film_id: Uuid,
     sentence_count: usize,
-    /// False when the capture had no poster or its download failed; the film
-    /// is saved either way, keeping a poster an earlier capture stored.
+    /// False when the capture had no poster or writing it failed; the film is
+    /// saved either way, keeping a poster an earlier capture stored.
     poster_saved: bool,
 }
 
-const INVALID_POSTER_URL: &str = "The poster must be an HTTPS address on the RTL+ image host";
-
-/// The extension key is checked before the body is read. The NLP call and the
-/// poster download come before the transaction, so a failure there saves
-/// nothing. A poster the transaction replaced is removed after the commit.
+/// The extension key is checked before the body is read. The NLP call comes
+/// before the transaction, so a failure there saves nothing. The poster file
+/// is written before the transaction and the one it replaced is removed after
+/// the commit, so the stored path always names a complete file.
 pub async fn capture(
     _: ExtensionKeyHolder,
     State(nlp): State<Nlp>,
@@ -91,21 +88,16 @@ pub async fn capture(
     DbConn(mut conn): DbConn,
     extract::Json(payload): extract::Json<Payload>,
 ) -> Result<Json<Captured>, AppError> {
-    let capture = Capture::try_from(payload).map_err(AppError::Invalid)?;
-    if let Some(url) = &capture.poster_url
-        && !posters.accepts(url)
-    {
-        return Err(AppError::Invalid(INVALID_POSTER_URL));
-    }
+    let mut capture = Capture::try_from(payload).map_err(AppError::Invalid)?;
     let cue_texts: Vec<&str> = capture.cues.iter().map(|cue| cue.text.as_str()).collect();
     let sentences = nlp
         .sentences(&cue_texts)
         .await
         .map_err(|error| AppError::SentencesUnavailable(error.into()))?;
     let rows = sentence_rows(&capture.cues, sentences)?;
-    let poster = match &capture.poster_url {
-        Some(url) => posters
-            .download(capture.program_id, url)
+    let poster = match capture.poster.take() {
+        Some(poster) => posters
+            .save(capture.program_id, poster)
             .await
             .inspect_err(|error| {
                 tracing::warn!(%error, program_id = capture.program_id, "poster not saved");
@@ -164,9 +156,7 @@ impl TryFrom<Payload> for Capture {
                 seconds => seconds,
             },
             genres,
-            poster_url: non_blank(payload.poster_url)
-                .map(|url| Url::parse(&url).map_err(|_| INVALID_POSTER_URL))
-                .transpose()?,
+            poster: payload.poster.map(Poster::try_from).transpose()?,
             cues: payload.cues,
         })
     }

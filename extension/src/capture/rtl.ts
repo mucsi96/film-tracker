@@ -25,11 +25,15 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 export type Cue = { startMs: number; endMs: number; text: string };
 
-/** A capture as `POST /api/extension/films` takes it. */
-export type Capture = FilmMetadata & {
+/** A poster image as the API takes it: its content type and its bytes in base64. */
+export type Poster = { contentType: "image/jpeg"; data: string };
+
+/** A capture as `POST /api/extension/films` takes it: the poster's image instead of its address. */
+export type Capture = Omit<FilmMetadata, "posterUrl"> & {
   kind: "film";
   programId: number;
   url: string;
+  poster?: Poster;
   cues: Cue[];
 };
 
@@ -260,13 +264,19 @@ function segmentTimes(template: Element): number[] | null {
 }
 
 /**
- * Builds the capture to submit: the film and every cue once, ordered by start then end. Segments
- * overlap at their edges, so the same cue can arrive more than once.
+ * Builds the capture to submit: the film, its poster when there is one, and every cue once,
+ * ordered by start then end. Segments overlap at their edges, so the same cue can arrive more than
+ * once.
  */
-export function capturePayload(page: PlayerUrl, metadata: FilmMetadata, segments: Cue[][]): Capture {
+export function capturePayload(
+  page: PlayerUrl,
+  { posterUrl: _, ...metadata }: FilmMetadata,
+  segments: Cue[][],
+  poster?: Poster,
+): Capture {
   const unique = new Map(segments.flat().map((cue) => [`${cue.startMs}:${cue.endMs}:${cue.text}`, cue]));
   const cues = [...unique.values()].sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs);
-  return { kind: "film", programId: page.programId, url: page.url, ...metadata, cues };
+  return { kind: "film", programId: page.programId, url: page.url, ...metadata, ...(poster && { poster }), cues };
 }
 
 function parseJson(source: string): unknown {
