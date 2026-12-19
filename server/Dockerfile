@@ -6,6 +6,7 @@ RUN cargo build --release --locked
 
 FROM gcr.io/distroless/cc-debian12:nonroot
 LABEL org.opencontainers.image.source="https://github.com/mucsi96/film-tracker"
+LABEL org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"
 WORKDIR /app
 COPY --from=build /src/target/release/film-tracker-server /app/film-tracker-server
 EXPOSE 8080

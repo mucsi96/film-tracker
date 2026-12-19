@@ -1,4 +1,5 @@
-// Builds the unpacked extension into dist/: the manifest, the options page and three bundles.
+// Builds the unpacked extension into dist/: the manifest, the options page, three bundles and the
+// license, which the release zip has to carry.
 import { cp, rm } from "node:fs/promises";
 import { build } from "esbuild";
 
@@ -21,3 +22,4 @@ await build({
 });
 await cp("manifest.json", "dist/manifest.json");
 await cp("src/options/options.html", "dist/options.html");
+await cp("../LICENSE", "dist/LICENSE.md");

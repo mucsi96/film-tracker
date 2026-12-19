@@ -58,3 +58,9 @@ German subtitles.
 Download the zip of the newer `extension-<N>` release, replace the contents of the folder with it,
 and click the reload button on the Film Tracker card in `chrome://extensions`. The API address and
 the key are kept.
+
+## License
+
+Film Tracker is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is meant only
+for personal, non-commercial learning, with your own RTL+ subscription. Film Tracker is not affiliated
+with or endorsed by RTL+, and using RTL+ stays subject to RTL+'s own terms of use.
