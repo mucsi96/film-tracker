@@ -54,9 +54,18 @@ test.describe("film list", () => {
     await page.goto("/");
 
     const dune = page.getByRole("row", { name: /Dune/ });
-    await expect(dune.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 40);
+    const poster = dune.getByRole("img", { name: "Poster", exact: true });
+    await expect(poster).toHaveJSProperty("naturalWidth", 40);
     await expect(dune.getByRole("img", { name: "No poster" })).toHaveCount(0);
-    await expect(page.getByRole("row", { name: /16 Blocks/ }).getByRole("img", { name: "No poster" })).toBeVisible();
+    const placeholderIcon = page.getByRole("row", { name: /16 Blocks/ }).getByRole("img", { name: "No poster" });
+    await expect(placeholderIcon).toBeVisible();
+
+    // 192 px wide at the key art's 1200 × 630 ratio, whatever the image's own size.
+    // The placeholder's accessible image is its icon; the box around it has the size.
+    for (const box of [await poster.boundingBox(), await placeholderIcon.locator("..").boundingBox()]) {
+      expect(box?.width).toBeCloseTo(192, 0);
+      expect(Math.abs((box?.height ?? 0) - 100.8)).toBeLessThanOrEqual(1);
+    }
   });
 
   test("shows the placeholder when a poster cannot be loaded", async ({ page }) => {
