@@ -290,11 +290,22 @@ say why a film has no cast.
 Alternative considered: a background job queue for the poster and the cast. It adds state, retries
 and moving parts for no user benefit at this scale, and a re-capture already retries both.
 
-TMDB matching is a pure function from a film to a list of search queries, plus a thin HTTP client:
-- query 1 is `GET /3/search/movie?query=<title>&year=<year>&language=de-DE`;
-- query 2, only when the title contains " - ", uses the part before it;
+TMDB matching is two pure functions, the search titles and the choice among the results, plus a thin
+HTTP client:
+- search 1 is `GET /3/search/movie?query=<title>&language=de-DE`, without `year`;
+- search 2, only when search 1 picks no movie and the title contains " - ", uses the part before it;
+- from each search's results the choice takes the movie whose `title` (German) or `original_title`
+  equals the searched title, compared in lower case with punctuation and spacing ignored, and
+  released nearest the film's year (TMDB's order breaks a tie). Without such a movie it takes the
+  first result, only when its `release_date` year is at most one year from the film's year. A result
+  without a release date is never taken by year;
 - then `GET /3/movie/{id}/credits` and the first 5 cast members by `order`, each with its person `id`
   and `name`.
+
+The year is not a search filter. TMDB's `year` keeps only movies with a release in that year, and
+RTL+ often gives a different year (the German TV premiere, or a year off): in a check of 36 RTL+
+films, the year filter missed 2 films and matched 1 wrong one ("Jumper", 2007 on RTL+, 2008 on TMDB,
+matched an unrelated 2007 film), and the choice above matched all 36.
 
 ### Subtitles to sentences
 
@@ -426,7 +437,9 @@ one-task-per-PR gate meaningful.
 - [The `hostPath` folder is root-owned, but the API runs as UID 65532 with a read-only root
   filesystem] → p07 must create `/data/film-tracker` owned by 65532:65532. `fsGroup` does not apply to `hostPath`. The deploy task checks this
   with a write at startup: `/healthz` fails if the storage directory is not writable.
-- [TMDB picks the wrong movie for generic German titles] → The year narrows the search. A wrong match
+- [TMDB picks the wrong movie for generic German titles] → An equal title is preferred, nearest in
+  year, and a result with another title is taken only from a year at most one apart. A film missing
+  from TMDB but sharing its title with an older movie still gets that movie's cast. A wrong match
   only affects the cast, and the TMDB id is stored so a manual correction feature can be added later.
 - [Subtitle segment URLs expire or need the session] → Segments are fetched in the page, inside the
   owner's own session, right after playback, the same way as the proven script.

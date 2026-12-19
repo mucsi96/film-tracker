@@ -18,6 +18,8 @@ else
   nlp_build=$!
   podman build -t localhost/film-tracker-mock-rtl:test "$PROJECT_DIR/test/mock_rtl" &
   mock_rtl_build=$!
+  podman build -t localhost/film-tracker-mock-tmdb:test "$PROJECT_DIR/test/mock_tmdb" &
+  mock_tmdb_build=$!
   (cd "$PROJECT_DIR/client" && npm ci && npm run build) &
   client_build=$!
   # Not part of the pod: the extension tests load it into their browser.
@@ -26,6 +28,7 @@ else
   wait "$server_build"
   wait "$nlp_build"
   wait "$mock_rtl_build"
+  wait "$mock_tmdb_build"
   wait "$client_build"
   wait "$extension_build"
 fi

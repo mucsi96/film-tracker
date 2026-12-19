@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use film_tracker_server::{
     AppState, app, auth::Auth, config::Config, db, nlp::Nlp, posters::Posters, storage::Storage,
+    tmdb::Tmdb,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -70,6 +71,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         posters: Posters::new(config.storage_directory.clone()),
         storage: Storage::new(config.storage_directory),
         nlp: Nlp::new(&config.nlp_url)?,
+        tmdb: Tmdb::new(config.tmdb_base_url, config.tmdb_api_key)?,
     };
     let app = app(state).layer(
         TraceLayer::new_for_http()

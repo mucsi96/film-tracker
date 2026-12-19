@@ -66,9 +66,10 @@ test/
   auth.ts                # real access token from the mock OIDC provider, signIn()/signOut()
   app.ts                 # tableData()
   rtl.ts                 # the RTL+ mock: its address for an RTL+ URL, reset, the requests it saw
+  tmdb.ts                # the TMDB mock: reset, failing, answering late, a changed cast
   tests/<feature>.ui.test.ts   # one file per feature or page
   tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")
-  test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/ (mock_rtl/)
+  test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/ (mock_rtl/, mock_tmdb/)
 ```
 
 `npm test` runs `test:api` (`vitest run`), then `test:ui` (`playwright test`). Both share the pod's

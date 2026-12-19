@@ -8,9 +8,11 @@ Adds the main cast to captured films, which RTL+ does not provide, by matching e
 
 ### Requirement: Film is matched on TMDB
 
-After a film is saved, the API SHALL search TMDB for a movie with the film's title in German, using
-the release year. If that finds nothing and the title contains " - ", it SHALL search
-again with the part before " - ". It SHALL take the first result.
+After a film is saved, the API SHALL search TMDB movies by the film's German title, not limited to a
+year. It SHALL pick the result whose German or original title equals the title, ignoring case and
+punctuation, released nearest the film's year; else the first result, only if released at most a
+year from the film's year. If none is picked and the title contains " - ", it SHALL search again
+with the part before " - ".
 
 #### Scenario: Match by title and year
 
@@ -18,11 +20,39 @@ again with the part before " - ". It SHALL take the first result.
 - **WHEN** the cast is looked up
 - **THEN** the film is linked to the TMDB movie "16 Blocks" (2006)
 
+#### Scenario: Same title, nearest year
+
+- **GIVEN** a captured film "Karate Kid" from 2010, and TMDB movies "Karate Kid" from 1984 and 2010
+- **WHEN** the cast is looked up
+- **THEN** the film is linked to the TMDB movie "Karate Kid" (2010)
+
+#### Scenario: RTL+ and TMDB disagree on the year
+
+- **GIVEN** a captured film "Traumfrauen" from 2018, which TMDB lists as "Traumfrauen" from 2015
+- **WHEN** the cast is looked up
+- **THEN** the film is linked to the TMDB movie "Traumfrauen" (2015)
+
+#### Scenario: First result with another title from a close year
+
+- **GIVEN** a captured film "Wach auf, es ist Weihnachten!" from 2022, and TMDB's first result for
+  that title is "Angelo! - Wach auf, es ist Weihnachten!" from 2021
+- **WHEN** the cast is looked up
+- **THEN** the film is linked to that TMDB movie
+
+#### Scenario: First result with another title from a distant year
+
+- **GIVEN** a captured film "Nachtzug" from 2021, and TMDB's only result for that title is
+  "Der Nachtzug nach Lissabon" from 2013
+- **WHEN** the cast is looked up
+- **THEN** the film is not linked to a TMDB movie
+
 #### Scenario: Match by shortened title
 
-- **GIVEN** a captured film "The Royal Nanny - Ein königlicher Geheimauftrag" with no exact TMDB match
+- **GIVEN** a captured film "The Royal Nanny - Ein königlicher Geheimauftrag" from 2022, and no TMDB
+  movie with that title
 - **WHEN** the cast is looked up
-- **THEN** TMDB is searched again for "The Royal Nanny" and the first result is linked
+- **THEN** TMDB is searched again for "The Royal Nanny" and the TMDB movie "The Royal Nanny" (2022)
+  is linked
 
 ### Requirement: Main cast is stored
 

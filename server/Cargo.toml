@@ -22,7 +22,7 @@ serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 thiserror = "2"
 time = { version = "0.3", features = ["serde-well-known"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tower-sec-fetch = "0.2"
 tracing = "0.1"

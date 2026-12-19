@@ -40,6 +40,7 @@ updates:
       - /server
       - /nlp
       - /test/mock_rtl
+      - /test/mock_tmdb
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
   - package-ecosystem: docker
