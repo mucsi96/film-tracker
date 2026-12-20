@@ -12,7 +12,8 @@ German words a viewer must know to understand 95% and 98% of the words spoken in
 Scoring SHALL count each word of the film's subtitle sentences once per occurrence, as its lowercase
 dictionary form (lemma). Function words SHALL count. Proper nouns, numbers, punctuation, symbols and
 tokens without a letter SHALL NOT count. A separable verb whose particle stands apart SHALL count once,
-as the whole verb.
+as the whole verb. Each counted word SHALL keep how it is written, in lowercase, for ranking a lemma
+that is not on the frequency list.
 
 #### Scenario: Inflected forms count as their lemma
 
@@ -33,6 +34,13 @@ as the whole verb.
 - **WHEN** the film is scored
 - **THEN** the counted words are "kommen", "um" and "uhr"
 
+#### Scenario: Counted words keep how they are written
+
+- **GIVEN** the sentence "Hast du die Rosen im Wintergarten gegossen?"
+- **WHEN** the film is scored
+- **THEN** the counted words are written "hast", "du", "die", "rosen", "im", "wintergarten" and
+  "gegossen"
+
 #### Scenario: Repeated words count every time
 
 - **GIVEN** the sentences "Wir gehen." and "Wir gehen."
@@ -43,8 +51,7 @@ as the whole verb.
 
 Each counted lemma SHALL be ranked by a German lemma frequency list from film and TV subtitles
 (wordhoard v0.1.0, from OpenSubtitles). Rank 1 is the most frequent lemma. A
-lemma listed with several parts of speech SHALL take its best rank. A lemma that is not on the list
-SHALL rank below every listed lemma.
+lemma listed with several parts of speech SHALL take its best rank.
 
 #### Scenario: Listed lemma
 
@@ -57,21 +64,58 @@ SHALL rank below every listed lemma.
 - **WHEN** "anfangen" is ranked
 - **THEN** its rank is 472
 
-#### Scenario: Lemma not on the list
+### Requirement: A lemma the list lacks is ranked by its written form
 
-- **WHEN** a lemma the list does not contain is ranked
+When a counted word's lemma is not on the list, the word SHALL take the best rank of the listed lemmas
+that have the word, as written and ignoring case, among their word forms. A word whose lemma and
+written form are both not on the list SHALL rank below every listed lemma, at 69,878.
+
+#### Scenario: Wrong lemma, listed word form
+
+- **GIVEN** the word "hast" is counted with the lemma "hast", which the list does not contain
+- **AND** the list has "hast" among the forms of "haben" (rank 8)
+- **WHEN** the word is ranked
+- **THEN** its rank is 8
+
+#### Scenario: Word form of several lemmas
+
+- **GIVEN** the word "gedacht" is counted with the lemma "gedacht", which the list does not contain
+- **AND** the list has "gedacht" among the forms of "denken" (rank 77) and of "gedenken" (rank 5,147)
+- **WHEN** the word is ranked
+- **THEN** its rank is 77
+
+#### Scenario: A listed lemma wins over the word form
+
+- **GIVEN** the word "gehört" is counted with the lemma "gehören" (rank 170)
+- **AND** the list has "gehört" among the forms of "hören" (rank 96)
+- **WHEN** the word is ranked
+- **THEN** its rank is 170
+
+#### Scenario: Neither lemma nor word form on the list
+
+- **WHEN** a word is ranked whose lemma and written form the list does not contain
 - **THEN** it ranks below the list's last lemma, at 69,878
 
 ### Requirement: Frequency list is loaded when the API starts
 
-When the API starts and finds no frequency list stored, it SHALL download the pinned wordhoard release,
-check that it is that release, and store its list before it answers any request. When a list is already stored, it SHALL keep that list unchanged.
+When the API starts and finds the frequency list's lemmas or its word forms not stored, it SHALL
+download the pinned wordhoard release, check that it is that release, and store what is missing before
+it answers any request. What is already stored SHALL stay unchanged.
 
 #### Scenario: First start
 
 - **GIVEN** no frequency list is stored
 - **WHEN** the API starts
-- **THEN** the list's 66,820 lemmas are stored before the API reports itself healthy
+- **THEN** the list's 66,820 lemmas and 135,690 word forms are stored before the API reports itself
+  healthy
+
+#### Scenario: Start with lemmas stored but no word forms
+
+- **GIVEN** the lemmas are stored but the word forms are not, as after a start from before word forms
+  were stored
+- **WHEN** the API starts
+- **THEN** the 135,690 word forms are stored before the API reports itself healthy
+- **AND** the stored lemmas are left as they are
 
 #### Scenario: Later start
 
