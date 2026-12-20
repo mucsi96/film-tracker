@@ -9,6 +9,13 @@
   `nlp/tests/` for each spec example ("Wir gingen nach Hause.", "Er fängt gerade an.", "Anna kommt um 8
   Uhr!", a repeated sentence). The existing sentence tests and the e2e suite must pass unchanged,
   because the API ignores the new field.
+- [ ] 1.2 Return each counted word's written form from `/sentences`. Make `nlp/lemmas.py` give each
+  counted token's lowercased text next to its lemma (the head verb's text for a rejoined separable
+  verb), and add `forms: list[str]`, parallel to `lemmas`, to `SentenceOut`. Verify with pytest cases
+  for "Hast du die Rosen im Wintergarten gegossen?" (forms "hast", "du", "die", "rosen", "im",
+  "wintergarten", "gegossen") and "Er fängt gerade an." (forms "er", "fängt", "gerade"), and that
+  `forms` and `lemmas` have the same length in every sentence. The existing tests and the e2e suite
+  pass unchanged, because the API ignores the new field.
 
 ## 2. Language level in the film list
 
@@ -37,7 +44,21 @@
   - Verify with `cargo test` unit tests for the spec's worked example (95 × rank 1, 3 × 2,959,
     2 × 7,537 → 1 and 2,959), for more than 2% beyond the list (→ 69,878) and for no tokens (→ none).
     The e2e suite stays green.
-- [ ] 2.3 Show the language level in the film list.
+- [ ] 2.3 Rank a word by its written form when its lemma is not on the list.
+  - Add the migration for `word_forms` and update `schema.rs`.
+  - The loader builds the best rank per lowercased form from the `forms` column, rejects a malformed
+    form entry, and when either table is empty inserts both with `ON CONFLICT DO NOTHING`.
+  - Make `resetState` in `test/db.ts` keep `word_forms`.
+  - Add `forms` to `nlp::Sentence`. In `language_level.rs`, add the pure `rank` (lemma, else form,
+    else `BEYOND_LIST`), and rank the forms of words whose lemma is missing with one `word_forms`
+    query.
+  - Verify with `cargo test` unit tests for the spec's examples ("hast" → 8, "gedacht" → 77, "gehört"
+    with lemma "gehören" → 170, neither listed → 69,878) and for forms parsing (best rank across lemmas,
+    lowercased, malformed entry rejected). After `scripts/pod_up.sh` the table holds 135,690 rows with
+    `hast` = 8. Emptying `word_forms` and restarting the API loads only the forms and leaves
+    `word_frequencies` unchanged. After the e2e capture, "Der Wintergarten" scores 28,317 for both
+    scores instead of 69,878. The e2e suite stays green.
+- [ ] 2.4 Show the language level in the film list.
   - Add `cefr_level` with the band edges from design.md.
   - `LIST_SQL` and `Film` return `vocabulary95`, `vocabulary98` and `cefrLevel`.
   - The web app gets a "Language level" column after Duration. It shows "<level> · 98% at <n> words",

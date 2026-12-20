@@ -14,10 +14,12 @@ the film list.
   to understand 95% and 98% of the film's running words.
 - The NLP service also returns the lemmas of each sentence from the parse it already does. It counts
   every content and function word, rejoins separable verbs ("fängt … an" -> "anfangen"), and leaves out
-  proper nouns, numbers and punctuation.
+  proper nouns, numbers and punctuation. It also returns how each counted word is written.
 - The API ranks words with a German lemma frequency list from wordhoard (OpenSubtitles frequencies,
-  CC BY-SA 4.0). It is not committed to the repo. When the API starts and its table is empty, it
-  downloads the pinned release and stores the list in the database.
+  CC BY-SA 4.0). It is not committed to the repo. When the API starts and its tables are empty, it
+  downloads the pinned release and stores the list's lemmas and word forms in the database.
+- When spaCy gives a lemma the list lacks ("hast" for "haben"), the word is ranked by its written form
+  among the list's word forms, so a lemmatizer error does not count as a word beyond the list.
 - Films get two new columns, `vocabulary_95` and `vocabulary_98`. A capture or re-capture sets them in the
   same transaction as its sentences.
 - The film list API returns both numbers and a CEFR level derived from `vocabulary_98` using wordhoard's
@@ -42,13 +44,13 @@ the film list.
 
 ## Impact
 
-- **NLP service** (`nlp/`): the `/sentences` response gains each sentence's lemmas. This is additive, so
-  the API from before this change still accepts the response.
-- **API** (`server/`): a migration adds the `word_frequencies` table and two nullable columns on `films`.
-  Startup downloads and stores the list when the table is empty. Capture scores the
+- **NLP service** (`nlp/`): the `/sentences` response gains each sentence's lemmas and their written
+  forms. This is additive, so the API from before this change still accepts the response.
+- **API** (`server/`): migrations add the `word_frequencies` and `word_forms` tables and two nullable
+  columns on `films`. Startup downloads and stores the list when a table is empty. Capture scores the
   film. The list response gains `vocabulary95`, `vocabulary98` and `cefrLevel`.
 - **Web app** (`client/`): a new column in the film table.
-- **Tests** (`test/`): `resetState` keeps the reference word list, and `createFilm` can arrange scores.
+- **Tests** (`test/`): `resetState` keeps the reference word list and word forms, and `createFilm` can arrange scores.
   There are UI tests for the column and for a capture.
 - **Licensing**: the list is CC BY-SA 4.0, so the README credits it.
 - **Runtime dependency**: the API's first start against an empty database needs GitHub's release
