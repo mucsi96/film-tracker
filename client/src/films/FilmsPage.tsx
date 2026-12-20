@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { useFilms, useGenres, type Film } from "./api"
-import { useFilmFilters, type FilmFilters } from "./filters"
+import { sorts, useFilmFilters, type FilmFilters, type Sort } from "./filters"
 
 export function FilmsPage() {
   const [filters, setFilters] = useFilmFilters()
@@ -37,7 +37,7 @@ export function FilmsPage() {
       <Toolbar filters={filters} onChange={setFilters} />
       <FilmList
         filters={filters}
-        onClear={() => setFilters({ q: "", genre: "" })}
+        onClear={() => setFilters({ ...filters, q: "", genre: "" })}
       />
     </div>
   )
@@ -73,8 +73,28 @@ function Toolbar({
           </NativeSelectOption>
         ))}
       </NativeSelect>
+      <NativeSelect
+        aria-label="Sort"
+        className="min-w-48"
+        value={filters.sort}
+        onChange={(event) =>
+          onChange({ ...filters, sort: event.target.value as Sort })
+        }
+      >
+        {sorts.map((sort) => (
+          <NativeSelectOption key={sort} value={sort}>
+            {sortLabels[sort]}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
     </div>
   )
+}
+
+const sortLabels: Record<Sort, string> = {
+  captured: "Recently captured",
+  easiest: "Easiest first",
+  hardest: "Hardest first",
 }
 
 /** How long typing has to pause before the search runs. */

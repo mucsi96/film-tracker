@@ -44,18 +44,21 @@ const CAPTURE_BODY_LIMIT: usize = 5 * 1024 * 1024;
 struct ListQuery {
     q: Option<String>,
     genre: Option<String>,
+    /// An unknown sort, or an empty one, is a bad request.
+    #[serde(default)]
+    sort: store::Sort,
 }
 
 async fn list(
     _: ReadFilms,
     DbConn(mut conn): DbConn,
-    Query(ListQuery { q, genre }): Query<ListQuery>,
+    Query(ListQuery { q, genre, sort }): Query<ListQuery>,
 ) -> Result<Json<Vec<Film>>, AppError> {
     let filter = store::Filter {
         text: non_blank(q),
         genre: non_blank(genre),
     };
-    let films = store::list(&mut conn, &filter).await?;
+    let films = store::list(&mut conn, &filter, sort).await?;
     Ok(Json(films))
 }
 
