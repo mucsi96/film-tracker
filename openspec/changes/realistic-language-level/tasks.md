@@ -32,7 +32,7 @@
   `films/api.ts` doc comment. Update `test/tests/films.ui.test.ts` (drop the beyond-the-list test),
   `films.api.test.ts` (3,900 / 12,000 → B1) and the level pattern in `film-capture.ui.test.ts`, and verify
   `cargo test` and the e2e suite pass.
-- [ ] 3.3 Add a Diesel migration that sets `vocabulary_95` and `vocabulary_98` to NULL on every film, with
+- [x] 3.3 Add a Diesel migration that sets `vocabulary_95` and `vocabulary_98` to NULL on every film, with
   a `down.sql` that does nothing, and verify that the API starts in the test pod and the e2e suite passes.
 
 ## Workflow follow-up
