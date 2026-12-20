@@ -94,6 +94,19 @@ def test_dialogue_cue_with_speaker_dashes(nlp):
     ]
 
 
+def test_speaker_dashes_without_a_space(nlp):
+    assert split(nlp, ["-Guten Morgen. -Morgen, Eder."]) == [
+        Sentence("Guten Morgen.", first_cue=0, last_cue=0),
+        Sentence("Morgen, Eder.", first_cue=0, last_cue=0),
+    ]
+
+
+def test_hyphen_inside_a_word(nlp):
+    assert texts(split(nlp, ["Du bist kein Glitzer-Eichhörnchen."])) == [
+        "Du bist kein Glitzer-Eichhörnchen."
+    ]
+
+
 def test_en_dash_speaker_and_speaker_at_the_start_of_a_cue(nlp):
     assert texts(split(nlp, ["Kommst du mit", "– Nein, ich bleibe hier."])) == [
         "Kommst du mit",
