@@ -43,7 +43,7 @@ export async function resetState(): Promise<void> {
   const { rows } = await pool.query<{ table_name: string }>(
     `SELECT table_name FROM information_schema.tables
      WHERE table_schema = 'film_tracker'
-       AND table_name NOT IN ('__diesel_schema_migrations', 'word_frequencies')`,
+       AND table_name NOT IN ('__diesel_schema_migrations', 'word_frequencies', 'word_forms')`,
   );
   if (rows.length > 0) {
     const tables = rows.map(({ table_name }) => `film_tracker."${table_name}"`).join(", ");

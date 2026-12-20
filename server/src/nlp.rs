@@ -16,6 +16,8 @@ pub struct Sentence {
     /// The sentence's counted words as lowercase lemmas, in order, with
     /// repeats: no names, numbers or punctuation, separable verbs rejoined.
     pub lemmas: Vec<String>,
+    /// How each of `lemmas` is written, lowercased, at the same index.
+    pub forms: Vec<String>,
 }
 
 #[derive(Clone)]

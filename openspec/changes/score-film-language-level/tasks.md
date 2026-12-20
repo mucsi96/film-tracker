@@ -44,7 +44,7 @@
   - Verify with `cargo test` unit tests for the spec's worked example (95 × rank 1, 3 × 2,959,
     2 × 7,537 → 1 and 2,959), for more than 2% beyond the list (→ 69,878) and for no tokens (→ none).
     The e2e suite stays green.
-- [ ] 2.3 Rank a word by its written form when its lemma is not on the list.
+- [x] 2.3 Rank a word by its written form when its lemma is not on the list.
   - Add the migration for `word_forms` and update `schema.rs`.
   - The loader builds the best rank per lowercased form from the `forms` column, rejects a malformed
     form entry, and when either table is empty inserts both with `ON CONFLICT DO NOTHING`.

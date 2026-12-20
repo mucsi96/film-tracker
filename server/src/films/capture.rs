@@ -14,7 +14,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
-use crate::language_level;
+use crate::language_level::{self, Word};
 use crate::nlp::{self, Nlp};
 use crate::posters::{Poster, PosterPayload, Posters};
 use crate::tmdb::Tmdb;
@@ -102,11 +102,12 @@ pub async fn capture(
         .sentences(&cue_texts)
         .await
         .map_err(|error| AppError::SentencesUnavailable(error.into()))?;
-    let lemmas: Vec<&str> = sentences
+    let words: Vec<Word> = sentences
         .iter()
-        .flat_map(|sentence| sentence.lemmas.iter().map(String::as_str))
+        .flat_map(|sentence| sentence.lemmas.iter().zip(&sentence.forms))
+        .map(|(lemma, form)| Word { lemma, form })
         .collect();
-    let coverage = language_level::score(&mut conn, &lemmas).await?;
+    let coverage = language_level::score(&mut conn, &words).await?;
     let rows = sentence_rows(&capture.cues, sentences)?;
     let poster = match capture.poster.take() {
         Some(poster) => posters

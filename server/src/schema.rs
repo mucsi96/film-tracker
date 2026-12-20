@@ -71,6 +71,13 @@ pub mod film_tracker {
     }
 
     diesel::table! {
+        film_tracker.word_forms (form) {
+            form -> Text,
+            rank -> Int4,
+        }
+    }
+
+    diesel::table! {
         film_tracker.word_frequencies (lemma) {
             lemma -> Text,
             rank -> Int4,
@@ -91,6 +98,7 @@ pub mod film_tracker {
         film_sentences,
         films,
         genres,
+        word_forms,
         word_frequencies,
     );
 }
