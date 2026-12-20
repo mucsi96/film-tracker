@@ -19,7 +19,7 @@
 
 ## 3. Rank words and derive the level realistically
 
-- [ ] 3.1 In `server/src/language_level.rs`, make `rank` return the better of the lemma's and the form's
+- [x] 3.1 In `server/src/language_level.rs`, make `rank` return the better of the lemma's and the form's
   rank, or `None` when the list has neither, look up the forms of all words in `score`, and leave
   unranked words out of `coverage`. Remove `BEYOND_LIST` and the loader's check on it. Replace the ranking
   unit tests with the language-level scenarios ("Wrong lemma, listed word form", "Rare wrong lemma, common
