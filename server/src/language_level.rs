@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use diesel::{ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::db::DbPool;
@@ -194,6 +195,35 @@ pub fn coverage(ranks: impl Iterator<Item = i32>) -> Option<Coverage> {
         vocabulary_95: at_percent(95),
         vocabulary_98: at_percent(98),
     })
+}
+
+/// A CEFR level, as wordhoard's frequency calibration estimates it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Cefr {
+    A1,
+    A2,
+    B1,
+    B2,
+    C1,
+    C2,
+}
+
+/// The highest 98% score of each level below C2, from wordhoard's frequency
+/// bands.
+const CEFR_BANDS: [(i32, Cefr); 5] = [
+    (1_368, Cefr::A1),
+    (2_610, Cefr::A2),
+    (4_623, Cefr::B1),
+    (9_244, Cefr::B2),
+    (18_488, Cefr::C1),
+];
+
+/// The level of a film whose 98% score is `vocabulary_98`.
+pub fn cefr_level(vocabulary_98: i32) -> Cefr {
+    CEFR_BANDS
+        .iter()
+        .find(|(upper_edge, _)| vocabulary_98 <= *upper_edge)
+        .map_or(Cefr::C2, |(_, level)| *level)
 }
 
 async fn download() -> Result<Vec<u8>, AppError> {
@@ -481,5 +511,22 @@ mod tests {
     #[test]
     fn no_words_give_no_coverage() {
         assert_eq!(coverage(std::iter::empty()), None);
+    }
+
+    #[test]
+    fn a_band_ends_at_its_upper_edge() {
+        assert_eq!(cefr_level(1_368), Cefr::A1);
+        assert_eq!(cefr_level(1_369), Cefr::A2);
+        assert_eq!(cefr_level(2_610), Cefr::A2);
+    }
+
+    #[test]
+    fn a_score_inside_a_band_takes_its_level() {
+        assert_eq!(cefr_level(3_900), Cefr::B1);
+    }
+
+    #[test]
+    fn a_score_beyond_the_list_is_c2() {
+        assert_eq!(cefr_level(BEYOND_LIST), Cefr::C2);
     }
 }

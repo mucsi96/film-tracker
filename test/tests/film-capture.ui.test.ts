@@ -26,6 +26,11 @@ const key = "extension-test-key";
 /** The top 5 of the mock TMDB's movie for "Der Wintergarten", in billing order. */
 const wintergartenCast = "Lotte Winter, Rosa Gärtner, Paul Gießkanne, Mia Glashaus, Jonas Beet";
 const noCastFound = "No cast found on TMDB.";
+/**
+ * Any scored film's language level. The exact scores depend on the spaCy
+ * model, so the server's unit tests cover them.
+ */
+const languageLevel = expect.stringMatching(/^(A1|A2|B1|B2|C1|C2) · 98% (at [\d,]+ words|beyond the word list)$/);
 
 const message = (page: Page) => page.getByRole("status");
 const error = (page: Page) => page.getByRole("alert");
@@ -78,6 +83,7 @@ test.describe("capturing from the extension", () => {
           Year: "2024",
           Genres: "Romantik, Drama",
           Duration: "3 min",
+          "Language level": languageLevel,
           Cast: wintergartenCast,
           Description: "Der Wintergarten: eine ausgedachte Geschichte für die Tests.",
         },
@@ -90,6 +96,16 @@ test.describe("capturing from the extension", () => {
       { startMs: 130000, endMs: 132000, text: "Bis morgen." },
     ]);
     await expect(page.getByRole("img", { name: "Poster", exact: true })).toHaveJSProperty("naturalWidth", 40);
+  });
+
+  test("scores the film and shows its language level", async ({ page, extension }) => {
+    await play(page, players.film);
+
+    await extension.clickAction(page);
+
+    await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
+    await page.goto("/");
+    await expect.poll(async () => (await tableData(page.getByRole("table")))[0]?.["Language level"]).toEqual(languageLevel);
   });
 
   test("stores the program's key art as the poster, not a still from the film", async ({ page, extension }) => {
@@ -147,6 +163,7 @@ test.describe("capturing from the extension", () => {
             Year: "2024",
             Genres: "Drama, Musik",
             Duration: "3 min",
+            "Language level": languageLevel,
             // TMDB has no movie with the new title.
             Cast: noCastFound,
             Description: "Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests.",

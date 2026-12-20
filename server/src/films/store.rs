@@ -13,7 +13,7 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use super::capture::{Capture, SentenceRow};
-use crate::language_level::Coverage;
+use crate::language_level::{Cefr, Coverage, cefr_level};
 use crate::posters;
 use crate::schema::film_tracker::{
     actors, film_actors, film_genres, film_sentences, films, genres,
@@ -28,6 +28,8 @@ pub struct Film {
     row: FilmListRow,
     /// Where the web app loads the poster from; a new poster gets a new URL.
     poster_url: Option<String>,
+    /// Derived from the 98% score; `None` for an unscored film.
+    cefr_level: Option<Cefr>,
 }
 
 #[derive(QueryableByName, Serialize)]
@@ -53,6 +55,11 @@ struct FilmListRow {
     poster_path: Option<String>,
     #[diesel(sql_type = Text)]
     cast_lookup: CastLookup,
+    /// The film's lexical coverage scores; both `None` for an unscored film.
+    #[diesel(sql_type = Nullable<Integer>)]
+    vocabulary_95: Option<i32>,
+    #[diesel(sql_type = Nullable<Integer>)]
+    vocabulary_98: Option<i32>,
 }
 
 /// The outcome of a film's latest TMDB cast lookup.
@@ -97,7 +104,12 @@ impl From<FilmListRow> for Film {
             .poster_path
             .as_deref()
             .map(|path| format!("/api/films/{}/poster?v={}", row.id, posters::version(path)));
-        Self { row, poster_url }
+        let cefr_level = row.vocabulary_98.map(cefr_level);
+        Self {
+            row,
+            poster_url,
+            cefr_level,
+        }
     }
 }
 
@@ -111,6 +123,7 @@ pub struct Filter {
 /// The sub-selects are why this is raw SQL: Diesel's DSL has no `array(...)`.
 const LIST_SQL: &str = r"
 SELECT f.id, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
+    f.vocabulary_95, f.vocabulary_98,
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id

@@ -17,6 +17,8 @@ test.describe("film list", () => {
       cast: ["Timothée Chalamet", "Rebecca Ferguson"],
       description: "Paul Atreides reist nach Arrakis.",
       durationSeconds: 9300,
+      vocabulary95: 1450,
+      vocabulary98: 3900,
     });
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], durationSeconds: 6120 });
 
@@ -31,6 +33,7 @@ test.describe("film list", () => {
           Year: "2006",
           Genres: "Action",
           Duration: "1 h 42 min",
+          "Language level": "Not scored. Capture the film again to score it.",
           Cast: "",
           Description: "",
         },
@@ -40,6 +43,7 @@ test.describe("film list", () => {
           Year: "2021",
           Genres: "Science Fiction, Action",
           Duration: "2 h 35 min",
+          "Language level": "B1 · 98% at 3,900 words",
           Cast: "Timothée Chalamet, Rebecca Ferguson",
           Description: "Paul Atreides reist nach Arrakis.",
         },
@@ -121,6 +125,16 @@ test.describe("film list", () => {
     await expect
       .poll(async () => (await tableData(filmTable(page))).map(({ Title, Cast }) => ({ Title, Cast })))
       .toEqual([{ Title: "16 Blocks", Cast: "Cast lookup did not finish. Capture the film again to retry." }]);
+  });
+
+  test("shows the language level of a film that needs words beyond the word list", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 4200, vocabulary98: 69878 });
+
+    await page.goto("/");
+
+    await expect
+      .poll(async () => (await tableData(filmTable(page))).map((film) => film["Language level"]))
+      .toEqual(["C2 · 98% beyond the word list"]);
   });
 
   test("explains that films are added with the browser extension when there are none", async ({ page }) => {

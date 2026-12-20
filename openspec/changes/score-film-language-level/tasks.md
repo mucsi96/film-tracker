@@ -58,7 +58,7 @@
     `hast` = 8. Emptying `word_forms` and restarting the API loads only the forms and leaves
     `word_frequencies` unchanged. After the e2e capture, "Der Wintergarten" scores 28,317 for both
     scores instead of 69,878. The e2e suite stays green.
-- [ ] 2.4 Show the language level in the film list.
+- [x] 2.4 Show the language level in the film list.
   - Add `cefr_level` with the band edges from design.md.
   - `LIST_SQL` and `Film` return `vocabulary95`, `vocabulary98` and `cefrLevel`.
   - The web app gets a "Language level" column after Duration. It shows "<level> · 98% at <n> words",
