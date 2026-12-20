@@ -58,6 +58,8 @@ pub mod film_tracker {
             tmdb_id -> Nullable<Int4>,
             captured_at -> Timestamptz,
             cast_lookup -> Text,
+            vocabulary_95 -> Nullable<Int4>,
+            vocabulary_98 -> Nullable<Int4>,
         }
     }
 

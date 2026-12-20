@@ -13,6 +13,7 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
 use super::capture::{Capture, SentenceRow};
+use crate::language_level::Coverage;
 use crate::posters;
 use crate::schema::film_tracker::{
     actors, film_actors, film_genres, film_sentences, films, genres,
@@ -182,6 +183,9 @@ struct FilmRow<'a> {
     duration_seconds: Option<i32>,
     /// A capture starts a new lookup, which runs after the commit.
     cast_lookup: &'static str,
+    /// `None` for a capture with no counted words, clearing an earlier score.
+    vocabulary_95: Option<i32>,
+    vocabulary_98: Option<i32>,
 }
 
 #[derive(Insertable)]
@@ -203,13 +207,14 @@ pub struct Saved {
 }
 
 /// Saves a capture in one transaction: the film is inserted, or updated when
-/// its program id was captured before, and its genres and sentences replace
-/// the stored ones. A new poster path replaces the stored one; without one,
-/// the stored poster is kept.
+/// its program id was captured before, and its score, genres and sentences
+/// replace the stored ones. A new poster path replaces the stored one; without
+/// one, the stored poster is kept.
 pub async fn save(
     conn: &mut AsyncPgConnection,
     capture: &Capture,
     sentences: &[SentenceRow],
+    coverage: Option<Coverage>,
     poster_path: Option<&str>,
 ) -> QueryResult<Saved> {
     conn.transaction(async |conn| {
@@ -232,6 +237,8 @@ pub async fn save(
             year: capture.year,
             duration_seconds: capture.duration_seconds,
             cast_lookup: CastLookup::Pending.as_db(),
+            vocabulary_95: coverage.map(|coverage| coverage.vocabulary_95),
+            vocabulary_98: coverage.map(|coverage| coverage.vocabulary_98),
         };
         let film_id: uuid::Uuid = diesel::insert_into(films::table)
             .values(&film)

@@ -1,7 +1,8 @@
 //! Capture ingest: the extension submits a film's metadata, its poster image
 //! and German subtitle cues; the cues become sentences through the NLP
-//! service, and the film, its genres, its sentences and its poster replace
-//! what an earlier capture stored. Its main cast is then looked up on TMDB.
+//! service, which also gives their lemmas to score the film's language level.
+//! The film, its score, its genres, its sentences and its poster replace what
+//! an earlier capture stored. Its main cast is then looked up on TMDB.
 
 use axum::Json;
 use axum::extract::State;
@@ -13,6 +14,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
+use crate::language_level;
 use crate::nlp::{self, Nlp};
 use crate::posters::{Poster, PosterPayload, Posters};
 use crate::tmdb::Tmdb;
@@ -100,6 +102,11 @@ pub async fn capture(
         .sentences(&cue_texts)
         .await
         .map_err(|error| AppError::SentencesUnavailable(error.into()))?;
+    let lemmas: Vec<&str> = sentences
+        .iter()
+        .flat_map(|sentence| sentence.lemmas.iter().map(String::as_str))
+        .collect();
+    let coverage = language_level::score(&mut conn, &lemmas).await?;
     let rows = sentence_rows(&capture.cues, sentences)?;
     let poster = match capture.poster.take() {
         Some(poster) => posters
@@ -113,7 +120,7 @@ pub async fn capture(
     };
 
     let poster_path = poster.as_ref().map(|poster| poster.path.as_str());
-    let saved = match store::save(&mut conn, &capture, &rows, poster_path).await {
+    let saved = match store::save(&mut conn, &capture, &rows, coverage, poster_path).await {
         Ok(saved) => saved,
         Err(error) => {
             if let Some(poster) = poster {

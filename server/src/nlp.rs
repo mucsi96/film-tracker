@@ -13,6 +13,9 @@ pub struct Sentence {
     pub text: String,
     pub first_cue: usize,
     pub last_cue: usize,
+    /// The sentence's counted words as lowercase lemmas, in order, with
+    /// repeats: no names, numbers or punctuation, separable verbs rejoined.
+    pub lemmas: Vec<String>,
 }
 
 #[derive(Clone)]
