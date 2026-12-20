@@ -1,7 +1,7 @@
 """Turns subtitle cues into German sentences.
 
-A cue is a display unit: it may hold half a sentence or the ends and starts of two. The cue texts
-are joined so a sentence can run across cues, spaCy's German pipeline decides the sentence
+A cue is a display unit: it may hold half a sentence or the ends and starts of two. Sound
+descriptions and speaker labels are removed first, then the cue texts are joined so a sentence can run across cues, spaCy's German pipeline decides the sentence
 boundaries (it knows abbreviations, ordinals and dates), and each sentence is mapped back to the
 first and last cue it comes from. The same parse gives each sentence's counted words, as lemmas and
 written forms.
@@ -37,6 +37,9 @@ class _Piece(NamedTuple):
     text: str
 
 
+_BRACKETED = re.compile(r"\[[^\]]*\]|\([^)]*\)")
+_OPENER = re.compile(r"[\[(]")
+_CLOSERS = {"[": "]", "(": ")"}
 _ELLIPSIS_AT_END = re.compile(r"\s*(\.\.\.|…)$")
 _ELLIPSIS_AT_START = re.compile(r"^(\.\.\.|…)\s*")
 # A speaker dash at the start of a cue, or after the end of a sentence, starts a new speaker.
@@ -44,7 +47,8 @@ _SPEAKER_DASH = re.compile(r"(?:^|(?<=[.!?…])\s+)[-–]\s+")
 
 
 def split(nlp: Language, cue_texts: list[str]) -> list[Sentence]:
-    chunks = list(_chunks(_without_continuation_ellipses(map(_collapse, cue_texts))))
+    texts = map(_collapse, _without_brackets(cue_texts))
+    chunks = list(_chunks(_without_continuation_ellipses(texts)))
     docs = nlp.pipe(" ".join(piece.text for piece in chunk) for chunk in chunks)
     return [
         sentence
@@ -56,6 +60,23 @@ def split(nlp: Language, cue_texts: list[str]) -> list[Sentence]:
 
 def _collapse(text: str) -> str:
     return " ".join(text.split())
+
+
+def _without_brackets(texts: Iterable[str]) -> Iterator[str]:
+    """Removes sound descriptions and speaker labels: text in square brackets or parentheses.
+
+    An opener without a closer removes the rest of its cue and, when the next cue has the closer,
+    the next cue's text up to it. The carry stops after one cue, so a stray opener cannot swallow
+    the film.
+    """
+    carried_closer = None
+    for text in texts:
+        if carried_closer is not None and carried_closer in text:
+            text = text.split(carried_closer, 1)[1]
+        text = _BRACKETED.sub(" ", text)
+        opener = _OPENER.search(text)
+        carried_closer = _CLOSERS[opener.group()] if opener else None
+        yield text[: opener.start()] if opener else text
 
 
 def _without_continuation_ellipses(texts: Iterable[str]) -> list[str]:
