@@ -12,17 +12,19 @@
 
 ## 2. Language level in the film list
 
-- [ ] 2.1 Load the frequency list at API startup.
-  - Commit `server/data/word-frequencies.csv` (`lemma,rank`, best wordhoard v0.1.0 rank per lowercased
-    lemma, 66,820 rows) and `server/data/NOTICE.md` with the CC BY-SA 4.0 attribution and the
-    derivation.
+- [x] 2.1 Load the frequency list at API startup.
   - Add the migration for `word_frequencies` and update `schema.rs`.
-  - Load the embedded file in `main` after the migrations and before binding, only when the table is
-    empty, in batches with `ON CONFLICT DO NOTHING`.
+  - In `main`, after the migrations and before binding, and only when the table is empty: download the
+    pinned wordhoard v0.1.0 release zip, check its SHA-256, reduce `wordhoard-de.csv` to the best rank
+    per lowercased lemma, check that the largest rank is `BEYOND_LIST` − 1, and insert the rows in
+    batches with `ON CONFLICT DO NOTHING`. The list is not committed to the repo.
+  - Credit wordhoard (CC BY-SA 4.0) in the README.
   - Make `resetState` in `test/db.ts` keep `word_frequencies`.
-  - Verify with `cargo test` unit tests that the bundled file parses to 66,820 lemmas with
-    `anfangen` = 472 and `königreich` = 2,959, and that `BEYOND_LIST` equals the largest rank + 1.
-    After `scripts/pod_up.sh` the table holds 66,820 rows, and the e2e suite stays green.
+  - Verify with `cargo test` unit tests that a lemma with several parts of speech keeps its best rank
+    (`anfangen` 472 over 6,041), that lemmas are lowercased, and that a malformed list or a release
+    with another checksum is rejected. After `scripts/pod_up.sh` the table holds 66,820 rows with
+    `anfangen` = 472 and `königreich` = 2,959, a restart leaves it unchanged, and the e2e suite stays
+    green.
 - [ ] 2.2 Score films at capture.
   - Add the migration for the nullable `films.vocabulary_95` and `films.vocabulary_98`, with their
     check.
