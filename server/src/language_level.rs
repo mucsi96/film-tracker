@@ -27,10 +27,6 @@ const GERMAN_LIST: &str = "wordhoard-de.csv";
 /// The release is about 7 MB.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The rank of a word whose lemma and form the list does not contain: below
-/// its last lemma.
-pub const BEYOND_LIST: i32 = 69_878;
-
 /// Rows per `INSERT`, well below PostgreSQL's 65,535 bind parameters.
 const BATCH_SIZE: usize = 5_000;
 
@@ -84,11 +80,6 @@ pub async fn load(pool: &DbPool) -> Result<(), AppError> {
         tokio::task::spawn_blocking(move || german_list(&release).and_then(|csv| parse(&csv)))
             .await?
             .map_err(AppError::internal)?;
-    if list.lemmas.iter().map(|word| word.rank).max() != Some(BEYOND_LIST - 1) {
-        return Err(AppError::internal(
-            "the word frequency list does not end just above BEYOND_LIST",
-        ));
-    }
 
     conn.transaction(async |conn| {
         for batch in list.lemmas.chunks(BATCH_SIZE) {
@@ -133,12 +124,14 @@ pub struct Word<'a> {
 
 /// Scores counted words, in the order they occur, by their ranks. The
 /// distinct lemmas are ranked with one `word_frequencies` query, and the
-/// distinct forms of the words whose lemma is missing with one `word_forms`
-/// query.
+/// distinct forms with one `word_forms` query.
 pub async fn score(
     conn: &mut AsyncPgConnection,
     words: &[Word<'_>],
 ) -> QueryResult<Option<Coverage>> {
+    if words.is_empty() {
+        return Ok(None);
+    }
     let lemmas: HashSet<&str> = words.iter().map(|word| word.lemma).collect();
     let lemma_ranks: HashMap<String, i32> = word_frequencies::table
         .filter(word_frequencies::lemma.eq_any(lemmas))
@@ -147,44 +140,49 @@ pub async fn score(
         .await?
         .into_iter()
         .collect();
-    let forms: HashSet<&str> = words
-        .iter()
-        .filter(|word| !lemma_ranks.contains_key(word.lemma))
-        .map(|word| word.form)
+    let forms: HashSet<&str> = words.iter().map(|word| word.form).collect();
+    let form_ranks: HashMap<String, i32> = word_forms::table
+        .filter(word_forms::form.eq_any(forms))
+        .select((word_forms::form, word_forms::rank))
+        .load(conn)
+        .await?
+        .into_iter()
         .collect();
-    let form_ranks: HashMap<String, i32> = if forms.is_empty() {
-        HashMap::new()
-    } else {
-        word_forms::table
-            .filter(word_forms::form.eq_any(forms))
-            .select((word_forms::form, word_forms::rank))
-            .load(conn)
-            .await?
-            .into_iter()
-            .collect()
-    };
-    Ok(coverage(
-        words
-            .iter()
-            .map(|word| rank(*word, &lemma_ranks, &form_ranks)),
-    ))
+    Ok(ranked_coverage(words, &lemma_ranks, &form_ranks))
 }
 
-/// A word ranks by its lemma, which spaCy chose from the sentence's context,
-/// when the list has it. Otherwise it ranks by its written form, and when the
-/// list has neither, `BEYOND_LIST`.
-fn rank(word: Word, lemma_ranks: &HashMap<String, i32>, form_ranks: &HashMap<String, i32>) -> i32 {
-    lemma_ranks
-        .get(word.lemma)
-        .or_else(|| form_ranks.get(word.form))
-        .copied()
-        .unwrap_or(BEYOND_LIST)
+/// The coverage of the words the list can rank. A word it cannot rank,
+/// mostly a name, compound, dialect or typo, is left out, so it is neither a
+/// covered word nor in the total.
+fn ranked_coverage(
+    words: &[Word],
+    lemma_ranks: &HashMap<String, i32>,
+    form_ranks: &HashMap<String, i32>,
+) -> Option<Coverage> {
+    coverage(
+        words
+            .iter()
+            .filter_map(|word| rank(*word, lemma_ranks, form_ranks)),
+    )
+}
+
+/// A word takes the better of its lemma's rank and its written form's rank,
+/// among those the list has, so a rare wrong lemma from spaCy does not
+/// outweigh a common form. `None` when the list has neither.
+fn rank(
+    word: Word,
+    lemma_ranks: &HashMap<String, i32>,
+    form_ranks: &HashMap<String, i32>,
+) -> Option<i32> {
+    let lemma_rank = lemma_ranks.get(word.lemma).copied();
+    let form_rank = form_ranks.get(word.form).copied();
+    lemma_rank.into_iter().chain(form_rank).min()
 }
 
 /// Takes one rank per counted word. Each score is the rank at position
 /// ⌈p·n⌉ of the sorted ranks: words of that rank or better make up at least
 /// the share p of the n words. No words give no score.
-pub fn coverage(ranks: impl Iterator<Item = i32>) -> Option<Coverage> {
+fn coverage(ranks: impl Iterator<Item = i32>) -> Option<Coverage> {
     let mut ranks: Vec<i32> = ranks.collect();
     if ranks.is_empty() {
         return None;
@@ -421,56 +419,106 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn a_word_whose_lemma_is_missing_ranks_by_its_form() {
-        let lemma_ranks = ranks(&[("haben", 8)]);
-        let form_ranks = ranks(&[("hast", 8)]);
-        let hast = Word {
-            lemma: "hast",
-            form: "hast",
-        };
-
-        assert_eq!(rank(hast, &lemma_ranks, &form_ranks), 8);
+    fn word<'a>(lemma: &'a str, form: &'a str) -> Word<'a> {
+        Word { lemma, form }
     }
 
     #[test]
-    fn a_form_of_several_lemmas_ranks_by_the_best() {
+    fn wrong_lemma_listed_word_form() {
+        let lemma_ranks = ranks(&[("haben", 8)]);
+        let form_ranks = ranks(&[("hast", 8)]);
+
+        assert_eq!(
+            rank(word("hast", "hast"), &lemma_ranks, &form_ranks),
+            Some(8)
+        );
+    }
+
+    #[test]
+    fn rare_wrong_lemma_common_word_form() {
+        let lemma_ranks = ranks(&[("bin", 50_813), ("sein", 2)]);
+        let form_ranks = ranks(&[("bin", 2)]);
+
+        assert_eq!(rank(word("bin", "bin"), &lemma_ranks, &form_ranks), Some(2));
+    }
+
+    #[test]
+    fn plural_kept_as_its_own_lemma() {
+        let lemma_ranks = ranks(&[("rosen", 30_764), ("rose", 3_775)]);
+        let form_ranks = ranks(&[("rosen", 3_775)]);
+
+        assert_eq!(
+            rank(word("rosen", "rosen"), &lemma_ranks, &form_ranks),
+            Some(3_775)
+        );
+    }
+
+    #[test]
+    fn word_form_of_several_lemmas() {
         let csv = format!(
             "{HEADER}\n\
              denken,VERB,,77,1,A1,,gedacht:part.perf\n\
              gedenken,VERB,,5147,1,B2,,gedacht:part.perf\n"
         );
         let form_ranks: HashMap<String, i32> = forms(&csv).into_iter().collect();
-        let gedacht = Word {
-            lemma: "gedacht",
-            form: "gedacht",
-        };
-
-        assert_eq!(rank(gedacht, &HashMap::new(), &form_ranks), 77);
-    }
-
-    #[test]
-    fn a_listed_lemma_wins_over_the_form() {
-        let lemma_ranks = ranks(&[("gehören", 170), ("hören", 96)]);
-        let form_ranks = ranks(&[("gehört", 96)]);
-        let gehoert = Word {
-            lemma: "gehören",
-            form: "gehört",
-        };
-
-        assert_eq!(rank(gehoert, &lemma_ranks, &form_ranks), 170);
-    }
-
-    #[test]
-    fn a_word_whose_lemma_and_form_are_missing_ranks_beyond_the_list() {
-        let word = Word {
-            lemma: "wintergart",
-            form: "wintergarten",
-        };
 
         assert_eq!(
-            rank(word, &ranks(&[("ich", 1)]), &ranks(&[("ich", 1)])),
-            BEYOND_LIST
+            rank(word("gedacht", "gedacht"), &HashMap::new(), &form_ranks),
+            Some(77)
+        );
+    }
+
+    #[test]
+    fn lemma_better_than_the_word_form() {
+        let lemma_ranks = ranks(&[("rose", 1_465)]);
+        let form_ranks = ranks(&[("rosen", 3_775)]);
+
+        assert_eq!(
+            rank(word("rose", "rosen"), &lemma_ranks, &form_ranks),
+            Some(1_465)
+        );
+    }
+
+    #[test]
+    fn name_the_language_processing_did_not_recognize() {
+        let lemma_ranks = ranks(&[("kommen", 50), ("wir", 20), ("gehen", 40)]);
+        let form_ranks = ranks(&[("kommt", 50), ("wir", 20), ("gehen", 40)]);
+        let counted = [
+            word("kommen", "kommt"),
+            word("wir", "wir"),
+            word("gehen", "gehen"),
+        ];
+        let with_name = [&[word("hahnbert", "hahnbert")], &counted[..]].concat();
+
+        assert_eq!(rank(with_name[0], &lemma_ranks, &form_ranks), None);
+        assert_eq!(
+            ranked_coverage(&with_name, &lemma_ranks, &form_ranks),
+            ranked_coverage(&counted, &lemma_ranks, &form_ranks)
+        );
+    }
+
+    #[test]
+    fn too_many_words_beyond_the_list() {
+        let lemma_ranks = ranks(&[("ich", 1), ("königreich", 2_959), ("verborgen", 7_537)]);
+        let words: Vec<Word> = [("ich", 95), ("königreich", 3), ("verborgen", 2)]
+            .into_iter()
+            .flat_map(|(lemma, count)| std::iter::repeat_n(word(lemma, lemma), count))
+            .chain(std::iter::repeat_n(word("hahnbert", "hahnbert"), 10))
+            .collect();
+
+        assert_eq!(
+            ranked_coverage(&words, &lemma_ranks, &HashMap::new()),
+            scores(1, 2_959)
+        );
+    }
+
+    #[test]
+    fn only_unknown_words_give_no_coverage() {
+        let words = [word("hahnbert", "hahnbert")];
+
+        assert_eq!(
+            ranked_coverage(&words, &ranks(&[("ich", 1)]), &ranks(&[("ich", 1)])),
+            None
         );
     }
 
@@ -497,13 +545,6 @@ mod tests {
     }
 
     #[test]
-    fn coverage_needing_words_beyond_the_list_is_beyond_the_list() {
-        let ranks = std::iter::repeat_n(1, 97).chain(std::iter::repeat_n(BEYOND_LIST, 3));
-
-        assert_eq!(coverage(ranks), scores(1, BEYOND_LIST));
-    }
-
-    #[test]
     fn a_single_word_covers_itself() {
         assert_eq!(coverage([42].into_iter()), scores(42, 42));
     }
@@ -526,7 +567,7 @@ mod tests {
     }
 
     #[test]
-    fn a_score_beyond_the_list_is_c2() {
-        assert_eq!(cefr_level(BEYOND_LIST), Cefr::C2);
+    fn a_score_above_the_last_band_is_c2() {
+        assert_eq!(cefr_level(20_000), Cefr::C2);
     }
 }
