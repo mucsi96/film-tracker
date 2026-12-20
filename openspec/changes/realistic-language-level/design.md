@@ -49,13 +49,17 @@ sentence and a space, is a speaker dash whether a space follows or not. A hyphen
 
 ### Interjections and contractions in `lemmas.py`
 
-- `INTJ` joins the parts of speech that do not count. spaCy maps TIGER's `ITJ` ("äh", "hm", "hallo") to
-  it. The answer particles "ja" and "nein" are `PTKANT`, not `INTJ`, and still count; they are among the
-  commonest words, so they barely change a score.
-- spaCy keeps "geht's" as one token with the lemma "geht's". A counted token whose text ends in "'s" or
-  "’s" and has letters before it yields two words: the token without the suffix (lemma and form both
-  stripped) and `es`. The stripped lemma "geht" is usually not on the list, so the word ranks by its
-  form, through the next decision.
+- `INTJ` joins the parts of speech that do not count. spaCy maps TIGER's `ITJ` to it, but
+  `de_core_news_md` tags most fillers as something else ("Äh" `VERB`, "hm" `X`, "Ähm" and "Hihi" `NOUN`,
+  "Pst" `PROPN`). So a fixed set of words that are only ever interjections ("äh", "hm", "ui", "hihi",
+  "aua", "hallo", …) does not count either, whatever its tag. The answer particles "ja" and "nein" are
+  `PTKANT`, not `INTJ`, and still count; they are among the commonest words, so they barely change a
+  score.
+- A contracted "es" does not count; it is among the commonest words, so leaving it out barely changes a
+  score. spaCy keeps "geht's" as one token with the lemma "geht's", and the suffix "'s" or "’s" is
+  stripped from its lemma and form, so it counts as "geht". The stripped lemma "geht" is usually not on
+  the list, so the word ranks by its form, through the next decision. spaCy splits "geht’s" (curly
+  apostrophe) into "geht" and "’s", and an "’s" token has no letter once stripped, so it does not count.
 
 ### A word takes the better of its lemma's and its form's rank
 

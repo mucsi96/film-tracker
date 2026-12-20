@@ -47,6 +47,23 @@ def test_rejoined_separable_verb_is_written_as_its_head_verb(nlp):
     assert forms(nlp, ["Er fängt gerade an."]) == [["er", "fängt", "gerade"]]
 
 
+def test_fillers_and_exclamations_do_not_count(nlp):
+    assert lemmas(nlp, ["Äh, hm, ich weiß nicht."]) == [["ich", "wissen", "nicht"]]
+
+
+def test_interjections_do_not_count_whatever_their_tag(nlp):
+    assert lemmas(nlp, ["Ähm, ach, hihi, uiuiui, aua!"]) == [[]]
+
+
+@pytest.mark.parametrize("cue", ["Wie geht's?", "Wie geht’s?"])
+def test_contracted_es_does_not_count(nlp, cue):
+    assert forms(nlp, [cue]) == [["wie", "geht"]]
+
+
+def test_contracted_es_is_removed_from_the_lemma(nlp):
+    assert lemmas(nlp, ["Gibt's das?"]) == [["gibt", "der"]]
+
+
 def test_every_counted_word_has_a_lemma_and_a_form(nlp):
     cues = [
         "Wir gingen nach Hause.",

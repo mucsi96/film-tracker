@@ -22,7 +22,7 @@ stored sentences through the scoring showed two causes:
   subtitles before they become sentences, also when they run over a cue boundary. A cue that holds only
   such a description gives no sentence.
 - A speaker dash directly followed by a word ("-Guten Morgen.") is removed like one followed by a space.
-- Interjections are not counted. A word with an attached "'s" ("geht's") counts as the word and "es".
+- Interjections are not counted. A word with an attached "'s" ("geht's") counts as the word without it.
 - A counted word takes the better of its lemma's rank and its written form's rank, so a wrong rare
   lemma no longer outweighs a common written form. Before, the lemma's rank always won when the list had
   the lemma.
