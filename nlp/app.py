@@ -26,6 +26,7 @@ class SentenceOut(_CamelCase):
     first_cue: int
     last_cue: int
     lemmas: list[str]
+    forms: list[str]
 
 
 class SentencesResponse(_CamelCase):
