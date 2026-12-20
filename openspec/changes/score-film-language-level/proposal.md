@@ -15,8 +15,9 @@ the film list.
 - The NLP service also returns the lemmas of each sentence from the parse it already does. It counts
   every content and function word, rejoins separable verbs ("fängt … an" -> "anfangen"), and leaves out
   proper nouns, numbers and punctuation.
-- A German lemma frequency list derived from wordhoard (OpenSubtitles frequencies, CC BY-SA 4.0) is
-  bundled with the API. The API loads it into the database at startup when its table is empty.
+- The API ranks words with a German lemma frequency list from wordhoard (OpenSubtitles frequencies,
+  CC BY-SA 4.0). It is not committed to the repo. When the API starts and its table is empty, it
+  downloads the pinned release and stores the list in the database.
 - Films get two new columns, `vocabulary_95` and `vocabulary_98`. A capture or re-capture sets them in the
   same transaction as its sentences.
 - The film list API returns both numbers and a CEFR level derived from `vocabulary_98` using wordhoard's
@@ -31,7 +32,7 @@ the film list.
 ### New Capabilities
 
 - `language-level`: How a film's language level is measured. Covers which words of the subtitles count
-  and as which lemma, the bundled frequency list and when it is loaded, the 95%/98% coverage scores, the
+  and as which lemma, the frequency list and when it is loaded, the 95%/98% coverage scores, the
   CEFR bands, and when a film is scored.
 
 ### Modified Capabilities
@@ -44,11 +45,11 @@ the film list.
 - **NLP service** (`nlp/`): the `/sentences` response gains each sentence's lemmas. This is additive, so
   the API from before this change still accepts the response.
 - **API** (`server/`): a migration adds the `word_frequencies` table and two nullable columns on `films`.
-  The bundled list file and its attribution go under `server/`. Startup loads the list. Capture scores the
+  Startup downloads and stores the list when the table is empty. Capture scores the
   film. The list response gains `vocabulary95`, `vocabulary98` and `cefrLevel`.
 - **Web app** (`client/`): a new column in the film table.
 - **Tests** (`test/`): `resetState` keeps the reference word list, and `createFilm` can arrange scores.
   There are UI tests for the column and for a capture.
-- **Licensing**: the bundled list is CC BY-SA 4.0 and needs an attribution notice next to it.
-- **No new runtime dependency.** The spaCy model is already in the NLP image, and the list is bundled
-  into the API binary.
+- **Licensing**: the list is CC BY-SA 4.0, so the README credits it.
+- **Runtime dependency**: the API's first start against an empty database needs GitHub's release
+  download. Later starts use the stored list. The API gains the `zip` crate to read the release.

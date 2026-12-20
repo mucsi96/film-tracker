@@ -67,3 +67,8 @@ is version `0`.
 Film Tracker is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is meant only
 for personal, non-commercial learning, with your own RTL+ subscription. Film Tracker is not affiliated
 with or endorsed by RTL+, and using RTL+ stays subject to RTL+'s own terms of use.
+
+The API ranks subtitle words with the German list of [wordhoard](https://github.com/natema/wordhoard)
+v0.1.0 by natema, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The
+API downloads it from the release when it first starts, keeps one row per lowercased lemma with its
+best rank, and stores those rows in its database.

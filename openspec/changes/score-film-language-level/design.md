@@ -58,31 +58,33 @@ The counting rules live in `nlp/lemmas.py`, unit-tested with pytest:
   becomes particle + lemma, so "fängt … an" gives `anfangen`.
 - Lowercase every lemma. wordhoard's lemmas are lowercase too.
 
-### wordhoard as the frequency list, bundled as a trimmed file
+### wordhoard as the frequency list, downloaded on first start
 
 wordhoard v0.1.0 ranks lemmas from OpenSubtitles frequencies (the same kind of language as our
 subtitles), lemmatized with spaCy, and is CC BY-SA 4.0. SUBTLEX-DE ranks word forms rather than lemmas.
 DeReWo and DAFlex are non-commercial and based on written text or textbooks.
 
-The German CSV (69,877 rows, one per lemma and part of speech) is reduced to
-`server/data/word-frequencies.csv` with the columns `lemma,rank`. That is 66,820 rows and about 1 MB:
-one row per lowercased lemma, keeping its best `frequency_rank`.
+The list is not committed to the repo. The API downloads the release asset
+`wordhoard-csv-v0.1.0.zip` (7 MB, five languages) and checks it against a pinned SHA-256, so every
+start stores the same ranks. It reads `wordhoard-de.csv` from the zip (69,877 rows, one per lemma and
+part of speech) and reduces it to 66,820 rows: one per lowercased lemma, keeping its best
+`frequency_rank`.
 
 - Ranks are kept as wordhoard numbers them, not renumbered, so wordhoard's CEFR bands apply to them
   unchanged.
-- `server/data/NOTICE.md` gives the attribution, the license, the source release and the one-line
-  derivation.
-- The file is embedded with `include_str!`, so the image needs no extra file and startup needs no
-  network.
+- The README credits wordhoard and its CC BY-SA 4.0 license.
+- The release has no German-only asset, so the `zip` crate (deflate only) reads it.
+- The download happens only on an empty table, so only the first start against a database needs
+  GitHub. If it fails, the API does not start, and Kubernetes or the test pod restarts it.
 
-Downloading the release at startup was rejected: it adds a network dependency at boot, and the release
-zip is 7 MB covering five languages.
+Bundling the reduced file (about 1 MB) in the repo was rejected: the owner does not want the dataset in
+the source.
 
 ### Loaded into `word_frequencies` at startup when empty
 
 A migration creates `word_frequencies (lemma text PRIMARY KEY, rank integer NOT NULL CHECK (rank > 0))`.
 After `db::migrate` and before the listener binds, `main` loads the list: if the table has no rows, it
-inserts the parsed file in batches within one transaction.
+downloads and reduces the list as above and inserts it in batches within one transaction.
 
 - `ON CONFLICT DO NOTHING` makes two replicas starting together harmless.
 - `/healthz` only answers after the load, as it already does after migrations.
@@ -96,8 +98,8 @@ A new module, `server/src/language_level.rs`, has three parts:
   token and returns `{ vocabulary_95, vocabulary_98 }`, or `None` when there are no tokens. It sorts the
   ranks and picks the rank at position ⌈p·n⌉. It is unit-tested with `cargo test`, including the spec's
   worked example.
-- `const BEYOND_LIST: i32 = 69_878`. This is the rank of a lemma that is not on the list. A unit test
-  checks that it equals the bundled file's largest rank + 1.
+- `const BEYOND_LIST: i32 = 69_878`. This is the rank of a lemma that is not on the list. The loader
+  refuses a list whose largest rank + 1 differs.
 - `fn cefr_level(vocabulary_98: i32) -> Cefr`. It holds the band edges 1,368 / 2,610 / 4,623 / 9,244 /
   18,488 from wordhoard's frequency calibration, and is unit-tested at the band edges.
 
@@ -144,8 +146,10 @@ depend on the spaCy model and are covered by unit tests.
 - [A lemma listed with several parts of speech leaves gaps in the rank sequence, so a rank slightly
   overstates the vocabulary size] → This is accepted. The bands come from the same ranks, so the level
   is consistent.
-- [The CC BY-SA ShareAlike terms apply to the bundled data file] → It stays a separate file with
-  `NOTICE.md`. The code license is unaffected.
+- [The CC BY-SA ShareAlike terms apply to the list] → It is not part of the source, and the README
+  credits it. The code license is unaffected.
+- [The first start against an empty database depends on GitHub] → Later starts never download. A
+  failed download stops startup, and the API is restarted until it succeeds.
 - [Startup does a one-time insert of 66,820 rows] → Batched in one transaction, it takes about a second
   and happens only on an empty table.
 
@@ -156,5 +160,5 @@ depend on the spaCy model and are covered by unit tests.
    start loads the list. Films captured earlier stay unscored and the list says so.
 3. Rollback: the migrations are forward-only, but the new columns are nullable and the table is
    separate, so an older API image keeps working against the migrated schema.
-4. A future list version: a migration empties `word_frequencies` and the new file replaces the old one.
-   The next start reloads it. Films keep the scores they were captured with until they are recaptured.
+4. A future list version: a migration empties `word_frequencies`, and the pinned URL and checksum
+   point at the new release. The next start downloads it. Films keep the scores they were captured with until they are recaptured.

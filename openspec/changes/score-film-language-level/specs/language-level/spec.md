@@ -39,10 +39,10 @@ as the whole verb.
 - **WHEN** the film is scored
 - **THEN** "wir" and "gehen" are each counted twice
 
-### Requirement: Words are ranked by a bundled German frequency list
+### Requirement: Words are ranked by a German frequency list
 
-Each counted lemma SHALL be ranked by a German lemma frequency list from film and TV subtitles, which
-the API carries with it (wordhoard v0.1.0, from OpenSubtitles). Rank 1 is the most frequent lemma. A
+Each counted lemma SHALL be ranked by a German lemma frequency list from film and TV subtitles
+(wordhoard v0.1.0, from OpenSubtitles). Rank 1 is the most frequent lemma. A
 lemma listed with several parts of speech SHALL take its best rank. A lemma that is not on the list
 SHALL rank below every listed lemma.
 
@@ -64,14 +64,14 @@ SHALL rank below every listed lemma.
 
 ### Requirement: Frequency list is loaded when the API starts
 
-When the API starts and finds no frequency list stored, it SHALL store the bundled list before it
-answers any request. When a list is already stored, it SHALL keep that list unchanged.
+When the API starts and finds no frequency list stored, it SHALL download the pinned wordhoard release,
+check that it is that release, and store its list before it answers any request. When a list is already stored, it SHALL keep that list unchanged.
 
 #### Scenario: First start
 
 - **GIVEN** no frequency list is stored
 - **WHEN** the API starts
-- **THEN** the bundled list's 66,820 lemmas are stored before the API reports itself healthy
+- **THEN** the list's 66,820 lemmas are stored before the API reports itself healthy
 
 #### Scenario: Later start
 
