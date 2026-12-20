@@ -1,7 +1,8 @@
 //! How hard a film's German is: its words are ranked by wordhoard's German
 //! lemma frequency list (v0.1.0, from OpenSubtitles, CC BY-SA 4.0). The API
-//! downloads the list on its first start and stores it in `word_frequencies`,
-//! so queries can use the ranks. A film is scored by lexical coverage: the
+//! downloads the list on its first start and stores its lemmas in
+//! `word_frequencies` and its word forms in `word_forms`, so queries can use
+//! the ranks. A film is scored by lexical coverage: the
 //! rank a viewer must know up to, to know 95% and 98% of its words.
 
 use std::collections::{HashMap, HashSet};
@@ -14,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::db::DbPool;
 use crate::error::AppError;
-use crate::schema::film_tracker::word_frequencies;
+use crate::schema::film_tracker::{word_forms, word_frequencies};
 
 /// The pinned release. Its checksum makes every start store the same ranks.
 const RELEASE_URL: &str =
@@ -25,7 +26,8 @@ const GERMAN_LIST: &str = "wordhoard-de.csv";
 /// The release is about 7 MB.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The rank of a lemma the list does not contain: below its last lemma.
+/// The rank of a word whose lemma and form the list does not contain: below
+/// its last lemma.
 pub const BEYOND_LIST: i32 = 69_878;
 
 /// Rows per `INSERT`, well below PostgreSQL's 65,535 bind parameters.
@@ -38,36 +40,65 @@ struct WordFrequency {
     rank: i32,
 }
 
-/// Stores the list when `word_frequencies` is empty, and leaves a stored list
-/// unchanged. Replicas starting together are harmless: a row another one
-/// inserted is skipped.
+#[derive(Debug, PartialEq, Eq, Insertable)]
+#[diesel(table_name = word_forms)]
+struct WordForm {
+    form: String,
+    rank: i32,
+}
+
+/// The list as it is stored: one row per lowercased lemma and per lowercased
+/// word form, each with its best rank.
+#[derive(Debug)]
+struct WordList {
+    lemmas: Vec<WordFrequency>,
+    forms: Vec<WordForm>,
+}
+
+/// Stores the list when `word_frequencies` or `word_forms` is empty, and
+/// leaves what is stored unchanged: a row already there is skipped. So a
+/// database stored before word forms existed gets only the forms, and
+/// replicas starting together are harmless.
 pub async fn load(pool: &DbPool) -> Result<(), AppError> {
     let mut conn = pool.get().await?;
     let conn: &mut AsyncPgConnection = &mut conn;
-    let stored = word_frequencies::table
+    let lemmas_stored = word_frequencies::table
         .select(word_frequencies::lemma)
         .first::<String>(conn)
         .await
         .optional()?
         .is_some();
-    if stored {
+    let forms_stored = word_forms::table
+        .select(word_forms::form)
+        .first::<String>(conn)
+        .await
+        .optional()?
+        .is_some();
+    if lemmas_stored && forms_stored {
         return Ok(());
     }
 
     let release = download().await?;
     let list =
-        tokio::task::spawn_blocking(move || german_list(&release).and_then(|csv| best_ranks(&csv)))
+        tokio::task::spawn_blocking(move || german_list(&release).and_then(|csv| parse(&csv)))
             .await?
             .map_err(AppError::internal)?;
-    if list.iter().map(|word| word.rank).max() != Some(BEYOND_LIST - 1) {
+    if list.lemmas.iter().map(|word| word.rank).max() != Some(BEYOND_LIST - 1) {
         return Err(AppError::internal(
             "the word frequency list does not end just above BEYOND_LIST",
         ));
     }
 
     conn.transaction(async |conn| {
-        for batch in list.chunks(BATCH_SIZE) {
+        for batch in list.lemmas.chunks(BATCH_SIZE) {
             diesel::insert_into(word_frequencies::table)
+                .values(batch)
+                .on_conflict_do_nothing()
+                .execute(conn)
+                .await?;
+        }
+        for batch in list.forms.chunks(BATCH_SIZE) {
+            diesel::insert_into(word_forms::table)
                 .values(batch)
                 .on_conflict_do_nothing()
                 .execute(conn)
@@ -76,7 +107,11 @@ pub async fn load(pool: &DbPool) -> Result<(), AppError> {
         Ok::<_, diesel::result::Error>(())
     })
     .await?;
-    tracing::info!(lemmas = list.len(), "stored the word frequency list");
+    tracing::info!(
+        lemmas = list.lemmas.len(),
+        forms = list.forms.len(),
+        "stored the word frequency list"
+    );
     Ok(())
 }
 
@@ -88,26 +123,61 @@ pub struct Coverage {
     pub vocabulary_98: i32,
 }
 
-/// Scores counted words, given as lemmas in the order they occur, by their
-/// ranks in `word_frequencies`. A lemma the list lacks ranks `BEYOND_LIST`.
-/// The distinct lemmas are ranked with one query.
-pub async fn score(conn: &mut AsyncPgConnection, lemmas: &[&str]) -> QueryResult<Option<Coverage>> {
-    let distinct: Vec<&str> = lemmas
-        .iter()
-        .copied()
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let ranks: HashMap<String, i32> = word_frequencies::table
-        .filter(word_frequencies::lemma.eq_any(&distinct))
+/// A counted word: its lowercase lemma and how it is written, lowercased.
+#[derive(Clone, Copy, Debug)]
+pub struct Word<'a> {
+    pub lemma: &'a str,
+    pub form: &'a str,
+}
+
+/// Scores counted words, in the order they occur, by their ranks. The
+/// distinct lemmas are ranked with one `word_frequencies` query, and the
+/// distinct forms of the words whose lemma is missing with one `word_forms`
+/// query.
+pub async fn score(
+    conn: &mut AsyncPgConnection,
+    words: &[Word<'_>],
+) -> QueryResult<Option<Coverage>> {
+    let lemmas: HashSet<&str> = words.iter().map(|word| word.lemma).collect();
+    let lemma_ranks: HashMap<String, i32> = word_frequencies::table
+        .filter(word_frequencies::lemma.eq_any(lemmas))
         .select((word_frequencies::lemma, word_frequencies::rank))
         .load(conn)
         .await?
         .into_iter()
         .collect();
-    Ok(coverage(lemmas.iter().map(|lemma| {
-        ranks.get(*lemma).copied().unwrap_or(BEYOND_LIST)
-    })))
+    let forms: HashSet<&str> = words
+        .iter()
+        .filter(|word| !lemma_ranks.contains_key(word.lemma))
+        .map(|word| word.form)
+        .collect();
+    let form_ranks: HashMap<String, i32> = if forms.is_empty() {
+        HashMap::new()
+    } else {
+        word_forms::table
+            .filter(word_forms::form.eq_any(forms))
+            .select((word_forms::form, word_forms::rank))
+            .load(conn)
+            .await?
+            .into_iter()
+            .collect()
+    };
+    Ok(coverage(
+        words
+            .iter()
+            .map(|word| rank(*word, &lemma_ranks, &form_ranks)),
+    ))
+}
+
+/// A word ranks by its lemma, which spaCy chose from the sentence's context,
+/// when the list has it. Otherwise it ranks by its written form, and when the
+/// list has neither, `BEYOND_LIST`.
+fn rank(word: Word, lemma_ranks: &HashMap<String, i32>, form_ranks: &HashMap<String, i32>) -> i32 {
+    lemma_ranks
+        .get(word.lemma)
+        .or_else(|| form_ranks.get(word.form))
+        .copied()
+        .unwrap_or(BEYOND_LIST)
 }
 
 /// Takes one rank per counted word. Each score is the rank at position
@@ -162,10 +232,12 @@ fn german_list(release: &[u8]) -> Result<String, String> {
 }
 
 /// One row per lowercased lemma with its best rank, as wordhoard numbers it:
-/// a lemma listed with several parts of speech keeps the smallest rank. The
-/// file has no quoted fields, and `lemma` and `frequency_rank` are its first
-/// and fourth columns.
-fn best_ranks(csv: &str) -> Result<Vec<WordFrequency>, String> {
+/// a lemma listed with several parts of speech keeps the smallest rank. Each
+/// lowercased word form likewise takes the best rank of the lemmas listing
+/// it. The file has no quoted fields. `lemma` and `frequency_rank` are its
+/// first and fourth columns, and `forms` is its eighth: `form:tag` entries
+/// separated by `;`.
+fn parse(csv: &str) -> Result<WordList, String> {
     let mut lines = csv.lines();
     if !lines
         .next()
@@ -173,22 +245,41 @@ fn best_ranks(csv: &str) -> Result<Vec<WordFrequency>, String> {
     {
         return Err("wordhoard list lacks its expected header".into());
     }
-    let mut best: HashMap<String, i32> = HashMap::new();
+    let mut lemmas: HashMap<String, i32> = HashMap::new();
+    let mut forms: HashMap<String, i32> = HashMap::new();
     for line in lines {
-        let mut fields = line.split(',');
-        let lemma = fields.next().filter(|lemma| !lemma.is_empty());
-        let rank = fields.nth(2).and_then(|rank| rank.parse::<i32>().ok());
-        let (Some(lemma), Some(rank)) = (lemma, rank) else {
+        let fields: Vec<&str> = line.split(',').collect();
+        let lemma = fields.first().filter(|lemma| !lemma.is_empty());
+        let rank = fields.get(3).and_then(|rank| rank.parse::<i32>().ok());
+        let (Some(lemma), Some(rank), Some(entries)) = (lemma, rank, fields.get(7)) else {
             return Err(format!("malformed wordhoard line {line:?}"));
         };
-        best.entry(lemma.to_lowercase())
-            .and_modify(|best| *best = (*best).min(rank))
-            .or_insert(rank);
+        keep_best(&mut lemmas, lemma, rank);
+        for entry in entries.split(';').filter(|_| !entries.is_empty()) {
+            match entry.split_once(':') {
+                Some((form, tag)) if !form.is_empty() && !tag.contains(':') => {
+                    keep_best(&mut forms, form, rank);
+                }
+                _ => return Err(format!("malformed wordhoard form {entry:?} in {line:?}")),
+            }
+        }
     }
-    Ok(best
-        .into_iter()
-        .map(|(lemma, rank)| WordFrequency { lemma, rank })
-        .collect())
+    Ok(WordList {
+        lemmas: lemmas
+            .into_iter()
+            .map(|(lemma, rank)| WordFrequency { lemma, rank })
+            .collect(),
+        forms: forms
+            .into_iter()
+            .map(|(form, rank)| WordForm { form, rank })
+            .collect(),
+    })
+}
+
+fn keep_best(best: &mut HashMap<String, i32>, word: &str, rank: i32) {
+    best.entry(word.to_lowercase())
+        .and_modify(|best| *best = (*best).min(rank))
+        .or_insert(rank);
 }
 
 #[cfg(test)]
@@ -198,11 +289,26 @@ mod tests {
     const HEADER: &str =
         "lemma,pos,gender,frequency_rank,frequency_count,cefr_estimate,notes,forms";
 
-    fn sorted(mut list: Vec<WordFrequency>) -> Vec<(String, i32)> {
-        list.sort_by(|a, b| a.lemma.cmp(&b.lemma));
-        list.into_iter()
+    fn lemmas(csv: &str) -> Vec<(String, i32)> {
+        let mut lemmas: Vec<_> = parse(csv)
+            .unwrap()
+            .lemmas
+            .into_iter()
             .map(|word| (word.lemma, word.rank))
-            .collect()
+            .collect();
+        lemmas.sort();
+        lemmas
+    }
+
+    fn forms(csv: &str) -> Vec<(String, i32)> {
+        let mut forms: Vec<_> = parse(csv)
+            .unwrap()
+            .forms
+            .into_iter()
+            .map(|word| (word.form, word.rank))
+            .collect();
+        forms.sort();
+        forms
     }
 
     #[test]
@@ -215,7 +321,7 @@ mod tests {
         );
 
         assert_eq!(
-            sorted(best_ranks(&csv).unwrap()),
+            lemmas(&csv),
             [("anfangen".into(), 472), ("königreich".into(), 2_959)]
         );
     }
@@ -224,14 +330,118 @@ mod tests {
     fn lowercases_lemmas() {
         let csv = format!("{HEADER}\nHaus,NOUN,das,90,1,A1,,\nhaus,VERB,,9000,1,C1,,\n");
 
-        assert_eq!(sorted(best_ranks(&csv).unwrap()), [("haus".into(), 90)]);
+        assert_eq!(lemmas(&csv), [("haus".into(), 90)]);
     }
 
     #[test]
     fn rejects_a_malformed_list() {
-        assert!(best_ranks("ich,PRON,,1\n").is_err());
-        assert!(best_ranks(&format!("{HEADER}\nich,PRON,,eins,1,A1,,\n")).is_err());
-        assert!(best_ranks(&format!("{HEADER}\nich\n")).is_err());
+        assert!(parse("ich,PRON,,1\n").is_err());
+        assert!(parse(&format!("{HEADER}\nich,PRON,,eins,1,A1,,\n")).is_err());
+        assert!(parse(&format!("{HEADER}\nich\n")).is_err());
+        assert!(parse(&format!("{HEADER}\nich,PRON,,1,1,A1,\n")).is_err());
+    }
+
+    #[test]
+    fn a_form_takes_the_best_rank_of_the_lemmas_listing_it() {
+        let csv = format!(
+            "{HEADER}\n\
+             denken,VERB,,77,1,A1,,denkt:pres.3sg;gedacht:part.perf\n\
+             gedenken,VERB,,5147,1,B2,,gedenkt:pres.3sg;gedacht:part.perf\n"
+        );
+
+        assert_eq!(
+            forms(&csv),
+            [
+                ("denkt".into(), 77),
+                ("gedacht".into(), 77),
+                ("gedenkt".into(), 5_147)
+            ]
+        );
+    }
+
+    #[test]
+    fn lowercases_forms() {
+        let csv = format!("{HEADER}\nwintergarten,NOUN,der,28317,1,C2,,Wintergarten:surface\n");
+
+        assert_eq!(forms(&csv), [("wintergarten".into(), 28_317)]);
+    }
+
+    #[test]
+    fn a_lemma_without_forms_has_none() {
+        assert_eq!(forms(&format!("{HEADER}\nich,PRON,,1,1,A1,,\n")), []);
+    }
+
+    #[test]
+    fn rejects_a_malformed_form_entry() {
+        for entries in [
+            "hast",
+            ":pres.2sg",
+            "hast:pres:2sg",
+            "hast:pres.2sg;;hatte:surface",
+        ] {
+            let csv = format!("{HEADER}\nhaben,VERB,,8,1,A1,,{entries}\n");
+            assert!(parse(&csv).is_err(), "{entries:?} was accepted");
+        }
+    }
+
+    fn ranks(words: &[(&str, i32)]) -> HashMap<String, i32> {
+        words
+            .iter()
+            .map(|(word, rank)| ((*word).to_owned(), *rank))
+            .collect()
+    }
+
+    #[test]
+    fn a_word_whose_lemma_is_missing_ranks_by_its_form() {
+        let lemma_ranks = ranks(&[("haben", 8)]);
+        let form_ranks = ranks(&[("hast", 8)]);
+        let hast = Word {
+            lemma: "hast",
+            form: "hast",
+        };
+
+        assert_eq!(rank(hast, &lemma_ranks, &form_ranks), 8);
+    }
+
+    #[test]
+    fn a_form_of_several_lemmas_ranks_by_the_best() {
+        let csv = format!(
+            "{HEADER}\n\
+             denken,VERB,,77,1,A1,,gedacht:part.perf\n\
+             gedenken,VERB,,5147,1,B2,,gedacht:part.perf\n"
+        );
+        let form_ranks: HashMap<String, i32> = forms(&csv).into_iter().collect();
+        let gedacht = Word {
+            lemma: "gedacht",
+            form: "gedacht",
+        };
+
+        assert_eq!(rank(gedacht, &HashMap::new(), &form_ranks), 77);
+    }
+
+    #[test]
+    fn a_listed_lemma_wins_over_the_form() {
+        let lemma_ranks = ranks(&[("gehören", 170), ("hören", 96)]);
+        let form_ranks = ranks(&[("gehört", 96)]);
+        let gehoert = Word {
+            lemma: "gehören",
+            form: "gehört",
+        };
+
+        assert_eq!(rank(gehoert, &lemma_ranks, &form_ranks), 170);
+    }
+
+    #[test]
+    fn a_word_whose_lemma_and_form_are_missing_ranks_beyond_the_list() {
+        let word = Word {
+            lemma: "wintergart",
+            form: "wintergarten",
+        };
+
+        assert_eq!(
+            rank(word, &ranks(&[("ich", 1)]), &ranks(&[("ich", 1)])),
+            BEYOND_LIST
+        );
     }
 
     #[test]
