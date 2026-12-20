@@ -112,10 +112,11 @@ database, so they never run at the same time.
   `pod_up.sh`, which prints the app's URL. Without the file the suite fails with "Start the test
   pod with scripts/pod_up.sh". `scripts/pod_down.sh` takes down only this checkout's pod
   (`podman kube down test/.pod.yaml`) and deletes the file.
-- **Tokens keep the in-pod issuer.** The mock OIDC provider takes the issuer from the request's
-  `Host`, and the server accepts only `http://localhost:8153/default`. `getAccessToken()` therefore
-  calls the mock through `node:http` with `Host: localhost:8153` (Node's `fetch` drops a custom
-  `Host`). Get tokens only through `auth.ts`.
+- **Tokens carry a fixed issuer.** The mock OIDC provider loads `test/mock-oidc.json`, whose
+  `issuer_url` is `http://localhost:8153/default`, the only issuer the server accepts. It issues
+  for that issuer on whatever host port Podman picks, so `getAccessToken()` calls it with plain
+  `fetch` (authorization code flow with PKCE and the client secret from that file). Get tokens
+  only through `auth.ts`.
 - **CI.** Playwright uses `retries: 2` and `forbidOnly` on CI; Vitest uses `retry: 2` and
   `allowOnly: false`. Playwright keeps a trace and a screenshot of each failed test in
   `test-results/` and writes an HTML report to `playwright-report/`. CI uploads both (`delivery`).

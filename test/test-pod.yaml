@@ -48,14 +48,21 @@ spec:
         periodSeconds: 2
         failureThreshold: 10
 
-    # Issuer, audience and roles match the platform's API registration.
-    # The mock takes the issuer from the request's Host, so test/auth.ts asks
-    # for tokens with Host localhost:8153, the address the server sees.
+    # Issuer, audience and roles match the platform's API registration. The
+    # fixture config (mock-oidc.json) sets them and fixes the issuer at
+    # http://localhost:8153/default, the address the server sees, so the
+    # helpers on the host get valid tokens on whatever port Podman picks.
     - name: mock-oidc
       image: ghcr.io/mucsi96/mock-oidc-provider:15
       ports:
         - containerPort: 8153
+      volumeMounts:
+        - name: mock-oidc-config
+          mountPath: /etc/mock-oidc/config.json
+          readOnly: true
       env:
+        - name: FIXTURE_CONFIG_FILE
+          value: /etc/mock-oidc/config.json
         - name: PORT
           value: "8153"
         - name: ISSUER_ID
@@ -68,6 +75,8 @@ spec:
           value: Test User
         - name: PREFERRED_USERNAME
           value: test-user@example.com
+        # The image requires ROLES and AUD at startup, but with a fixture
+        # config the tokens take roles and audience from mock-oidc.json.
         - name: ROLES
           value: readFilms,manageExtensionKeys
         - name: SCP
@@ -207,6 +216,10 @@ spec:
     - name: traefik-routes
       hostPath:
         path: test/traefik-routes.yaml
+        type: File
+    - name: mock-oidc-config
+      hostPath:
+        path: test/mock-oidc.json
         type: File
     - name: db-init
       hostPath:

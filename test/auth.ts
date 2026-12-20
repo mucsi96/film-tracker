@@ -1,76 +1,55 @@
 // Identity: a real access token from the mock OIDC provider in the test pod,
-// signed with its key and carrying the roles set in test-pod.yaml.
+// signed with its key and carrying the roles set in mock-oidc.json.
+import { createHash, randomBytes } from "node:crypto";
 import type { BrowserContext } from "@playwright/test";
-import { request } from "node:http";
 import { pod } from "./pod.ts";
 
-const issuerPath = "/default";
+const issuer = `${pod.oidcUrl}/default`;
+// The client registered in mock-oidc.json.
 const clientId = "film-tracker-e2e";
-const redirectUri = `${pod.baseUrl}/test`;
+const clientSecret = "film-tracker-e2e-secret";
+// Only compared by the mock; the helper never follows the redirect.
+const redirectUri = "http://localhost/test";
 
 /**
- * The mock takes a token's issuer from the request's Host, and the server
- * accepts only http://localhost:8153/default, the mock's address inside the
- * pod. Podman publishes it on another host port, so every request carries the
- * in-pod Host. That needs node:http: fetch drops a custom Host header.
+ * Runs the authorization code flow with PKCE, which the mock approves without
+ * a login. The token has the owner's roles, `readFilms` and `manageExtensionKeys`.
  */
-const oidcHost = "localhost:8153";
-
-type OidcResponse = { status: number; location?: string; body: string };
-
-function callOidc(path: string, form?: URLSearchParams): Promise<OidcResponse> {
-  const body = form?.toString();
-  return new Promise((resolve, reject) => {
-    const req = request(
-      new URL(`${issuerPath}${path}`, pod.oidcUrl),
-      {
-        method: form ? "POST" : "GET",
-        headers: {
-          host: oidcHost,
-          ...(body && { "content-type": "application/x-www-form-urlencoded" }),
-        },
-      },
-      (res) => {
-        let text = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk: string) => (text += chunk));
-        res.on("end", () =>
-          resolve({ status: res.statusCode ?? 0, location: res.headers.location, body: text }),
-        );
-        res.on("error", reject);
-      },
-    );
-    req.on("error", reject);
-    req.end(body);
-  });
-}
-
-/** Runs the authorization code flow, which the mock approves without a login. */
 export async function getAccessToken(): Promise<string> {
-  const query = new URLSearchParams({
+  const verifier = randomBytes(32).toString("base64url");
+  const authorize = new URL(`${issuer}/authorize`);
+  authorize.search = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-  });
-  const authorization = await callOidc(`/authorize?${query}`);
-  const code = authorization.location && new URL(authorization.location).searchParams.get("code");
+    scope: "openid offline_access",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+    state: randomBytes(16).toString("hex"),
+    nonce: randomBytes(16).toString("hex"),
+  }).toString();
+  const authorization = await fetch(authorize, { redirect: "manual" });
+  const location = authorization.headers.get("location");
+  const code = location && new URL(location).searchParams.get("code");
   if (!code) {
     throw new Error(`Mock OIDC authorize answered ${authorization.status} without a code`);
   }
 
-  const tokens = await callOidc(
-    "/token",
-    new URLSearchParams({
+  const tokens = await fetch(`${issuer}/token`, {
+    method: "POST",
+    body: new URLSearchParams({
       grant_type: "authorization_code",
       client_id: clientId,
+      client_secret: clientSecret,
       redirect_uri: redirectUri,
       code,
+      code_verifier: verifier,
     }),
-  );
-  if (tokens.status !== 200) {
+  });
+  if (!tokens.ok) {
     throw new Error(`Mock OIDC token request failed: ${tokens.status}`);
   }
-  const { access_token } = JSON.parse(tokens.body) as { access_token: string };
+  const { access_token } = (await tokens.json()) as { access_token: string };
   return access_token;
 }
 

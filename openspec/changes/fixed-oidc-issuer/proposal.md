@@ -35,8 +35,8 @@ None.
 
 ## Impact
 
-- `test/test-pod.yaml` (fixture config mount and `FIXTURE_CONFIG_FILE`; `ROLES` and `AUD` dropped from the
-  mock's environment), new `test/mock-oidc.json`, `test/auth.ts`.
+- `test/test-pod.yaml` (fixture config mount and `FIXTURE_CONFIG_FILE`; `ROLES` and `AUD` stay in the
+  mock's environment because the image requires them at startup, though tokens take both from the config), new `test/mock-oidc.json`, `test/auth.ts`.
 - `.agents/skills/testing/SKILL.md` (the "Tokens keep the in-pod issuer" item and the `auth.ts` line).
 - The `delivery` skill follow-up left by parallel-test-pods: instead of documenting the in-pod `Host`, it
   documents the fixture config (see tasks, "Workflow follow-up").
