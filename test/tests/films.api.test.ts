@@ -38,11 +38,11 @@ describe("film list", () => {
   });
 
   test("carries each film's language level scores and CEFR level", async () => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 1450, vocabulary98: 3900 });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 3900, vocabulary98: 12000 });
 
     const [film] = await (await get("/films")).json();
 
-    expect(film).toMatchObject({ vocabulary95: 1450, vocabulary98: 3900, cefrLevel: "B1" });
+    expect(film).toMatchObject({ vocabulary95: 3900, vocabulary98: 12000, cefrLevel: "B1" });
   });
 });
 

@@ -28,7 +28,7 @@ pub struct Film {
     row: FilmListRow,
     /// Where the web app loads the poster from; a new poster gets a new URL.
     poster_url: Option<String>,
-    /// Derived from the 98% score; `None` for an unscored film.
+    /// Derived from the 95% score; `None` for an unscored film.
     cefr_level: Option<Cefr>,
 }
 
@@ -104,7 +104,7 @@ impl From<FilmListRow> for Film {
             .poster_path
             .as_deref()
             .map(|path| format!("/api/films/{}/poster?v={}", row.id, posters::version(path)));
-        let cefr_level = row.vocabulary_98.map(cefr_level);
+        let cefr_level = row.vocabulary_95.map(cefr_level);
         Self {
             row,
             poster_url,

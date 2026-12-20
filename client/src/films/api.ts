@@ -22,7 +22,7 @@ export type Film = {
    */
   vocabulary95: number | null
   vocabulary98: number | null
-  /** Derived from `vocabulary98`; `null` when the film is not scored. */
+  /** Derived from `vocabulary95`; `null` when the film is not scored. */
   cefrLevel: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | null
 }
 

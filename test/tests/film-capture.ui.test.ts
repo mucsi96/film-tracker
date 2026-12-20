@@ -30,7 +30,7 @@ const noCastFound = "No cast found on TMDB.";
  * Any scored film's language level. The exact scores depend on the spaCy
  * model, so the server's unit tests cover them.
  */
-const languageLevel = expect.stringMatching(/^(A1|A2|B1|B2|C1|C2) · 98% (at [\d,]+ words|beyond the word list)$/);
+const languageLevel = expect.stringMatching(/^(A1|A2|B1|B2|C1|C2) · 95% at [\d,]+ words · 98% at [\d,]+ words$/);
 
 const message = (page: Page) => page.getByRole("status");
 const error = (page: Page) => page.getByRole("alert");

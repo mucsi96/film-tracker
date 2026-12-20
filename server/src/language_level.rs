@@ -206,7 +206,7 @@ pub enum Cefr {
     C2,
 }
 
-/// The highest 98% score of each level below C2, from wordhoard's frequency
+/// The highest 95% score of each level below C2, from wordhoard's frequency
 /// bands.
 const CEFR_BANDS: [(i32, Cefr); 5] = [
     (1_368, Cefr::A1),
@@ -216,11 +216,13 @@ const CEFR_BANDS: [(i32, Cefr); 5] = [
     (18_488, Cefr::C1),
 ];
 
-/// The level of a film whose 98% score is `vocabulary_98`.
-pub fn cefr_level(vocabulary_98: i32) -> Cefr {
+/// The level of a film whose 95% score is `vocabulary_95`. 95% coverage is
+/// the threshold for adequate comprehension of a film; 98% would put every
+/// native film at C1 or C2.
+pub fn cefr_level(vocabulary_95: i32) -> Cefr {
     CEFR_BANDS
         .iter()
-        .find(|(upper_edge, _)| vocabulary_98 <= *upper_edge)
+        .find(|(upper_edge, _)| vocabulary_95 <= *upper_edge)
         .map_or(Cefr::C2, |(_, level)| *level)
 }
 
@@ -555,19 +557,18 @@ mod tests {
     }
 
     #[test]
-    fn a_band_ends_at_its_upper_edge() {
-        assert_eq!(cefr_level(1_368), Cefr::A1);
-        assert_eq!(cefr_level(1_369), Cefr::A2);
-        assert_eq!(cefr_level(2_610), Cefr::A2);
-    }
-
-    #[test]
-    fn a_score_inside_a_band_takes_its_level() {
+    fn score_inside_a_band() {
         assert_eq!(cefr_level(3_900), Cefr::B1);
     }
 
     #[test]
-    fn a_score_above_the_last_band_is_c2() {
+    fn score_on_a_bands_upper_edge() {
+        assert_eq!(cefr_level(2_610), Cefr::A2);
+        assert_eq!(cefr_level(2_611), Cefr::B1);
+    }
+
+    #[test]
+    fn score_above_the_last_band() {
         assert_eq!(cefr_level(20_000), Cefr::C2);
     }
 }
