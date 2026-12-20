@@ -9,8 +9,10 @@ description: Film Tracker's testing strategy, based on the Testing Trophy. Behav
 
 Behavior is tested e2e against the **Podman test pod**. `podman kube play` starts it from
 `test/test-pod.yaml` (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server and NLP
-images, PostgreSQL and the built client behind Traefik. `pod_up.sh` writes the pod's addresses to
-`test/.pod.env`, and the suite finds the pod through `test/pod.ts`. Only systems we don't own are mocked:
+images, PostgreSQL and the built client behind Traefik. Each checkout (worktree) runs its own pod,
+`film-tracker-test-<checkout>`, on host ports Podman picks, so checkouts and other apps' test pods run
+side by side. `pod_up.sh` writes the pod's addresses to `test/.pod.env`, and the suite finds the pod
+through `test/pod.ts`. Only systems we don't own are mocked:
 OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
 and `api` tests run in Vitest in Node.
 
@@ -97,13 +99,23 @@ database, so they never run at the same time.
   answers `/oauth2/userinfo`, standing in for the gateway. The server still verifies a real JWT.
   `signOut(context)` removes both. `api` tests send the token from `getAccessToken()` in the
   `authorization` header.
-- **Addresses.** `scripts/pod_up.sh` writes `test/.pod.env` (gitignored): `POD_NAME`, `BASE_URL`
-  (Traefik, the only entry point to the app), `DB_PORT`, `OIDC_URL`, `RTL_URL` and `TMDB_URL`.
-  PostgreSQL and each mock's control port are published on the host only for the test helpers.
-  `test/pod.ts` reads the file and exports `pod.name`, `pod.baseUrl`, `pod.dbPort`, `pod.oidcUrl`,
-  `pod.rtlUrl` and `pod.tmdbUrl`. Every helper and test builds its URLs from these; never write a
-  port or the pod name into test code. Without the file the suite fails with "Start the test pod
-  with scripts/pod_up.sh", and `scripts/pod_down.sh` deletes it.
+- **Ports and addresses.** `scripts/pod_up.sh` renders `test/test-pod.yaml` with this checkout's pod
+  name into `test/.pod.yaml` (gitignored) and plays it with `--publish 127.0.0.1::<containerPort>`
+  for Traefik (80), PostgreSQL (5432) and the mocks (8153, 8154, 8155). Podman picks a free host
+  port for each, bound to `127.0.0.1` only; the yaml has no `hostPort`. Inside the pod every
+  container keeps its fixed port. PostgreSQL and the mocks are published only for the test helpers.
+  `pod_up.sh` reads the chosen ports with `podman port` and writes `test/.pod.env` (gitignored):
+  `POD_NAME`, `BASE_URL` (Traefik, the only entry point to the app), `DB_PORT`, `OIDC_URL`,
+  `RTL_URL` and `TMDB_URL`. `test/pod.ts` reads the file and exports `pod.name`, `pod.baseUrl`,
+  `pod.dbPort`, `pod.oidcUrl`, `pod.rtlUrl` and `pod.tmdbUrl`. Every helper and test builds its URLs
+  from these; never write a port or the pod name into test code. The addresses change on every
+  `pod_up.sh`, which prints the app's URL. Without the file the suite fails with "Start the test
+  pod with scripts/pod_up.sh". `scripts/pod_down.sh` takes down only this checkout's pod
+  (`podman kube down test/.pod.yaml`) and deletes the file.
+- **Tokens keep the in-pod issuer.** The mock OIDC provider takes the issuer from the request's
+  `Host`, and the server accepts only `http://localhost:8153/default`. `getAccessToken()` therefore
+  calls the mock through `node:http` with `Host: localhost:8153` (Node's `fetch` drops a custom
+  `Host`). Get tokens only through `auth.ts`.
 - **CI.** Playwright uses `retries: 2` and `forbidOnly` on CI; Vitest uses `retry: 2` and
   `allowOnly: false`. Playwright keeps a trace and a screenshot of each failed test in
   `test-results/` and writes an HTML report to `playwright-report/`. CI uploads both (`delivery`).

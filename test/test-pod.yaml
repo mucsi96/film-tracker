@@ -1,6 +1,7 @@
-# The app as it runs in production, behind Traefik on :8150, the only entry
-# point for the tests. PostgreSQL and the mock OIDC provider are also published
-# on the host, for the test commands only.
+# The app as it runs in production, behind Traefik, the only entry point for
+# the tests. PostgreSQL and the mocks are also published on the host, for the
+# test helpers only. scripts/pod_up.sh renders this file with a pod name per
+# checkout and publishes each containerPort on a host port Podman picks.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -11,7 +12,6 @@ spec:
       image: docker.io/library/traefik:v3.6
       ports:
         - containerPort: 80
-          hostPort: 8150
       volumeMounts:
         - name: traefik-config
           mountPath: /etc/traefik/traefik.yaml
@@ -30,7 +30,6 @@ spec:
       image: docker.io/library/postgres:17.12-alpine
       ports:
         - containerPort: 5432
-          hostPort: 8152
       env:
         - name: POSTGRES_DB
           value: test
@@ -50,13 +49,12 @@ spec:
         failureThreshold: 10
 
     # Issuer, audience and roles match the platform's API registration.
-    # The container port equals the host port, so the issuer in a token
-    # fetched from the host is the one the server sees.
+    # The mock takes the issuer from the request's Host, so test/auth.ts asks
+    # for tokens with Host localhost:8153, the address the server sees.
     - name: mock-oidc
       image: ghcr.io/mucsi96/mock-oidc-provider:15
       ports:
         - containerPort: 8153
-          hostPort: 8153
       env:
         - name: PORT
           value: "8153"
@@ -146,12 +144,11 @@ spec:
         failureThreshold: 30
 
     # RTL+ pages and subtitle segments, which only the browser reads: the
-    # extension tests route https://plus.rtl.de to this port on the host.
+    # extension tests route https://plus.rtl.de to its port on the host.
     - name: mock-rtl
       image: localhost/film-tracker-mock-rtl:test
       ports:
         - containerPort: 8154
-          hostPort: 8154
       env:
         - name: PORT
           value: "8154"
@@ -172,7 +169,6 @@ spec:
       image: localhost/film-tracker-mock-tmdb:test
       ports:
         - containerPort: 8155
-          hostPort: 8155
       env:
         - name: PORT
           value: "8155"

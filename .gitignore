@@ -37,6 +37,7 @@
 /test/node_modules/
 /test/storage/
 /test/.pod.env
+/test/.pod.yaml
 /test/test-results/
 /test/playwright-report/
 /client/dist/
