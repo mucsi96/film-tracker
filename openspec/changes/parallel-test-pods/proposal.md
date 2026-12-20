@@ -10,18 +10,17 @@ so the suite has to stop assuming it owns the machine.
 
 ## What Changes
 
-- Traefik also routes the three HTTP mocks, under `/_mock/oidc`, `/_mock/rtl` and `/_mock/tmdb`, so the
-  mocks no longer publish host ports. The OIDC route keeps the `localhost:8153` host, so tokens still carry
-  the issuer the server expects.
-- Podman picks free host ports for the two remaining published ports, Traefik and PostgreSQL. Both bind only
-  `127.0.0.1`.
+- Podman picks a free host port for each of the five published ports (Traefik, PostgreSQL, mock OIDC,
+  mock RTL+, mock TMDB), bound only to `127.0.0.1`. Each container keeps its fixed in-pod port.
+- The test helpers fetch tokens from the mock OIDC provider with `Host: localhost:8153`, so the tokens keep
+  the issuer the server expects whatever the host port is.
 - Each checkout gets its own pod name, so pods from different checkouts never replace each other.
 - Each pod runs the images its own `pod_up.sh` built, not whatever a parallel build last tagged
   `localhost/film-tracker-*:test`.
-- `scripts/pod_up.sh` writes the pod's address to `test/.pod.env` (gitignored): the base URL, the PostgreSQL
-  port and the pod name. The test suite, `scripts/pod_down.sh` and the CI log step read it instead of
-  hard-coded ports and names.
-- The `testing` and `server-stack` skills stop naming `:8150` and describe the address file.
+- `scripts/pod_up.sh` writes the pod's addresses to `test/.pod.env` (gitignored): the pod name, the app's
+  base URL, the PostgreSQL port and each mock's URL. The test suite, `scripts/pod_down.sh` and the CI log
+  step read it instead of hard-coded ports and names.
+- The `testing` and `server-stack` skills stop naming fixed ports and describe the address file.
 
 ## Capabilities
 
@@ -35,7 +34,7 @@ None.
 
 ## Impact
 
-- `test/test-pod.yaml`, `test/traefik-routes.yaml`, `scripts/pod_up.sh`, `scripts/pod_down.sh`, `.gitignore`.
+- `test/test-pod.yaml`, `scripts/pod_up.sh`, `scripts/pod_down.sh`, `.gitignore`.
 - Test helpers that hard-code an address or the pod name: `playwright.config.ts`, `db.ts`, `auth.ts`,
   `rtl.ts`, `tmdb.ts`, `capture.ts`, `extension.ts`, `pod.ts` and the `*.api.test.ts` files.
 - `.github/workflows/pipeline.yml`: the pod-log step reads the pod name from `test/.pod.env`.
@@ -44,4 +43,4 @@ None.
   `pod_up.sh` template and text are updated in its own repository after this change lands (see tasks,
   "Workflow follow-up").
 - No app, extension or server code changes. No new dependencies: Podman chooses the ports, and Node's
-  built-in `util.parseEnv` reads the file.
+  built-in `util.parseEnv` and `node:http` read the file and talk to the OIDC mock.

@@ -12,7 +12,7 @@ Two constraints shaped the approach:
 
 - The mock OIDC provider takes the token issuer from the request's `Host` header. The server requires the
   issuer to be exactly `OIDC_ISSUER` (`http://localhost:8153/default`, `server/src/auth.rs`). It reaches the
-  mock inside the pod.
+  mock inside the pod, on the container port.
 - The extension accepts plain HTTP for its API address only when the host is `localhost`
   (`extension/src/options/settings.ts`).
 
@@ -26,16 +26,18 @@ Two constraints shaped the approach:
 **Non-Goals:**
 - Readable per-checkout hostnames such as `name.localhost`. An optional `portless alias` can add one for
   humans later, without the tests depending on it.
+- Changing how the pod is laid out. Every container, its in-pod port and Traefik's routes stay as they are.
 - Running several suites against one pod. Each pod still serves one suite with one worker.
 - The `film-tracker-dev-db` development pod.
 
 ## Decisions
 
-### Podman picks the host ports
+### Podman picks every host port
 
-`pod_up.sh` runs `podman kube play --publish 127.0.0.1::80 --publish 127.0.0.1::5432`, with no `hostPort`
-in the yaml. Podman binds a free port at once, and `podman port <pod>-traefik 80` (and `… 5432`) reads it
-back.
+The yaml keeps `containerPort` and drops every `hostPort`. `pod_up.sh` runs `podman kube play` with one
+`--publish 127.0.0.1::<containerPort>` each for 80 (Traefik), 5432, 8153, 8154 and 8155. Podman binds a free
+port at once, and `podman port <pod>-<container> <containerPort>` reads it back. All five published ports are
+handled the same way.
 
 Alternatives considered:
 - **portless.** Tried it. It routes HTTP only, so PostgreSQL is not covered. It needs a long-running wrapper
@@ -44,34 +46,41 @@ Alternatives considered:
 - **Our own allocator (bind port 0, release it, pass the number to Podman).** There's a gap between the
   release and Podman's bind, and two checkouts starting together is exactly when another process takes the
   port. It would also be one more tool to build and install.
+- **Routing the mocks through Traefik under `/_mock/<name>`.** That would leave fewer published ports, but
+  it adds test-only routes to the gateway mirror and handles the mocks differently from the other ports.
+  Rejected in review.
 - **Fixed port offset per checkout.** Needs someone to hand out offsets, and still clashes with other apps.
 
-Binding `127.0.0.1` instead of `0.0.0.0` also stops the test database being reachable from the network.
+Binding `127.0.0.1` instead of `0.0.0.0` also stops the test database and the mocks being reachable from the
+network.
 
-### The mocks sit behind Traefik, not on host ports
+### Tokens are requested with `Host: localhost:8153`
 
-`test/traefik-routes.yaml` gains three routers: `/_mock/oidc` to `127.0.0.1:8153`, `/_mock/rtl` to `:8154` and
-`/_mock/tmdb` to `:8155`. Each strips its prefix and has a priority above the `document` and `client`
-routers. Without that, the extension tests' RTL+ page fetches, which carry document headers, would go to the
-SPA. The OIDC router also sets `Host: localhost:8153`. Checked by hand: the discovery document fetched
-through Traefik then reports issuer `http://localhost:8153/default`, so the tokens from `getAccessToken()`
-pass the server's issuer check unchanged. The containers keep their fixed in-pod ports; only the host
-publishing goes away.
+On a chosen host port, the mock would issue tokens for `http://localhost:<port>/default`, which the server
+rejects. `getAccessToken()` in `test/auth.ts` therefore sends its `/authorize` and `/token` requests to the
+chosen port with `Host: localhost:8153`, so the issuer stays `http://localhost:8153/default`. It uses
+`node:http`, because Node's `fetch` drops a custom `Host` header. Both behaviors were checked against the
+mock: `fetch` got issuer `http://127.0.0.1:<port>/default`, while `node:http` got
+`http://localhost:8153/default`. Only Node talks to the OIDC mock (the browser gets its token through
+`signIn`), so no other caller needs this. The server's `OIDC_ISSUER` and the mock's in-pod port 8153 stay as
+they are.
 
-That leaves two published ports instead of five. Publishing the mocks on Podman-chosen ports would also work
-for RTL+ and TMDB, but not for OIDC, because a random host port changes the issuer.
+Alternative considered: give the mock image a fixed issuer setting. That would be a change to the shared
+`mock-oidc-provider` image to cover one test helper's needs.
 
 ### `test/.pod.env` is the hand-off, and `test/pod.ts` owns it
 
-`pod_up.sh` writes `POD_NAME`, `BASE_URL=http://localhost:<port>` and `DB_PORT=<port>` as plain `KEY=value`
-lines. That form works for bash's `.` (used by `pod_down.sh` and CI) and for Node's `util.parseEnv`.
+`pod_up.sh` writes plain `KEY=value` lines: `POD_NAME`, `BASE_URL=http://localhost:<port>`, `DB_PORT`,
+`OIDC_URL`, `RTL_URL` and `TMDB_URL`. That form works for bash's `.` (used by `pod_down.sh` and CI) and for
+Node's `util.parseEnv`.
 
 `test/pod.ts` already controls the pod's containers. It becomes the one module that knows where the pod is:
-it reads the file once and exports `pod.name`, `pod.baseUrl` and `pod.dbPort`. When the file is missing, it
-throws "Start the test pod with scripts/pod_up.sh". Every other helper builds its URLs from `pod.baseUrl`:
-the API at `/api`, the mocks at `/_mock/<name>`, the extension's `host_permissions` and the API address the
-capture tests type. `playwright.config.ts` takes its `baseURL` from it too. Env vars were rejected: they die
-with the `pod_up.sh` process, so they would force every test command to run inside it.
+it reads the file once and exports `pod.name`, `pod.baseUrl`, `pod.dbPort`, `pod.oidcUrl`, `pod.rtlUrl` and
+`pod.tmdbUrl`. When the file is missing, it throws "Start the test pod with scripts/pod_up.sh". Every other
+helper builds its URLs from these: the API at `${pod.baseUrl}/api`, the extension's `host_permissions`, the
+API address the capture tests type and each mock's control endpoints. `playwright.config.ts` takes its
+`baseURL` from it too. Env vars were rejected: they die with the `pod_up.sh` process, so they would force
+every test command to run inside it.
 
 `pod_down.sh` removes the file, so a stale address fails with the hint rather than a refused connection.
 
@@ -94,8 +103,11 @@ purpose), the `:test` tags stay. Checked by hand: `kube play` runs a container f
 
 ## Risks / Trade-offs
 
-- [The address changes on every `pod_up.sh`, so a browser tab or bookmark on `:8150` goes stale]
-  → `pod_up.sh` prints the URL at the end, as it does now.
+- [The addresses change on every `pod_up.sh`, so a browser tab or bookmark on `:8150` goes stale]
+  → `pod_up.sh` prints the app URL at the end, as it does now.
+- [A new helper calls the OIDC mock with `fetch` and gets tokens the server rejects] → Only `auth.ts` talks
+  to the mock. A comment there says why it uses `node:http`, and an `api` test that signs in fails at once
+  if the issuer is wrong.
 - [Two checkouts with the same directory basename get the same pod name and replace each other]
   → Rare with worktree directories named after branches or tasks. If it happens, rename a directory.
   A path hash would avoid it but make the name unreadable.
@@ -103,11 +115,9 @@ purpose), the `:test` tags stay. Checked by hand: `kube play` runs a container f
   → One-time `podman pod rm -f film-tracker-test`, noted in the PR of the step that renames the pod.
 - [Builds referenced only by ID leave untagged images behind] → Podman already accumulates these.
   `podman image prune` clears them when no pod uses them.
-- [The test Traefik config gains routes that the production gateway doesn't have] → They're under `/_mock/`,
-  exist only in `test/traefik-routes.yaml`, and the gateway-mirroring routes stay unchanged.
 
 ## Migration Plan
 
-Each task merges on its own with CI green: first the mocks move behind Traefik, then the address file, then
-the chosen ports and pod name, then the image IDs. Rolling back is a revert of the step. After the
-port-and-name step, a developer removes the old `film-tracker-test` pod once.
+Each task merges on its own with CI green: first the address file, then the chosen ports and pod name, then
+the image IDs. Rolling back is a revert of the step. After the port-and-name step, a developer removes the
+old `film-tracker-test` pod once.
