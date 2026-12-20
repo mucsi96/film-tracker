@@ -255,28 +255,27 @@ function Cast({ film }: { film: Film }) {
   )
 }
 
-/** The 98% score of a film that needs words beyond the frequency list. */
-const BEYOND_LIST = 69_878
-
 /**
- * "B1 · 98% at 3,900 words", or why a film has no level. The level is the
- * server's; this only formats it.
+ * "B1 · 95% at 3,179 words · 98% at 11,202 words", or why a film has no
+ * level. The level is the server's; this only formats it.
  */
 function LanguageLevel({ film }: { film: Film }) {
-  if (film.cefrLevel === null || film.vocabulary98 === null) {
+  if (
+    film.cefrLevel === null ||
+    film.vocabulary95 === null ||
+    film.vocabulary98 === null
+  ) {
     return (
       <p className="text-muted-foreground">
         Not scored. Capture the film again to score it.
       </p>
     )
   }
-  const coverage =
-    film.vocabulary98 === BEYOND_LIST
-      ? "beyond the word list"
-      : `at ${film.vocabulary98.toLocaleString("en-US")} words`
+  const words = (count: number) => `${count.toLocaleString("en-US")} words`
   return (
     <p>
-      {film.cefrLevel} · 98% {coverage}
+      {film.cefrLevel} · 95% at {words(film.vocabulary95)} · 98% at{" "}
+      {words(film.vocabulary98)}
     </p>
   )
 }

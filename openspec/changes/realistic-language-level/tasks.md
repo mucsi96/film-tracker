@@ -26,7 +26,7 @@
   word form", "Plural kept as its own lemma", "Word form of several lemmas", "Lemma better than the word
   form", "Name the language processing did not recognize", "Too many words beyond the list"), and
   verify `cargo test` and the e2e suite against the test pod pass.
-- [ ] 3.2 Derive the CEFR level from `vocabulary_95` (`cefr_level` and its caller in `films/store.rs`,
+- [x] 3.2 Derive the CEFR level from `vocabulary_95` (`cefr_level` and its caller in `films/store.rs`,
   with its unit tests moved to the 95% scenarios), and show "<level> · 95% at <n> words · 98% at <m>
   words" in `client/src/films/FilmsPage.tsx`, removing the client's `BEYOND_LIST` branch and updating the
   `films/api.ts` doc comment. Update `test/tests/films.ui.test.ts` (drop the beyond-the-list test),
