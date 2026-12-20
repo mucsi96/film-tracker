@@ -1,10 +1,11 @@
 // Identity: a real access token from the mock OIDC provider in the test pod,
 // signed with its key and carrying the roles set in test-pod.yaml.
 import type { BrowserContext } from "@playwright/test";
+import { pod } from "./pod.ts";
 
-const issuer = "http://localhost:8153/default";
-const clientId = "film-tracker-test";
-const redirectUri = "http://localhost:8150/test";
+const issuer = `${pod.oidcUrl}/default`;
+const clientId = "film-tracker-e2e";
+const redirectUri = `${pod.baseUrl}/test`;
 
 /** Runs the authorization code flow, which the mock approves without a login. */
 export async function getAccessToken(): Promise<string> {

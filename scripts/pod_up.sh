@@ -3,6 +3,8 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 POD_NAME="film-tracker-test"
+# Where the pod is, for the test suite (test/pod.ts), pod_down.sh and CI.
+POD_ENV="$PROJECT_DIR/test/.pod.env"
 MAX_WAIT=120
 
 # The pod's hostPath volumes are relative to the project root.
@@ -36,10 +38,22 @@ fi
 test -f "$PROJECT_DIR/client/dist/index.html"
 
 echo "Cleaning up existing pod..."
+rm -f "$POD_ENV"
 podman kube down "$PROJECT_DIR/test/test-pod.yaml" 2>/dev/null || true
 
 echo "Starting pod..."
 podman kube play "$PROJECT_DIR/test/test-pod.yaml"
+
+# Written before the health checks, so CI can collect the logs of a pod that never became healthy.
+BASE_URL="http://localhost:8150"
+cat > "$POD_ENV" <<EOF
+POD_NAME=$POD_NAME
+BASE_URL=$BASE_URL
+DB_PORT=8152
+OIDC_URL=http://localhost:8153
+RTL_URL=http://localhost:8154
+TMDB_URL=http://localhost:8155
+EOF
 
 container_state() {
   podman inspect "$1" \
@@ -81,4 +95,4 @@ for container in $CONTAINERS; do
   echo "  $container is healthy"
 done
 
-echo "All services are ready on http://localhost:8150"
+echo "All services are ready on $BASE_URL"

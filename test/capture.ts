@@ -1,4 +1,5 @@
 // Captures as the extension submits them to POST /api/extension/films.
+import { pod } from "./pod.ts";
 
 export type Cue = { startMs: number; endMs: number; text: string };
 
@@ -48,7 +49,7 @@ export function submitCapture(
   capture: unknown = filmCapture(),
   headers: Record<string, string> = {},
 ): Promise<Response> {
-  return fetch("http://localhost:8150/api/extension/films", {
+  return fetch(`${pod.baseUrl}/api/extension/films`, {
     method: "POST",
     headers: {
       "content-type": "application/json",

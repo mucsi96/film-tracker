@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { tableData } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath, getTmdbId } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
-import { whilePaused } from "../pod.ts";
+import { pod, whilePaused } from "../pod.ts";
 import { changeRtlFilm, rtlImage, rtlSegmentRequests } from "../rtl.ts";
 import { makeTmdbFail, makeTmdbSlow, resetTmdb } from "../tmdb.ts";
 
@@ -39,7 +39,7 @@ const optionsHeading = (page: Page) => page.getByRole("heading", { name: "Film T
 /** Enters the API address and the key on the extension's options page. */
 async function configure(page: Page, extension: Extension, extensionKey: string): Promise<void> {
   await page.goto(extension.optionsUrl);
-  await page.getByRole("textbox", { name: "API address" }).fill("http://localhost:8150");
+  await page.getByRole("textbox", { name: "API address" }).fill(pod.baseUrl);
   await page.getByLabel("Extension key").fill(extensionKey);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toHaveText("Saved.");

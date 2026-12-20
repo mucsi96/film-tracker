@@ -290,7 +290,10 @@ jobs:
       - name: Collect pod logs
         if: always()
         run: |
-          for container in $(podman pod inspect film-tracker-test --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null); do
+          # pod_up.sh writes the pod's name to test/.pod.env once the pod exists.
+          [ -f test/.pod.env ] || exit 0
+          . test/.pod.env
+          for container in $(podman pod inspect "$POD_NAME" --format '{{range .Containers}}{{.Name}} {{end}}' 2>/dev/null); do
             echo "$container" | grep -q "infra" && continue
             echo "=== $container ==="
             podman logs "$container" 2>&1 || true

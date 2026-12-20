@@ -3,6 +3,7 @@ import { getAccessToken } from "../auth.ts";
 import { filmCapture, submitCapture } from "../capture.ts";
 import { createExtensionKey, getActors, getTmdbId } from "../db.ts";
 import { changeTmdbCast, makeTmdbSlow } from "../tmdb.ts";
+import { pod } from "../pod.ts";
 
 // The cast lookup after a capture, against the mock TMDB: which TMDB movie a title is linked to,
 // how actors are stored, and the cast a failed lookup keeps. The lookup outcome the extension and
@@ -27,7 +28,7 @@ async function capture(programId: number, title: string, year: number): Promise<
 }
 
 async function listFilms(q?: string): Promise<ListedFilm[]> {
-  const response = await fetch(`http://localhost:8150/api/films${q ? `?q=${encodeURIComponent(q)}` : ""}`, {
+  const response = await fetch(`${pod.baseUrl}/api/films${q ? `?q=${encodeURIComponent(q)}` : ""}`, {
     headers: { authorization: `Bearer ${token}` },
   });
   const films = (await response.json()) as ListedFilm[];

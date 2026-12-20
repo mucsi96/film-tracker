@@ -3,8 +3,9 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { jpegBytes } from "../capture.ts";
 import { createFilm } from "../db.ts";
+import { pod } from "../pod.ts";
 
-const api = "http://localhost:8150/api";
+const api = `${pod.baseUrl}/api`;
 let token: string;
 
 beforeAll(async () => {

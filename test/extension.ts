@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { signIn } from "./auth.ts";
 import { test as base } from "./fixtures.ts";
 import { mockRtlUrl } from "./rtl.ts";
+import { pod } from "./pod.ts";
 
 /** `npm run build` in extension/ writes it; `scripts/pod_up.sh` runs that. */
 const builtExtension = fileURLToPath(new URL("../extension/dist", import.meta.url));
@@ -24,7 +25,7 @@ async function extensionWithHostAccess(): Promise<string> {
   await cp(builtExtension, path, { recursive: true });
   const manifestPath = join(path, "manifest.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  manifest.host_permissions = ["https://plus.rtl.de/*", "http://localhost:8150/*"];
+  manifest.host_permissions = ["https://plus.rtl.de/*", `${pod.baseUrl}/*`];
   await writeFile(manifestPath, JSON.stringify(manifest));
   return path;
 }

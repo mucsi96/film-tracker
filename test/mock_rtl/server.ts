@@ -371,5 +371,6 @@ function send(
   response.end(body);
 }
 
-const port = Number(process.env.PORT ?? 8154);
+// test-pod.yaml sets the in-pod port.
+const port = Number(process.env.PORT);
 server.listen(port, () => console.log(`Mock RTL+ listening on port ${port}`));
