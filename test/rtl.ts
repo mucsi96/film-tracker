@@ -1,6 +1,8 @@
 // Node only: the mock RTL+ in the test pod, which the extension tests route
 // https://plus.rtl.de and the RTL+ image host to.
-const mock = "http://localhost:8154";
+import { pod } from "./pod.ts";
+
+const mock = pod.rtlUrl;
 
 /** The mock's address for an RTL+ address. */
 export function mockRtlUrl(rtlUrl: string): string {

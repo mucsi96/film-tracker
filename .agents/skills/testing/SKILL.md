@@ -9,7 +9,8 @@ description: Film Tracker's testing strategy, based on the Testing Trophy. Behav
 
 Behavior is tested e2e against the **Podman test pod**. `podman kube play` starts it from
 `test/test-pod.yaml` (`scripts/pod_up.sh`, see `delivery`). The pod runs the real server and NLP
-images, PostgreSQL and the built client behind Traefik on `:8150`. Only systems we don't own are mocked:
+images, PostgreSQL and the built client behind Traefik. `pod_up.sh` writes the pod's addresses to
+`test/.pod.env`, and the suite finds the pod through `test/pod.ts`. Only systems we don't own are mocked:
 OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
 and `api` tests run in Vitest in Node.
 
@@ -57,7 +58,7 @@ no MSW and no tests against a mounted server.
 
 ```
 test/
-  playwright.config.ts   # `ui` tests: Chromium, one worker, baseURL http://localhost:8150
+  playwright.config.ts   # `ui` tests: Chromium, one worker, baseURL pod.baseUrl
   vitest.config.ts       # `api` tests: Node, one file at a time
   fixtures.ts            # Playwright `test`: resets state before every test, signs the context in
   extension.ts           # Playwright `test` for extension flows: the built extension loaded, RTL+ routed to its mock
@@ -65,6 +66,7 @@ test/
   db.ts                  # PostgreSQL and storage: resetState(), createFilm(), ...
   auth.ts                # real access token from the mock OIDC provider, signIn()/signOut()
   app.ts                 # tableData()
+  pod.ts                 # the pod's addresses from .pod.env (`pod.baseUrl`, `pod.dbPort`, ...), pausing a container
   rtl.ts                 # the RTL+ mock: its address for an RTL+ URL, reset, the requests it saw
   tmdb.ts                # the TMDB mock: reset, failing, answering late, a changed cast
   tests/<feature>.ui.test.ts   # one file per feature or page
@@ -95,8 +97,13 @@ database, so they never run at the same time.
   answers `/oauth2/userinfo`, standing in for the gateway. The server still verifies a real JWT.
   `signOut(context)` removes both. `api` tests send the token from `getAccessToken()` in the
   `authorization` header.
-- **Ports.** Traefik on `:8150` is the only entry point to the app. PostgreSQL and each mock's
-  control port are also published on the host, but only for the test helpers.
+- **Addresses.** `scripts/pod_up.sh` writes `test/.pod.env` (gitignored): `POD_NAME`, `BASE_URL`
+  (Traefik, the only entry point to the app), `DB_PORT`, `OIDC_URL`, `RTL_URL` and `TMDB_URL`.
+  PostgreSQL and each mock's control port are published on the host only for the test helpers.
+  `test/pod.ts` reads the file and exports `pod.name`, `pod.baseUrl`, `pod.dbPort`, `pod.oidcUrl`,
+  `pod.rtlUrl` and `pod.tmdbUrl`. Every helper and test builds its URLs from these; never write a
+  port or the pod name into test code. Without the file the suite fails with "Start the test pod
+  with scripts/pod_up.sh", and `scripts/pod_down.sh` deletes it.
 - **CI.** Playwright uses `retries: 2` and `forbidOnly` on CI; Vitest uses `retry: 2` and
   `allowOnly: false`. Playwright keeps a trace and a screenshot of each failed test in
   `test-results/` and writes an HTML report to `playwright-report/`. CI uploads both (`delivery`).
@@ -178,7 +185,7 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 2 : 0,
   forbidOnly: Boolean(process.env.CI),
-  use: { baseURL: "http://localhost:8150", trace: "retain-on-failure", screenshot: "only-on-failure" },
+  use: { baseURL: pod.baseUrl, trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });
 ```
@@ -195,7 +202,7 @@ export const test = base.extend<{ resetState: void }>({
 
 `api` tests are plain Vitest tests in Node (`vitest.config.ts` with `environment: "node"`,
 `fileParallelism: false` and `setupFiles: ["./api-setup.ts"]`). They call
-`http://localhost:8150/api` with `fetch`. Expect only a handful per feature. Write one only when no
+`${pod.baseUrl}/api` with `fetch`. Expect only a handful per feature. Write one only when no
 UI can show the behavior:
 
 - **The server's own security checks.** `ui` tests stand in for the gateway with a valid token, so

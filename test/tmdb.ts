@@ -1,5 +1,7 @@
 // Node only: the mock TMDB in the test pod, which the server calls for the cast.
-const mock = "http://localhost:8155";
+import { pod } from "./pod.ts";
+
+const mock = pod.tmdbUrl;
 
 async function control(path: string, body?: unknown): Promise<void> {
   const response = await fetch(`${mock}${path}`, {

@@ -6,10 +6,11 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { resetRtl } from "./rtl.ts";
 import { resetTmdb } from "./tmdb.ts";
+import { pod } from "./pod.ts";
 
 const pool = new pg.Pool({
   host: "localhost",
-  port: 8152,
+  port: pod.dbPort,
   database: "test",
   user: "postgres",
   password: "postgres",

@@ -5,5 +5,7 @@ PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "Stopping pod..."
 podman kube down "$PROJECT_DIR/test/test-pod.yaml" 2>/dev/null || true
+# The addresses go with the pod, so the tests fail with the hint to start it.
+rm -f "$PROJECT_DIR/test/.pod.env"
 
 echo "Pod stopped and cleaned up."

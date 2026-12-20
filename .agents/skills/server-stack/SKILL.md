@@ -128,7 +128,7 @@ other origins must reach, such as the extension's capture endpoint, is exempted 
 ## Testing
 
 Follow the `testing` skill. Server behavior is tested e2e against the Podman test pod, through the
-UI or at `http://localhost:8150/api`. That includes routing, rejections, auth, CSRF, error mapping
+UI or at the pod's API (`${pod.baseUrl}/api`, from `test/pod.ts`). That includes routing, rejections, auth, CSRF, error mapping
 and constraints. `cargo test` holds only unit tests for complex utilities and needs no database.
 Don't mock the database.
 

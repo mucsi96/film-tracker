@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { createExtensionKey, getExtensionKeyRecords } from "../db.ts";
+import { pod } from "../pod.ts";
 
-const api = "http://localhost:8150/api";
+const api = `${pod.baseUrl}/api`;
 let token: string;
 
 beforeAll(async () => {

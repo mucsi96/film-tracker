@@ -168,5 +168,6 @@ function send(response: ServerResponse, status: number, body?: unknown): void {
   response.end(body === undefined ? undefined : JSON.stringify(body));
 }
 
-const port = Number(process.env.PORT ?? 8155);
+// test-pod.yaml sets the in-pod port.
+const port = Number(process.env.PORT);
 server.listen(port, () => console.log(`Mock TMDB listening on port ${port}`));
