@@ -43,9 +43,15 @@ export function useGenres() {
   })
 }
 
-export function toSearchParams({ q, genre }: FilmFilters): URLSearchParams {
+/** The page URL and the API share these parameters; defaults are left out. */
+export function toSearchParams({
+  q,
+  genre,
+  sort,
+}: FilmFilters): URLSearchParams {
   return new URLSearchParams([
     ...(q ? [["q", q]] : []),
     ...(genre ? [["genre", genre]] : []),
+    ...(sort !== "captured" ? [["sort", sort]] : []),
   ])
 }

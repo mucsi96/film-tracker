@@ -44,6 +44,11 @@ describe("film list", () => {
 
     expect(film).toMatchObject({ vocabulary95: 3900, vocabulary98: 12000, cefrLevel: "B1" });
   });
+
+  // The UI offers only the sorts the server knows.
+  test("rejects an unknown sort as a bad request", async () => {
+    expect((await get("/films?sort=rating")).status).toBe(400);
+  });
 });
 
 // The list shows the poster (films.ui.test.ts). Here: how it is served.

@@ -10,7 +10,7 @@ use diesel::{
     QueryableByName,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::capture::{Capture, SentenceRow};
 use crate::language_level::{Cefr, Coverage, cefr_level};
@@ -120,7 +120,33 @@ pub struct Filter {
     pub genre: Option<String>,
 }
 
+/// The order of the film list. Ties keep the most recently captured first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sort {
+    /// Most recently captured first.
+    #[default]
+    Captured,
+    /// Lowest 95% score first; unscored films last.
+    Easiest,
+    /// Highest 95% score first; unscored films last.
+    Hardest,
+}
+
+impl Sort {
+    /// A fixed clause per sort, never request text: Postgres cannot bind an
+    /// `ORDER BY` direction.
+    fn order_by(self) -> &'static str {
+        match self {
+            Self::Captured => "ORDER BY f.captured_at DESC, f.id",
+            Self::Easiest => "ORDER BY f.vocabulary_95 ASC NULLS LAST, f.captured_at DESC, f.id",
+            Self::Hardest => "ORDER BY f.vocabulary_95 DESC NULLS LAST, f.captured_at DESC, f.id",
+        }
+    }
+}
+
 /// The sub-selects are why this is raw SQL: Diesel's DSL has no `array(...)`.
+/// The `ORDER BY` clause of the chosen sort follows it.
 const LIST_SQL: &str = r"
 SELECT f.id, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
     f.vocabulary_95, f.vocabulary_98,
@@ -137,12 +163,14 @@ WHERE ($1::text IS NULL
   AND ($2::text IS NULL
        OR EXISTS (SELECT 1 FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
                   WHERE fg.film_id = f.id AND g.name = $2))
-ORDER BY f.captured_at DESC, f.id
 ";
 
-/// Most recently captured first.
-pub async fn list(conn: &mut AsyncPgConnection, filter: &Filter) -> QueryResult<Vec<Film>> {
-    let rows: Vec<FilmListRow> = diesel::sql_query(LIST_SQL)
+pub async fn list(
+    conn: &mut AsyncPgConnection,
+    filter: &Filter,
+    sort: Sort,
+) -> QueryResult<Vec<Film>> {
+    let rows: Vec<FilmListRow> = diesel::sql_query(format!("{LIST_SQL}{}", sort.order_by()))
         .bind::<Nullable<Text>, _>(filter.text.as_deref().map(contains_pattern))
         .bind::<Nullable<Text>, _>(filter.genre.as_deref())
         .load(conn)

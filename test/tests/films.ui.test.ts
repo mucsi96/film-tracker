@@ -7,6 +7,7 @@ import { rtlImage } from "../rtl.ts";
 const filmTable = (page: Page) => page.getByRole("table");
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
 const genreSelect = (page: Page) => page.getByRole("combobox", { name: "Genre" });
+const sortSelect = (page: Page) => page.getByRole("combobox", { name: "Sort" });
 
 test.describe("film list", () => {
   test("lists captured films, most recently captured first", async ({ page }) => {
@@ -214,6 +215,47 @@ test.describe("search", () => {
 
     await expect(searchBox(page)).toHaveValue("");
     await expect(page.getByRole("cell", { name: "Dune", exact: true })).toBeVisible();
+  });
+});
+
+test.describe("sort", () => {
+  // Captured in this order, so the default order is the reverse.
+  async function createScoredFilms(): Promise<void> {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 3179, vocabulary98: 11202 });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], vocabulary95: 2100, vocabulary98: 7400 });
+  }
+
+  test("lists the easiest films first and unscored films last", async ({ page }) => {
+    await createScoredFilms();
+
+    await page.goto("/");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await sortSelect(page).selectOption("Easiest first");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Dune", "Heidi"]);
+  });
+
+  test("lists the hardest films first and unscored films last", async ({ page }) => {
+    await createScoredFilms();
+
+    await page.goto("/");
+    await sortSelect(page).selectOption("Hardest first");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
+  });
+
+  test("keeps the sort after a reload", async ({ page }) => {
+    await createScoredFilms();
+
+    await page.goto("/");
+    await sortSelect(page).selectOption("Hardest first");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
+
+    await page.reload();
+
+    await expect(sortSelect(page)).toHaveValue("hardest");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
   });
 });
 
