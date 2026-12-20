@@ -6,7 +6,7 @@
   the next cue only, before the ellipsis and speaker-dash handling. Add the film-capture scenarios
   "Description before speech", "Speaker label", "Description over two cues" and "Cue with only a
   description" to `nlp/tests/test_sentences.py`, and verify `pytest` passes in `nlp/`.
-- [ ] 1.2 In `nlp/sentences.py`, let `_SPEAKER_DASH` match a dash without a following space. Add the
+- [x] 1.2 In `nlp/sentences.py`, let `_SPEAKER_DASH` match a dash without a following space. Add the
   scenarios "Speaker dashes without a space" and "Hyphen inside a word" to `test_sentences.py`, and verify
   `pytest` passes, including the existing "Dialogue cue with speaker dashes" test.
 

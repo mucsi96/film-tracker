@@ -42,8 +42,9 @@ _OPENER = re.compile(r"[\[(]")
 _CLOSERS = {"[": "]", "(": ")"}
 _ELLIPSIS_AT_END = re.compile(r"\s*(\.\.\.|…)$")
 _ELLIPSIS_AT_START = re.compile(r"^(\.\.\.|…)\s*")
-# A speaker dash at the start of a cue, or after the end of a sentence, starts a new speaker.
-_SPEAKER_DASH = re.compile(r"(?:^|(?<=[.!?…])\s+)[-–]\s+")
+# A speaker dash at the start of a cue, or after the end of a sentence, starts a new speaker, whether
+# a space follows it or not. A hyphen inside a word follows no sentence end, so it stays.
+_SPEAKER_DASH = re.compile(r"(?:^|(?<=[.!?…])\s+)[-–]\s*")
 
 
 def split(nlp: Language, cue_texts: list[str]) -> list[Sentence]:
