@@ -13,15 +13,16 @@ not vocabulary a viewer needs to follow the film.
 - **WHEN** the film is scored
 - **THEN** the counted words are "ich", "wissen" and "nicht"
 
-### Requirement: A contracted "es" counts as its own word
+### Requirement: A contracted "es" is not counted
 
-A word written with an attached "'s" or "’s" SHALL count as the word without it, followed by "es".
+A word written with an attached "'s" or "’s" SHALL count as the word without it, and the contracted
+"es" SHALL NOT be counted.
 
 #### Scenario: Contracted verb
 
 - **GIVEN** the sentence "Wie geht's?"
 - **WHEN** the film is scored
-- **THEN** the counted words are written "wie", "geht" and "es"
+- **THEN** the counted words are written "wie" and "geht"
 
 ### Requirement: A word ranks by the better of its lemma and its written form
 

@@ -12,8 +12,8 @@
 
 ## 2. Count only words a viewer needs
 
-- [ ] 2.1 In `nlp/lemmas.py`, stop counting `INTJ` tokens, and count a token ending in "'s" or "’s" as
-  the token without it followed by `es`. Update the module docstring, add the language-level scenarios
+- [x] 2.1 In `nlp/lemmas.py`, stop counting `INTJ` tokens and a fixed set of interjections whatever
+  their tag, and count a token ending in "'s" or "’s" as the token without it. Update the module docstring, add the language-level scenarios
   "Fillers and exclamations" and "Contracted verb" to `nlp/tests/test_lemmas.py`, and verify `pytest`
   passes.
 
