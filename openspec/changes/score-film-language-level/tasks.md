@@ -9,7 +9,7 @@
   `nlp/tests/` for each spec example ("Wir gingen nach Hause.", "Er fängt gerade an.", "Anna kommt um 8
   Uhr!", a repeated sentence). The existing sentence tests and the e2e suite must pass unchanged,
   because the API ignores the new field.
-- [ ] 1.2 Return each counted word's written form from `/sentences`. Make `nlp/lemmas.py` give each
+- [x] 1.2 Return each counted word's written form from `/sentences`. Make `nlp/lemmas.py` give each
   counted token's lowercased text next to its lemma (the head verb's text for a rejoined separable
   verb), and add `forms: list[str]`, parallel to `lemmas`, to `SentenceOut`. Verify with pytest cases
   for "Hast du die Rosen im Wintergarten gegossen?" (forms "hast", "du", "die", "rosen", "im",
