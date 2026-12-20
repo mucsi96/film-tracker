@@ -127,6 +127,36 @@ def test_ellipsis_without_a_continuation_is_kept(nlp):
     ]
 
 
+def test_description_before_speech(nlp):
+    assert split(nlp, ["[Musik] Amalie, ich warte noch auf Ihre Kolumne."]) == [
+        Sentence("Amalie, ich warte noch auf Ihre Kolumne.", first_cue=0, last_cue=0)
+    ]
+
+
+def test_speaker_label(nlp):
+    assert split(nlp, ["(Eder) Pumuckl, komm her!"]) == [
+        Sentence("Pumuckl, komm her!", first_cue=0, last_cue=0)
+    ]
+
+
+def test_description_over_two_cues(nlp):
+    assert split(nlp, ["[Hund winselt", "bellt] Ruhig, Marty."]) == [
+        Sentence("Ruhig, Marty.", first_cue=1, last_cue=1)
+    ]
+
+
+def test_cue_with_only_a_description(nlp):
+    assert split(nlp, ["[Musik]", "Hallo!"]) == [Sentence("Hallo!", first_cue=1, last_cue=1)]
+
+
+def test_unclosed_bracket_is_carried_into_the_next_cue_only(nlp):
+    assert texts(split(nlp, ["Ich komme gleich. (Er lacht", "Wir gehen.", "Gut) Danke."])) == [
+        "Ich komme gleich.",
+        "Wir gehen.",
+        "Gut) Danke.",
+    ]
+
+
 def test_whitespace_is_collapsed(nlp):
     assert texts(split(nlp, ["  Wir   müssen\tlos.  "])) == ["Wir müssen los."]
 

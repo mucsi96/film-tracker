@@ -2,7 +2,7 @@
 
 ## 1. Clean subtitle text before it becomes sentences
 
-- [ ] 1.1 In `nlp/sentences.py`, remove `[…]` and `(…)` from each cue, carrying an unclosed bracket into
+- [x] 1.1 In `nlp/sentences.py`, remove `[…]` and `(…)` from each cue, carrying an unclosed bracket into
   the next cue only, before the ellipsis and speaker-dash handling. Add the film-capture scenarios
   "Description before speech", "Speaker label", "Description over two cues" and "Cue with only a
   description" to `nlp/tests/test_sentences.py`, and verify `pytest` passes in `nlp/`.
