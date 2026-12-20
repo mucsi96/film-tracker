@@ -1,0 +1,160 @@
+# Design
+
+## Context
+
+A capture goes extension → API → NLP service → database. The API sends the cue texts to the NLP
+service's `/sentences`. There, spaCy `de_core_news_md` parses them and splits them into sentences
+(`nlp/sentences.py`). The API then stores the sentences, the film and its genres in one transaction
+(`server/src/films/capture.rs`, `store.rs`). The NLP call has a 30 s timeout. The test pod runs the real
+NLP service, so end-to-end tests go through spaCy.
+
+`resetState` in `test/db.ts` truncates every `film_tracker` table except Diesel's migration table before
+each test.
+
+The motivation is in the proposal. The behavior is in `specs/language-level` and
+`specs/film-catalog`.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- Score a film during the capture request, without extra network calls or a second spaCy parse.
+- Keep the scoring logic small enough to unit-test as a pure function.
+- Make the numbers traceable to a pinned, attributed dataset.
+
+**Non-Goals:**
+
+- Backfilling films captured before this change. They are re-scored by capturing them again.
+- Storing per-film lemmas, or re-scoring without a capture.
+- Speaking rate, sentence length or any other difficulty signal.
+- Splitting compounds, or other fixes for lemmas that are not on the list.
+- Updating the frequency list in place. A new list version needs its own change (see Migration Plan).
+
+## Decisions
+
+### Lexical coverage instead of an average rank
+
+Word frequencies follow Zipf's law. A weighted mean rank is pulled around by a few rare words and
+misspellings, while frequent function words dominate the weights, so films would barely differ.
+Coverage (the rank at which known words reach 95% or 98% of the tokens) leaves out the rarest 2–5% by
+design. It is the measure used in research on films' vocabulary demands (Webb & Rodgers 2009), and it
+reads as a vocabulary size. A mean log frequency was considered too. It is more robust than a mean rank,
+but the number means little to a learner.
+
+### Lemmas come from the existing `/sentences` parse
+
+`/sentences` already runs the full spaCy pipeline. Each `SentenceOut` gains `lemmas: list[str]`, taken
+from the same `Doc` span. Alternatives considered:
+
+- A separate `/lemmas` endpoint would parse everything a second time, about doubling the NLP time
+  within the 30 s budget.
+- An LLM per sentence, as in `mucsi96/transcript`, means thousands of paid calls and minutes of work, so
+  scoring could not happen during capture.
+
+The counting rules live in `nlp/lemmas.py`, unit-tested with pytest:
+
+- Skip tokens whose `pos_` is PROPN, NUM, PUNCT, SYM, SPACE or X, and tokens without a letter.
+- Skip a token whose `dep_` is `svp`, the separated particle of a separable verb. Its head verb's lemma
+  becomes particle + lemma, so "fängt … an" gives `anfangen`.
+- Lowercase every lemma. wordhoard's lemmas are lowercase too.
+
+### wordhoard as the frequency list, bundled as a trimmed file
+
+wordhoard v0.1.0 ranks lemmas from OpenSubtitles frequencies (the same kind of language as our
+subtitles), lemmatized with spaCy, and is CC BY-SA 4.0. SUBTLEX-DE ranks word forms rather than lemmas.
+DeReWo and DAFlex are non-commercial and based on written text or textbooks.
+
+The German CSV (69,877 rows, one per lemma and part of speech) is reduced to
+`server/data/word-frequencies.csv` with the columns `lemma,rank`. That is 66,820 rows and about 1 MB:
+one row per lowercased lemma, keeping its best `frequency_rank`.
+
+- Ranks are kept as wordhoard numbers them, not renumbered, so wordhoard's CEFR bands apply to them
+  unchanged.
+- `server/data/NOTICE.md` gives the attribution, the license, the source release and the one-line
+  derivation.
+- The file is embedded with `include_str!`, so the image needs no extra file and startup needs no
+  network.
+
+Downloading the release at startup was rejected: it adds a network dependency at boot, and the release
+zip is 7 MB covering five languages.
+
+### Loaded into `word_frequencies` at startup when empty
+
+A migration creates `word_frequencies (lemma text PRIMARY KEY, rank integer NOT NULL CHECK (rank > 0))`.
+After `db::migrate` and before the listener binds, `main` loads the list: if the table has no rows, it
+inserts the parsed file in batches within one transaction.
+
+- `ON CONFLICT DO NOTHING` makes two replicas starting together harmless.
+- `/healthz` only answers after the load, as it already does after migrations.
+- A table, rather than an in-memory map, lets the scoring query and later SQL use the ranks directly.
+
+### Scoring in a pure function, used by capture
+
+A new module, `server/src/language_level.rs`, has three parts:
+
+- `fn coverage(ranks: impl Iterator<Item = i32>) -> Option<Coverage>`. It takes one rank per counted
+  token and returns `{ vocabulary_95, vocabulary_98 }`, or `None` when there are no tokens. It sorts the
+  ranks and picks the rank at position ⌈p·n⌉. It is unit-tested with `cargo test`, including the spec's
+  worked example.
+- `const BEYOND_LIST: i32 = 69_878`. This is the rank of a lemma that is not on the list. A unit test
+  checks that it equals the bundled file's largest rank + 1.
+- `fn cefr_level(vocabulary_98: i32) -> Cefr`. It holds the band edges 1,368 / 2,610 / 4,623 / 9,244 /
+  18,488 from wordhoard's frequency calibration, and is unit-tested at the band edges.
+
+The capture handler collects the lemmas from the NLP response. Before the transaction, it ranks them
+with one query (`SELECT lemma, rank FROM word_frequencies WHERE lemma = ANY($1)` over the distinct
+lemmas). It then computes the coverage and passes it to `store::save`, which writes it with the film in
+the same transaction. A re-capture overwrites both columns, and an empty result sets them to NULL.
+
+### Storage and API shape
+
+A migration adds `vocabulary_95 integer NULL` and `vocabulary_98 integer NULL` to `films`, with a check
+that both are null or both are set with `1 <= vocabulary_95 <= vocabulary_98`. Existing rows stay NULL,
+which means unscored.
+
+`LIST_SQL` selects both columns. `Film` serializes `vocabulary95`, `vocabulary98` and `cefrLevel`
+(`"A1"`…`"C2"` or null). The CEFR level is derived on the server, so the dataset's band edges live next
+to the dataset. The client only formats it:
+
+- `"B1 · 98% at 3,900 words"`, with `toLocaleString("en-US")`
+- `"C2 · 98% beyond the word list"` when `vocabulary98` is 69,878
+- the not-scored note, styled like the cast lookup notes
+
+The text sits in a new "Language level" column after Duration.
+
+### Test support
+
+`resetState` also leaves out `word_frequencies`, which is reference data like the migration table.
+Otherwise the first reset would empty it, and the running API only reloads it at startup.
+
+`FilmFixture` gains optional `vocabulary95` and `vocabulary98` (unscored when omitted). UI tests can then
+arrange exact scores, while the capture test checks only that a level appears. The precise numbers
+depend on the spaCy model and are covered by unit tests.
+
+## Risks / Trade-offs
+
+- [Lemmas missing from the list, such as compounds ("Thronfolgerin") or spaCy lemmas that differ from
+  wordhoard's, may exceed 2% of a film's tokens and push many films to 69,878 / C2] → The 95% score is
+  stored and returned too. Check the first real captures. If it is common, a follow-up change can split
+  compounds or show the 95% score.
+- [spaCy tagging errors, such as the imperative "Komm" tagged ADV with lemma "komm"] → They are a small
+  share of tokens and fall in the rare tail that coverage ignores.
+- [wordhoard's CEFR estimate is a calibration proxy, not an official placement] → The UI shows the
+  word count next to the level, and the label is presented as a guide.
+- [A lemma listed with several parts of speech leaves gaps in the rank sequence, so a rank slightly
+  overstates the vocabulary size] → This is accepted. The bands come from the same ranks, so the level
+  is consistent.
+- [The CC BY-SA ShareAlike terms apply to the bundled data file] → It stays a separate file with
+  `NOTICE.md`. The code license is unaffected.
+- [Startup does a one-time insert of 66,820 rows] → Batched in one transaction, it takes about a second
+  and happens only on an empty table.
+
+## Migration Plan
+
+1. Deploy the NLP service first. The added `lemmas` field is ignored by the API from before this change.
+2. Deploy the API. Its migrations add `word_frequencies` and the two `films` columns, and the first
+   start loads the list. Films captured earlier stay unscored and the list says so.
+3. Rollback: the migrations are forward-only, but the new columns are nullable and the table is
+   separate, so an older API image keeps working against the migrated schema.
+4. A future list version: a migration empties `word_frequencies` and the new file replaces the old one.
+   The next start reloads it. Films keep the scores they were captured with until they are recaptured.
