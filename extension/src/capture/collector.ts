@@ -1,13 +1,12 @@
 // Runs in the RTL+ player page's own (MAIN) world, injected by the service worker when the toolbar
-// button is clicked: only there are the page's loaded resources visible and its segments fetched
-// as the player fetches them. It finds the subtitle segments through the film's stream manifest,
-// which the player loads when the film starts. It decides the kind of video before it fetches any
+// button is clicked: only there are the watcher's notes visible and its segments fetched as the
+// player fetches them. It finds the subtitle segments through the film's stream manifest, which the
+// player loads when the film starts and the watcher (watcher.ts) notes. It decides the kind of video before it fetches any
 // subtitles, fetches the poster, which the RTL+ image host allows from the page, and returns plain
 // data; the service worker submits it.
 import {
   capturePayload,
   filmMetadata,
-  manifestUrl,
   parsePlayerUrl,
   parseSegment,
   subtitleSegmentUrls,
@@ -37,7 +36,9 @@ async function collectFilm(): Promise<Result<Capture>> {
   const metadata = filmMetadata(document, new DOMParser().parseFromString(program, "text/html"), page.programId);
   if (!metadata.ok) return metadata;
 
-  const manifestAddress = manifestUrl(performance.getEntriesByType("resource").map((entry) => entry.name));
+  // Only a manifest loaded on this film's player page, never another film's. There is none when the
+  // film has not started, or when the page was opened before the extension was installed or updated.
+  const manifestAddress = globalThis.filmTrackerManifests?.get(page.programId);
   if (!manifestAddress) {
     return {
       ok: false,

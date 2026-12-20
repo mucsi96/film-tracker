@@ -212,14 +212,6 @@ function textOf(node: Node): string {
   return [...node.childNodes].map(textOf).join("");
 }
 
-/**
- * The film's DASH manifest among the addresses the page has loaded, the latest one. The player
- * loads it when the film starts, before anything else of the stream.
- */
-export function manifestUrl(loaded: string[]): string | null {
-  return loaded.findLast((address) => URL.parse(address)?.pathname.endsWith(".mpd")) ?? null;
-}
-
 const GERMAN = /^(de|deu|ger)(-|$)/i;
 
 /**

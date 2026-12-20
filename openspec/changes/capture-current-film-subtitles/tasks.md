@@ -2,7 +2,7 @@
 
 ## 1. Capture the subtitles of the film on the player page
 
-- [ ] 1.1 Watch stream manifests from page start and capture only the current film's. Test first: in
+- [x] 1.1 Watch stream manifests from page start and capture only the current film's. Test first: in
   `test/mock_rtl/server.ts`, give a new film its own cues, make the mock player fetch more than 250
   media segments before it shows "Wiedergabe läuft", and add an in-app link from "Der Wintergarten" to
   that film (`history.pushState`, new JSON-LD, heading and playback). In

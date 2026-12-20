@@ -25,6 +25,10 @@ type Video = {
   stream: "german-subtitles" | "no-german-subtitles" | "not-started";
   /** What the image host answers for the key art: a JPEG unless the video says otherwise. */
   poster?: "not-an-image" | "unavailable";
+  /** The cues of each one-minute segment, by its start in ms, when the video has its own subtitles. */
+  cues?: Record<number, string>;
+  /** The films the player page links to, by program id, which open inside the app without a reload. */
+  links?: number[];
 };
 
 const videos: Video[] = [
@@ -36,6 +40,7 @@ const videos: Video[] = [
     highlight: "Film • Romantik • Drama",
     extraDetails: "2024 • 2 Min.",
     stream: "german-subtitles",
+    links: [100011, 100007],
   },
   {
     programId: 100002,
@@ -121,6 +126,21 @@ const videos: Video[] = [
     extraDetails: "2016 • 2 Min.",
     stream: "german-subtitles",
   },
+  // Reached from "Der Wintergarten" inside the app, with subtitles no other film has.
+  {
+    programId: 100011,
+    slug: "das-gewaechshaus",
+    title: "Das Gewächshaus",
+    type: "Movie",
+    highlight: "Film • Drama",
+    extraDetails: "2023 • 2 Min.",
+    stream: "german-subtitles",
+    cues: {
+      0: cue("00:00:20.000", "00:00:23.000", "Das Gewächshaus gehört jetzt dir."),
+      60000: cue("00:01:20.000", "00:01:23.000", "Ich verkaufe es nicht."),
+      120000: cue("00:02:15.000", "00:02:17.000", "Dann bleib hier."),
+    },
+  },
 ];
 
 /**
@@ -185,8 +205,9 @@ const stillJpeg = Buffer.from(
 const duration = "PT2M30S";
 
 /**
- * The cues of each one-minute segment, by its start in ms. A cue that crosses
- * into the next minute is in both segments, as in real ones.
+ * The cues of each one-minute segment, by its start in ms, of every video without
+ * subtitles of its own. A cue that crosses into the next minute is in both
+ * segments, as in real ones.
  */
 const segments: Record<number, string> = {
   0:
@@ -216,6 +237,13 @@ function segment(cues: string): Buffer {
     `<tt xmlns="http://www.w3.org/ns/ttml" xml:lang="de"><body><div>${cues}</div></body></tt>`;
   return Buffer.concat([Buffer.from([0, 0, 0, 0x2c, 0x6d, 0x64, 0x61, 0x74]), Buffer.from(ttml), Buffer.from([0])]);
 }
+
+/**
+ * How many media segments the player fetches after the manifest before the film plays: more than
+ * the 250 entries of the page's resource timing buffer, as a playing film soon fetches.
+ */
+const MEDIA_SEGMENTS = 260;
+const MEDIA_SEGMENT = /^\/media\/\d+\/segment-\d+\.m4s$/;
 
 const SEGMENT = /^\/subtitles\/(\d+)\/textstream_deu=1000-(\d+)\.dash$/;
 const MANIFEST = /^\/streams\/(\d+)\/manifest\.mpd$/;
@@ -252,8 +280,9 @@ const programPath = (video: Video) => `/${video.slug}-p_${video.programId}`;
 const clipId = (video: Video) => video.programId + 100000;
 const playerPath = (video: Video) => `${programPath(video)}/video/${video.slug}-c_${clipId(video)}`;
 
-function playerPage(video: Video): string {
-  const jsonLd = {
+/** The player page's JSON-LD, which describes the video. */
+function videoJsonLd(video: Video) {
+  return {
     "@context": "https://schema.org",
     "@type": video.type,
     name: video.title,
@@ -261,21 +290,63 @@ function playerPage(video: Video): string {
     duration,
     image: imageUrl(clipId(video)),
   };
-  // The player loads the stream's manifest when the film starts.
-  const player =
-    video.stream === "not-started"
-      ? ""
-      : `<script>
-          fetch("/streams/${video.programId}/manifest.mpd?token=test")
-            .then((response) => response.text())
-            .then(() => { document.getElementById("playback").textContent = "Wiedergabe läuft"; });
-        </script>`;
+}
+
+/** What the player needs to play a video, here or after moving to it inside the app. */
+function playable(video: Video) {
+  return {
+    path: playerPath(video),
+    title: video.title,
+    jsonLd: videoJsonLd(video),
+    manifest: video.stream === "not-started" ? null : `/streams/${video.programId}/manifest.mpd?token=test`,
+    media: `/media/${video.programId}/segment-`,
+  };
+}
+
+/**
+ * A player page. When the film starts, the player loads the stream's manifest, then its media
+ * segments, and only then shows that it plays. Its links to other films open them inside the app,
+ * as RTL+ does: the address, the JSON-LD, the heading and the playback change without a reload, and
+ * the other film starts.
+ */
+function playerPage(video: Video): string {
+  const links = (video.links ?? []).map((programId) => current(videos.find((other) => other.programId === programId)!));
+  const player = `<script>
+    const playback = document.getElementById("playback");
+    async function play(film) {
+      playback.textContent = "Wiedergabe gestoppt";
+      if (!film.manifest) return;
+      await (await fetch(film.manifest)).text();
+      const segments = Array.from({ length: ${MEDIA_SEGMENTS} }, (_, index) => fetch(film.media + index + ".m4s"));
+      await Promise.all(segments.map(async (segment) => (await segment).arrayBuffer()));
+      playback.textContent = "Wiedergabe läuft";
+    }
+    for (const link of document.querySelectorAll("a[data-film]")) {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        const film = JSON.parse(link.dataset.film);
+        history.pushState(null, "", film.path);
+        document.getElementById("video").textContent = JSON.stringify(film.jsonLd);
+        document.querySelector("h1").textContent = film.title;
+        document.title = film.title;
+        void play(film);
+      });
+    }
+    void play(${JSON.stringify(playable(video))});
+  </script>`;
+  const nav = links
+    .map((other) => `<a href="${playerPath(other)}" data-film="${escapeAttribute(JSON.stringify(playable(other)))}">${other.title}</a>`)
+    .join("");
   return page(
     video.title,
     `<script type="application/ld+json">${JSON.stringify({ "@type": "WebPage", name: "RTL+" })}</script>
-     <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`,
-    `<h1>${video.title}</h1><video></video><p id="playback">Wiedergabe gestoppt</p>${player}`,
+     <script id="video" type="application/ld+json">${JSON.stringify(videoJsonLd(video))}</script>`,
+    `<h1>${video.title}</h1><video></video><p id="playback">Wiedergabe gestoppt</p><nav>${nav}</nav>${player}`,
   );
+}
+
+function escapeAttribute(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 }
 
 /**
@@ -347,9 +418,11 @@ const server = createServer(async (request, response) => {
   if (streamOf && streamOf.stream !== "not-started") {
     return send(response, 200, "application/dash+xml", manifest(streamOf));
   }
-  // Every video has the same German subtitles, until it is changed.
+  if (MEDIA_SEGMENT.test(pathname)) return send(response, 200, "video/mp4", Buffer.alloc(16));
+  // A video without subtitles of its own has the shared ones, until it is changed.
   const [, segmentProgramId, segmentStart] = SEGMENT.exec(pathname) ?? [];
-  const cues = (changes.has(Number(segmentProgramId)) ? changedSegments : segments)[Number(segmentStart)];
+  const segmentsOf = videos.find((video) => video.programId === Number(segmentProgramId));
+  const cues = (changes.has(Number(segmentProgramId)) ? changedSegments : (segmentsOf?.cues ?? segments))[Number(segmentStart)];
   if (cues) return send(response, 200, "application/octet-stream", segment(cues));
   send(response, 404, "text/plain", "Not found");
 });

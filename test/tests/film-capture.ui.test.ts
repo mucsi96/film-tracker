@@ -341,6 +341,42 @@ test.describe("capturing from the extension", () => {
     await expectNoFilmsSaved(page);
   });
 
+  test.describe("a film reached inside RTL+", () => {
+    /** Plays "Der Wintergarten", then follows its link to another film, which opens without a reload. */
+    async function moveTo(page: Page, title: string): Promise<void> {
+      await play(page, players.film);
+      await page.getByRole("link", { name: title }).click();
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    }
+
+    test("captures the film reached inside RTL+, not the one played before it", async ({ page, extension }) => {
+      await moveTo(page, "Das Gewächshaus");
+      await expect(page.getByText("Wiedergabe läuft")).toBeVisible();
+
+      await extension.clickAction(page);
+
+      await expect(message(page)).toHaveText(`Saved “Das Gewächshaus” with 3 sentences. ${noCastFound}`);
+      expect(await getFilmSentences(await getFilmId(100011))).toEqual([
+        { startMs: 20000, endMs: 23000, text: "Das Gewächshaus gehört jetzt dir." },
+        { startMs: 80000, endMs: 83000, text: "Ich verkaufe es nicht." },
+        { startMs: 135000, endMs: 137000, text: "Dann bleib hier." },
+      ]);
+    });
+
+    test("asks to start a film reached inside RTL+ that has not started", async ({ page, extension }) => {
+      await moveTo(page, "Später mal");
+      await expect(page.getByText("Wiedergabe gestoppt")).toBeVisible();
+
+      await extension.clickAction(page);
+
+      await expect(error(page)).toHaveText(
+        "Film Tracker could not find the film's stream. Start the film and try again; if it is already playing, reload the page first.",
+      );
+      expect(await rtlSegmentRequests()).toEqual([]);
+      await expectNoFilmsSaved(page);
+    });
+  });
+
   test("asks to start the film when its stream has not been loaded", async ({ page, extension }) => {
     await page.goto(players.notStarted);
     await expect(page.getByText("Wiedergabe gestoppt")).toBeVisible();
