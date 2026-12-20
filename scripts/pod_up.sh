@@ -14,17 +14,26 @@ MAX_WAIT=120
 # The pod's hostPath volumes are relative to the project root.
 cd "$PROJECT_DIR"
 
+# The ID of each image this run builds, so the pod runs this checkout's build even
+# when another checkout tags its own build localhost/film-tracker-*:test meanwhile.
+IID_DIR="$(mktemp -d)"
+trap 'rm -rf "$IID_DIR"' EXIT
+
+build_image() {
+  podman build --iidfile "$IID_DIR/$1" -t "localhost/film-tracker-$1:test" "$2"
+}
+
 if [ "${SKIP_BUILD:-}" = "1" ]; then
   echo "Skipping image build (SKIP_BUILD=1)..."
 else
   echo "Building images and client..."
-  podman build -t localhost/film-tracker-server:test "$PROJECT_DIR/server" &
+  build_image server "$PROJECT_DIR/server" &
   server_build=$!
-  podman build -t localhost/film-tracker-nlp:test "$PROJECT_DIR/nlp" &
+  build_image nlp "$PROJECT_DIR/nlp" &
   nlp_build=$!
-  podman build -t localhost/film-tracker-mock-rtl:test "$PROJECT_DIR/test/mock_rtl" &
+  build_image mock-rtl "$PROJECT_DIR/test/mock_rtl" &
   mock_rtl_build=$!
-  podman build -t localhost/film-tracker-mock-tmdb:test "$PROJECT_DIR/test/mock_tmdb" &
+  build_image mock-tmdb "$PROJECT_DIR/test/mock_tmdb" &
   mock_tmdb_build=$!
   (cd "$PROJECT_DIR/client" && npm ci && npm run build) &
   client_build=$!
@@ -46,8 +55,18 @@ rm -f "$POD_ENV"
 if [ -f "$POD_YAML" ]; then
   podman kube down "$POD_YAML" 2>/dev/null || true
 fi
-sed "s/^  name: film-tracker-test\$/  name: $POD_NAME/" "$PROJECT_DIR/test/test-pod.yaml" > "$POD_YAML"
+SUBSTITUTIONS=(-e "s/^  name: film-tracker-test\$/  name: $POD_NAME/")
+# Without a build (SKIP_BUILD=1) the pod runs the :test tags.
+for iidfile in "$IID_DIR"/*; do
+  [ -f "$iidfile" ] || continue
+  SUBSTITUTIONS+=(-e "s|image: localhost/film-tracker-$(basename "$iidfile"):test\$|image: $(cat "$iidfile")|")
+done
+sed "${SUBSTITUTIONS[@]}" "$PROJECT_DIR/test/test-pod.yaml" > "$POD_YAML"
 grep -q "^  name: $POD_NAME\$" "$POD_YAML"
+if [ "${SKIP_BUILD:-}" != "1" ] && grep -q "image: localhost/film-tracker-" "$POD_YAML"; then
+  echo "test/test-pod.yaml uses an image pod_up.sh does not build"
+  exit 1
+fi
 
 echo "Starting pod $POD_NAME..."
 # Podman picks a free host port for each, on 127.0.0.1 only, so pods of other
