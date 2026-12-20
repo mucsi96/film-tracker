@@ -1,4 +1,4 @@
-// Builds the unpacked extension into dist/: the manifest, the options page, three bundles and the
+// Builds the unpacked extension into dist/: the manifest, the options page, four bundles and the
 // license, which the release zip has to carry.
 import { cp, rm } from "node:fs/promises";
 import { build } from "esbuild";
@@ -20,6 +20,8 @@ await build({
   globalName: "filmTrackerCollector",
   footer: { js: "filmTrackerCollector.collect();" },
 });
+// Run in RTL+ pages from document start as a content script, a classic script too.
+await build({ ...common, entryPoints: { watcher: "src/capture/watcher.ts" }, format: "iife" });
 await cp("manifest.json", "dist/manifest.json");
 await cp("src/options/options.html", "dist/options.html");
 await cp("../LICENSE", "dist/LICENSE.md");

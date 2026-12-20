@@ -11,6 +11,14 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://plus.rtl.de/*"],
+      "js": ["watcher.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
   "options_page": "options.html",
   "permissions": ["activeTab", "scripting", "storage"],
   "optional_host_permissions": ["https://*/*", "http://localhost/*"],

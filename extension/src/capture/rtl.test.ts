@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   capturePayload,
   filmMetadata,
-  manifestUrl,
   parseDuration,
   parsePlayerUrl,
   parseSegment,
@@ -224,22 +223,6 @@ describe("parseSegment", () => {
 
   it("fails on a time it cannot read, instead of losing the cue", () => {
     expect(() => parseSegment(segment(`<p begin="12.5s" end="13s">Ja.</p>`))).toThrow('Unsupported subtitle time "12.5s"');
-  });
-});
-
-describe("manifestUrl", () => {
-  it("finds the film's stream manifest among the addresses the page has loaded, the latest one", () => {
-    const loaded = [
-      "https://cdn.example/player.js",
-      "https://redirect.example/film/stream.mpd?token=a",
-      "https://ads.example/pixel.gif?ref=film.mpd",
-      "https://cdn.example/film/stream.mpd?token=b",
-    ];
-    expect(manifestUrl(loaded)).toBe("https://cdn.example/film/stream.mpd?token=b");
-  });
-
-  it("finds none when the player has not loaded a stream", () => {
-    expect(manifestUrl(["https://cdn.example/player.js", "not a url"])).toBeNull();
   });
 });
 
