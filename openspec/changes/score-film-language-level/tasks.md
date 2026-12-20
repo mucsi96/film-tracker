@@ -25,7 +25,7 @@
     with another checksum is rejected. After `scripts/pod_up.sh` the table holds 66,820 rows with
     `anfangen` = 472 and `königreich` = 2,959, a restart leaves it unchanged, and the e2e suite stays
     green.
-- [ ] 2.2 Score films at capture.
+- [x] 2.2 Score films at capture.
   - Add the migration for the nullable `films.vocabulary_95` and `films.vocabulary_98`, with their
     check.
   - Add `lemmas` to `nlp::Sentence`.

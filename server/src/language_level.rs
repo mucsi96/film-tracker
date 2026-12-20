@@ -1,13 +1,14 @@
 //! How hard a film's German is: its words are ranked by wordhoard's German
 //! lemma frequency list (v0.1.0, from OpenSubtitles, CC BY-SA 4.0). The API
 //! downloads the list on its first start and stores it in `word_frequencies`,
-//! so queries can use the ranks.
+//! so queries can use the ranks. A film is scored by lexical coverage: the
+//! rank a viewer must know up to, to know 95% and 98% of its words.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
 use std::time::Duration;
 
-use diesel::{Insertable, OptionalExtension, QueryDsl};
+use diesel::{ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use sha2::{Digest, Sha256};
 
@@ -77,6 +78,52 @@ pub async fn load(pool: &DbPool) -> Result<(), AppError> {
     .await?;
     tracing::info!(lemmas = list.len(), "stored the word frequency list");
     Ok(())
+}
+
+/// A film's lexical coverage: the ranks a viewer must know up to, to know 95%
+/// and 98% of its counted words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Coverage {
+    pub vocabulary_95: i32,
+    pub vocabulary_98: i32,
+}
+
+/// Scores counted words, given as lemmas in the order they occur, by their
+/// ranks in `word_frequencies`. A lemma the list lacks ranks `BEYOND_LIST`.
+/// The distinct lemmas are ranked with one query.
+pub async fn score(conn: &mut AsyncPgConnection, lemmas: &[&str]) -> QueryResult<Option<Coverage>> {
+    let distinct: Vec<&str> = lemmas
+        .iter()
+        .copied()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let ranks: HashMap<String, i32> = word_frequencies::table
+        .filter(word_frequencies::lemma.eq_any(&distinct))
+        .select((word_frequencies::lemma, word_frequencies::rank))
+        .load(conn)
+        .await?
+        .into_iter()
+        .collect();
+    Ok(coverage(lemmas.iter().map(|lemma| {
+        ranks.get(*lemma).copied().unwrap_or(BEYOND_LIST)
+    })))
+}
+
+/// Takes one rank per counted word. Each score is the rank at position
+/// ⌈p·n⌉ of the sorted ranks: words of that rank or better make up at least
+/// the share p of the n words. No words give no score.
+pub fn coverage(ranks: impl Iterator<Item = i32>) -> Option<Coverage> {
+    let mut ranks: Vec<i32> = ranks.collect();
+    if ranks.is_empty() {
+        return None;
+    }
+    ranks.sort_unstable();
+    let at_percent = |percent: usize| ranks[(ranks.len() * percent).div_ceil(100) - 1];
+    Some(Coverage {
+        vocabulary_95: at_percent(95),
+        vocabulary_98: at_percent(98),
+    })
 }
 
 async fn download() -> Result<Vec<u8>, AppError> {
@@ -190,5 +237,39 @@ mod tests {
     #[test]
     fn rejects_a_release_other_than_the_pinned_one() {
         assert!(german_list(b"not the release").is_err());
+    }
+
+    fn scores(vocabulary_95: i32, vocabulary_98: i32) -> Option<Coverage> {
+        Some(Coverage {
+            vocabulary_95,
+            vocabulary_98,
+        })
+    }
+
+    #[test]
+    fn coverage_is_the_rank_reaching_95_and_98_percent_of_the_words() {
+        let ranks = [7_537, 2_959, 1]
+            .into_iter()
+            .zip([2, 3, 95])
+            .flat_map(|(rank, count)| std::iter::repeat_n(rank, count));
+
+        assert_eq!(coverage(ranks), scores(1, 2_959));
+    }
+
+    #[test]
+    fn coverage_needing_words_beyond_the_list_is_beyond_the_list() {
+        let ranks = std::iter::repeat_n(1, 97).chain(std::iter::repeat_n(BEYOND_LIST, 3));
+
+        assert_eq!(coverage(ranks), scores(1, BEYOND_LIST));
+    }
+
+    #[test]
+    fn a_single_word_covers_itself() {
+        assert_eq!(coverage([42].into_iter()), scores(42, 42));
+    }
+
+    #[test]
+    fn no_words_give_no_coverage() {
+        assert_eq!(coverage(std::iter::empty()), None);
     }
 }
