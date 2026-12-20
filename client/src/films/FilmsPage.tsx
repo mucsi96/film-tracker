@@ -197,6 +197,7 @@ function FilmTable({ films }: { films: Film[] }) {
           <TableHead>Year</TableHead>
           <TableHead>Genres</TableHead>
           <TableHead>Duration</TableHead>
+          <TableHead>Language level</TableHead>
           <TableHead>Cast</TableHead>
           <TableHead>Description</TableHead>
         </TableRow>
@@ -215,6 +216,9 @@ function FilmTable({ films }: { films: Film[] }) {
               {film.genres.join(", ")}
             </TableCell>
             <TableCell>{formatDuration(film.durationSeconds)}</TableCell>
+            <TableCell className="min-w-40 whitespace-normal">
+              <LanguageLevel film={film} />
+            </TableCell>
             <TableCell className="min-w-40 whitespace-normal">
               <Cast film={film} />
             </TableCell>
@@ -248,6 +252,32 @@ function Cast({ film }: { film: Film }) {
       {film.cast.length > 0 && <p>{film.cast.join(", ")}</p>}
       {note && <p className="text-muted-foreground">{note}</p>}
     </>
+  )
+}
+
+/** The 98% score of a film that needs words beyond the frequency list. */
+const BEYOND_LIST = 69_878
+
+/**
+ * "B1 · 98% at 3,900 words", or why a film has no level. The level is the
+ * server's; this only formats it.
+ */
+function LanguageLevel({ film }: { film: Film }) {
+  if (film.cefrLevel === null || film.vocabulary98 === null) {
+    return (
+      <p className="text-muted-foreground">
+        Not scored. Capture the film again to score it.
+      </p>
+    )
+  }
+  const coverage =
+    film.vocabulary98 === BEYOND_LIST
+      ? "beyond the word list"
+      : `at ${film.vocabulary98.toLocaleString("en-US")} words`
+  return (
+    <p>
+      {film.cefrLevel} · 98% {coverage}
+    </p>
   )
 }
 

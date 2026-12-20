@@ -32,6 +32,9 @@ export type FilmFixture = {
   poster?: Buffer;
   /** The outcome of the film's latest TMDB cast lookup; `found` unless given. */
   castLookup?: "pending" | "found" | "not_found" | "failed";
+  /** The film's language level scores; the film is unscored when they are omitted. */
+  vocabulary95?: number;
+  vocabulary98?: number;
 };
 
 /** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
@@ -192,11 +195,20 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
       rows: [{ id, rtl_program_id }],
     } = await client.query<{ id: string; rtl_program_id: string }>(
       `INSERT INTO film_tracker.films
-         (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup)
-       SELECT next_id, 'https://plus.rtl.de/video-tv/filme/film-p_' || next_id, $1, $2, $3, $4, $5
+         (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup,
+          vocabulary_95, vocabulary_98)
+       SELECT next_id, 'https://plus.rtl.de/video-tv/filme/film-p_' || next_id, $1, $2, $3, $4, $5, $6, $7
        FROM (SELECT coalesce(max(rtl_program_id), 0) + 1 AS next_id FROM film_tracker.films) AS next
        RETURNING id, rtl_program_id`,
-      [film.title, film.description ?? null, film.year, film.durationSeconds ?? null, film.castLookup ?? "found"],
+      [
+        film.title,
+        film.description ?? null,
+        film.year,
+        film.durationSeconds ?? null,
+        film.castLookup ?? "found",
+        film.vocabulary95 ?? null,
+        film.vocabulary98 ?? null,
+      ],
     );
 
     if (film.poster) {

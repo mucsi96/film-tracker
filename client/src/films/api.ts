@@ -16,6 +16,14 @@ export type Film = {
   castLookup: "pending" | "found" | "notFound" | "failed"
   /** Changes whenever the poster does; `null` when the film has none. */
   posterUrl: string | null
+  /**
+   * The ranks a viewer must know up to, to know 95% and 98% of the film's
+   * words; `null` when the film is not scored.
+   */
+  vocabulary95: number | null
+  vocabulary98: number | null
+  /** Derived from `vocabulary98`; `null` when the film is not scored. */
+  cefrLevel: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | null
 }
 
 export function useFilms(filters: FilmFilters) {

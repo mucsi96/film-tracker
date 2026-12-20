@@ -35,6 +35,14 @@ describe("film list", () => {
     expect(body).toContain("Dune");
     expect(body).not.toContain("Angst");
   });
+
+  test("carries each film's language level scores and CEFR level", async () => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 1450, vocabulary98: 3900 });
+
+    const [film] = await (await get("/films")).json();
+
+    expect(film).toMatchObject({ vocabulary95: 1450, vocabulary98: 3900, cefrLevel: "B1" });
+  });
 });
 
 // The list shows the poster (films.ui.test.ts). Here: how it is served.
