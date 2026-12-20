@@ -3,6 +3,7 @@
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 
 import spacy
 from fastapi import FastAPI
@@ -24,6 +25,7 @@ class SentenceOut(_CamelCase):
     text: str
     first_cue: int
     last_cue: int
+    lemmas: list[str]
 
 
 class SentencesResponse(_CamelCase):
@@ -50,7 +52,7 @@ def healthz() -> dict[str, str]:
 def split_sentences(request: SentencesRequest) -> SentencesResponse:
     return SentencesResponse(
         sentences=[
-            SentenceOut(**sentence._asdict())
+            SentenceOut(**asdict(sentence))
             for sentence in sentences.split(app.state.nlp, request.cues)
         ]
     )

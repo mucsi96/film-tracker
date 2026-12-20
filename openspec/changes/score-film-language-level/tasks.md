@@ -2,7 +2,7 @@
 
 ## 1. Lemmas from the NLP service
 
-- [ ] 1.1 Return each sentence's lemmas from `/sentences`. Add `nlp/lemmas.py`, which counts tokens of
+- [x] 1.1 Return each sentence's lemmas from `/sentences`. Add `nlp/lemmas.py`, which counts tokens of
   a sentence span by the rules in design.md: leave out PROPN, NUM, PUNCT, SYM, SPACE, X and tokens
   without a letter, rejoin a separable verb's `svp` particle onto its head's lemma, and lowercase.
   Add `lemmas: list[str]` to `SentenceOut`, filled from the same parse. Verify with new pytest cases in

@@ -3,23 +3,29 @@
 A cue is a display unit: it may hold half a sentence or the ends and starts of two. The cue texts
 are joined so a sentence can run across cues, spaCy's German pipeline decides the sentence
 boundaries (it knows abbreviations, ordinals and dates), and each sentence is mapped back to the
-first and last cue it comes from.
+first and last cue it comes from. The same parse gives each sentence's counted lemmas.
 """
 
 import re
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 from itertools import accumulate
 from typing import NamedTuple
 
 from spacy.language import Language
 from spacy.tokens import Doc
 
+import lemmas
 
-class Sentence(NamedTuple):
+
+@dataclass(frozen=True)
+class Sentence:
     text: str
     first_cue: int
     last_cue: int
+    # Left out of equality, so a sentence's boundaries can be compared without its lemmas.
+    lemmas: list[str] = field(default_factory=list, compare=False)
 
 
 # A piece of a cue's text, and the cue it comes from.
@@ -88,4 +94,9 @@ def _sentences(chunk: list[_Piece], doc: Doc) -> Iterator[Sentence]:
         text = sent.text.strip()
         if text:
             first = sent.start_char + len(sent.text) - len(sent.text.lstrip())
-            yield Sentence(_collapse(text), cue_at(first), cue_at(first + len(text) - 1))
+            yield Sentence(
+                _collapse(text),
+                cue_at(first),
+                cue_at(first + len(text) - 1),
+                lemmas.counted(sent),
+            )
