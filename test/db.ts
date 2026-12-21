@@ -23,6 +23,11 @@ export type FilmFixture = {
   title: string;
   year: number;
   genres: string[];
+  /**
+   * The RTL+ player page it was captured from; unless given,
+   * `https://plus.rtl.de/video-tv/filme/film-p_<programId>/video/film-c_<programId>`.
+   */
+  rtlUrl?: string;
   /** Actor names in billing order. */
   cast?: string[];
   description?: string;
@@ -198,7 +203,9 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
       `INSERT INTO film_tracker.films
          (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup,
           vocabulary_95, vocabulary_98)
-       SELECT next_id, 'https://plus.rtl.de/video-tv/filme/film-p_' || next_id, $1, $2, $3, $4, $5, $6, $7
+       SELECT next_id,
+              coalesce($8, format('https://plus.rtl.de/video-tv/filme/film-p_%s/video/film-c_%s', next_id, next_id)),
+              $1, $2, $3, $4, $5, $6, $7
        FROM (SELECT coalesce(max(rtl_program_id), 0) + 1 AS next_id FROM film_tracker.films) AS next
        RETURNING id, rtl_program_id`,
       [
@@ -209,6 +216,7 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
         film.castLookup ?? "found",
         film.vocabulary95 ?? null,
         film.vocabulary98 ?? null,
+        film.rtlUrl ?? null,
       ],
     );
 

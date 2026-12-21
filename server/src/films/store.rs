@@ -30,6 +30,8 @@ pub struct Film {
     poster_url: Option<String>,
     /// Derived from the 95% score; `None` for an unscored film.
     cefr_level: Option<Cefr>,
+    /// The film's RTL+ detail page, derived from the player page it was captured from.
+    rtl_url: String,
 }
 
 #[derive(QueryableByName, Serialize)]
@@ -37,6 +39,9 @@ pub struct Film {
 struct FilmListRow {
     #[diesel(sql_type = Uuid)]
     id: uuid::Uuid,
+    #[diesel(sql_type = Text)]
+    #[serde(skip)]
+    rtl_url: String,
     #[diesel(sql_type = Text)]
     title: String,
     #[diesel(sql_type = Integer)]
@@ -105,12 +110,39 @@ impl From<FilmListRow> for Film {
             .as_deref()
             .map(|path| format!("/api/films/{}/poster?v={}", row.id, posters::version(path)));
         let cefr_level = row.vocabulary_95.map(cefr_level);
+        let rtl_url = detail_url(&row.rtl_url);
         Self {
             row,
             poster_url,
             cefr_level,
+            rtl_url,
         }
     }
+}
+
+/// The RTL+ detail page of a player page: the address up to its last
+/// `-p_<programId>` path segment, without query or fragment. An address
+/// without such a segment is returned as it is.
+fn detail_url(player_url: &str) -> String {
+    let Ok(mut url) = url::Url::parse(player_url) else {
+        return player_url.to_owned();
+    };
+    let segments: Vec<&str> = url.path_segments().into_iter().flatten().collect();
+    let Some(program) = segments.iter().rposition(|segment| is_program(segment)) else {
+        return player_url.to_owned();
+    };
+    let path = segments[..=program].join("/");
+    url.set_path(&path);
+    url.set_query(None);
+    url.set_fragment(None);
+    url.into()
+}
+
+/// A path segment naming an RTL+ program, such as `dune-p_1001`.
+fn is_program(segment: &str) -> bool {
+    segment
+        .rsplit_once("-p_")
+        .is_some_and(|(_, id)| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 pub struct Filter {
@@ -160,7 +192,7 @@ impl Sort {
 /// The sub-selects are why this is raw SQL: Diesel's DSL has no `array(...)`.
 /// The `ORDER BY` clause of the chosen sort follows it.
 const LIST_SQL: &str = r"
-SELECT f.id, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
+SELECT f.id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
     f.vocabulary_95, f.vocabulary_98,
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
@@ -473,4 +505,46 @@ async fn replace_genres(
         .execute(conn)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detail_url_cuts_a_player_url_after_its_program() {
+        assert_eq!(
+            detail_url("https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002"),
+            "https://plus.rtl.de/video-tv/filme/dune-p_1001"
+        );
+    }
+
+    #[test]
+    fn detail_url_drops_the_query() {
+        assert_eq!(
+            detail_url(
+                "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002?autoplay=1"
+            ),
+            "https://plus.rtl.de/video-tv/filme/dune-p_1001"
+        );
+    }
+
+    #[test]
+    fn detail_url_keeps_a_detail_page() {
+        assert_eq!(
+            detail_url("https://plus.rtl.de/video-tv/filme/dune-p_1001"),
+            "https://plus.rtl.de/video-tv/filme/dune-p_1001"
+        );
+    }
+
+    #[test]
+    fn detail_url_keeps_an_address_without_a_program() {
+        for address in [
+            "https://plus.rtl.de/video-tv/filme/dune/video/dune-c_2002",
+            "https://plus.rtl.de/video-tv/filme/dune-p_/video/dune-c_2002",
+            "not a url",
+        ] {
+            assert_eq!(detail_url(address), address);
+        }
+    }
 }

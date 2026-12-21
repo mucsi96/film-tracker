@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useState, type ComponentProps } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react"
 import {
   ArrowDown01Icon,
   ArrowUp01Icon,
@@ -275,10 +281,17 @@ function FilmTable({
         {films.map((film) => (
           <TableRow key={film.id}>
             <TableCell>
-              <Poster url={film.posterUrl} />
+              <RtlLink film={film} className="block w-fit rounded-md">
+                <Poster url={film.posterUrl} />
+              </RtlLink>
             </TableCell>
             <TableCell className="font-medium whitespace-normal text-strong-foreground">
-              {film.title}
+              <RtlLink
+                film={film}
+                className="rounded-sm underline-offset-4 hover:underline"
+              >
+                {film.title}
+              </RtlLink>
             </TableCell>
             <TableCell>{film.year}</TableCell>
             <TableCell className="whitespace-normal">
@@ -331,6 +344,35 @@ function SortableHead({
         />
       </Button>
     </TableHead>
+  )
+}
+
+/**
+ * A link to the film's RTL+ detail page, in a new tab. Only its accessible
+ * name says that it opens a new tab; the page shows just its content.
+ */
+function RtlLink({
+  film,
+  className,
+  children,
+}: {
+  film: Film
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <a
+      href={film.rtlUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${film.title} (opens RTL+ in a new tab)`}
+      className={cn(
+        "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        className
+      )}
+    >
+      {children}
+    </a>
   )
 }
 
