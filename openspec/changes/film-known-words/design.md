@@ -104,17 +104,22 @@ cluster:
 
 - **Today `/api` is the servlet context path**, so nothing can live outside it. The `spring_app` chart
   sets `SERVER_SERVLET_CONTEXT_PATH` from `basePath` (which also feeds the route), and that environment
-  variable overrides `application.yml`.
-- **Chart (`k8s-helm-charts`, `spring_app`)**: an optional `contextPath` value that defaults to
-  `basePath`, so other apps see no change. An empty `contextPath` leaves the context path unset. The
-  route still uses `basePath`. The chart version is bumped.
-- **Learn Language**: deploys with `basePath=/api` and an empty `contextPath`, and drops
-  `server.servlet.context-path`. Its controllers keep their URLs through
+  variable overrides `application.yml`. The chart also runs actuator on a separate management port
+  8082, which is published on the Service and used by the probes.
+- **Chart (`k8s-helm-charts`, `spring_app`), breaking**: the chart drops `basePath` and the route
+  always forwards `PathPrefix /api`, which every app using the chart sets today (expense-tracker,
+  library-app, postgres-azure-backup, skeleton-app, training-log-pro, learn-language). It no longer
+  sets `SERVER_SERVLET_CONTEXT_PATH`. It also drops the actuator port: no `springActuatorPort`, no
+  `actuator` container or Service port and no `SPRING_ACTUATOR_PORT`. The probes call
+  `/actuator/health/liveness` and `/actuator/health/readiness` on the `http` port 8080. Those paths sit
+  outside `/api`, so they stay private. The release notes and README describe the migration. Every
+  other app migrates through the issue raised in its repository.
+- **Learn Language**: drops `server.servlet.context-path` and `management.server.port`, so actuator
+  is served on 8080 at `/actuator`. Its controllers keep their URLs through
   `PathMatchConfigurer.addPathPrefix("/api", ...)` on the controller package. The security matchers
   and `MutationOriginFilter`, which use paths relative to the context path, get the `/api` prefix.
   Public URLs stay the same, so the client, the KOReader plugin and the end-to-end tests are untouched.
   A new controller outside that package serves `GET /internal/known-lemmas`, with no `/api` prefix.
-  Actuator stays on its management port 8082.
 - **Film Tracker's deploy** sets
   `LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/`.
 
@@ -125,11 +130,12 @@ service. Until the endpoint is deployed, Film Tracker shows "Known words unavail
 needs a second Tomcat connector, a filter to keep the ports apart, and a new chart port. The path
 split needs none of these.
 
-*Alternative:* a custom actuator endpoint on the management port 8082. Rejected: actuator is for
-operating the app (health, metrics), not for serving its data.
+*Alternative:* a custom actuator endpoint. Rejected: actuator is for operating the app (health,
+metrics), not for serving its data.
 
-*Alternative:* override the context path inside Learn Language with a `WebServerFactoryCustomizer`.
-Rejected: it would silently fight the chart's environment variable.
+*Alternative:* keep `basePath` and the management port, and add an opt-out `contextPath` value.
+Rejected by the owner: with `/api` fixed by convention and actuator outside it, both settings only add
+configuration.
 
 *Alternative:* a cross-schema `GRANT SELECT` and a direct query. Rejected by the owner. It would also
 make Film Tracker depend on Learn Language's table layout and card JSON.
@@ -217,7 +223,7 @@ dependency in the startup path.
 
 1. Deploy the migration and the capture change. New captures store lemmas.
 2. Run the backfill against production and report the films backfilled.
-3. Release the chart's `contextPath` (task 3.1), then deploy Learn Language with its internal
+3. Release the breaking `spring_app` chart (task 3.1), then deploy Learn Language with its internal
    endpoint (task 3.2).
 4. Deploy Film Tracker's list changes with `LEARN_LANGUAGE_URL` set. If Learn Language is down, the known words
    read "unavailable".

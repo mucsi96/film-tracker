@@ -38,21 +38,24 @@
 
 ## 3. Known-words share from Learn Language
 
-- [ ] 3.1 Optional context path in the `spring_app` chart, in the `~/k8s-helm-charts` repository and
-  following its conventions: a `contextPath` value that defaults to `basePath`. An empty value leaves
-  `SERVER_SERVLET_CONTEXT_PATH` unset. The route keeps using `basePath`. Bump the chart version and
-  document the value in the chart README. Verify with `helm template` that without `contextPath` the
-  output is unchanged, and that with `contextPath: ""` the environment variable is gone while the
-  HTTPRoute still matches `basePath`. The pull request is opened in k8s-helm-charts. A Film Tracker
-  pull request then only ticks this box and links it.
+- [ ] 3.1 Simplify the `spring_app` chart (breaking), in the `~/k8s-helm-charts` repository and
+  following its conventions. Remove `basePath`: the route always matches `PathPrefix /api`, and
+  `SERVER_SERVLET_CONTEXT_PATH` is no longer set. Remove the actuator port: `springActuatorPort`, the
+  `actuator` container and Service ports, and `SPRING_ACTUATOR_PORT`. Point the probes at
+  `/actuator/health/liveness` and `/actuator/health/readiness` on the `http` port. Update the README
+  with a migration section and release it as a breaking version. Verify with `helm template` that the
+  Service and container have only port 8080, that the HTTPRoute matches `/api`, and that the probes
+  use port 8080. The pull request is opened in k8s-helm-charts. A Film Tracker pull request then only
+  ticks this box and links it.
 - [ ] 3.2 Learn Language internal endpoint, in the `~/learn-language` repository and following its
-  AGENTS.md and OpenSpec workflow. Drop `server.servlet.context-path`, deploy with the 3.1 chart
-  version and an empty `contextPath`, and prefix the controller package with `/api` through
-  `addPathPrefix`. Move the security matchers and `MutationOriginFilter` paths under `/api`. Add
+  AGENTS.md and OpenSpec workflow. Drop `server.servlet.context-path` and `management.server.port`,
+  remove `basePath` from `scripts/deploy.sh`, deploy with the 3.1 chart version, and prefix the
+  controller package with `/api` through `addPathPrefix`. Move the security matchers and `MutationOriginFilter` paths under `/api`. Add
   `GET /internal/known-lemmas` outside that package, returning `{"lemmas": [...]}`: the distinct
   `ContentTextService.matchingKeys` of every `known_words.word` and of every `VOCABULARY` card's
   `data->>'word'`, whatever its readiness. Verify with that repository's suite: the existing end-to-end
-  tests pass unchanged, which shows the public URLs still work. A test shows that a known word "gehen",
+  tests pass unchanged, which shows the public URLs still work, and the pod becomes ready on the
+  new probes after deploying. A test shows that a known word "gehen",
   a draft card "das Haus" and a card "(sich) freuen" give "gehen", "haus", "(sich) freuen",
   "sich freuen" and "freuen", and that `/api/internal/known-lemmas` answers 404. The pull request is
   opened in Learn Language. A Film Tracker pull request then only ticks this box and links it.

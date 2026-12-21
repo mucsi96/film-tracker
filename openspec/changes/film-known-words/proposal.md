@@ -47,8 +47,10 @@ there is no way to go from a listed film to watching it on RTL+.
 - **Test pod**: a mock Learn Language container with control endpoints, and fixtures in `test/db.ts`
   for a film's lemmas.
 - **Deployment**: `scripts/deploy.sh` sets `LEARN_LANGUAGE_URL` to Learn Language's in-cluster address.
-- **Helm chart (`k8s-helm-charts`, task 3.1)**: `spring_app` gets an optional `contextPath`, which
-  defaults to `basePath`, so an app can serve paths outside its routed prefix.
+- **Helm chart (`k8s-helm-charts`, task 3.1), BREAKING**: `spring_app` drops `basePath` and the
+  separate actuator port. The route always forwards `/api`, the app sets no servlet context path, and
+  the probes call actuator on port 8080 outside `/api`. The other apps on the chart migrate through
+  issues raised in their repositories.
 - **Learn Language (other repository, task 3.2)**: `/api` moves from the servlet context path to its
   controller mappings, so its public URLs stay the same. A `GET /internal/known-lemmas` endpoint
   returns the known lemmas. It sits outside the routed `/api` prefix, so only the cluster can reach it.
