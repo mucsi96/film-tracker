@@ -41,6 +41,8 @@ export type FilmFixture = {
   /** The film's language level scores; the film is unscored when they are omitted. */
   vocabulary95?: number;
   vocabulary98?: number;
+  /** The film's counted lemmas with their occurrences; none unless given. */
+  lemmas?: Record<string, number>;
 };
 
 /** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
@@ -260,6 +262,13 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
         `INSERT INTO film_tracker.film_sentences (film_id, start_ms, end_ms, text)
          VALUES ($1, $2, $2 + 1500, $3)`,
         [id, index * 2000, text],
+      );
+    }
+
+    for (const [lemma, occurrences] of Object.entries(film.lemmas ?? {})) {
+      await client.query(
+        "INSERT INTO film_tracker.film_lemmas (film_id, lemma, occurrences) VALUES ($1, $2, $3)",
+        [id, lemma, occurrences],
       );
     }
 

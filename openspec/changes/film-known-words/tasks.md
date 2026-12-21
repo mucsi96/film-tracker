@@ -15,7 +15,7 @@
 
 ## 2. Store and download a film's words
 
-- [ ] 2.1 Store lemmas on capture: a migration adds `film_tracker.film_lemmas` (see design.md) and
+- [x] 2.1 Store lemmas on capture: a migration adds `film_tracker.film_lemmas` (see design.md) and
   regenerates `schema.rs`. `language_level::score` also returns the counted lemmas with their
   occurrences (only words whose lemma or form is ranked), tested with `cargo test` next to the
   `ranked_coverage` tests. `store::save` replaces the film's rows in its transaction. A

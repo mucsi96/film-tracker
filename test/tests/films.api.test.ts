@@ -2,7 +2,7 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { jpegBytes } from "../capture.ts";
-import { createFilm } from "../db.ts";
+import { createExtensionKey, createFilm } from "../db.ts";
 import { pod } from "../pod.ts";
 
 const api = `${pod.baseUrl}/api`;
@@ -86,6 +86,56 @@ describe("poster", () => {
     const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: jpegBytes("dune") });
 
     expect((await get(`/films/${id}/poster`, null)).status).toBe(401);
+  });
+});
+
+// The list will offer the download (films.ui.test.ts). Here: the file itself.
+describe("word list", () => {
+  test("Sorted word list", async () => {
+    const { id } = await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      lemmas: { zeit: 3, ähnlich: 1, abend: 5 },
+    });
+
+    const response = await get(`/films/${id}/words.csv`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(await response.text()).toBe("lemma,occurrences\nabend,5\nähnlich,1\nzeit,3\n");
+  });
+
+  test("is an attachment named after the film", async () => {
+    const { id } = await createFilm({ title: "Die Fälscher: Teil 1", year: 2007, genres: ["Drama"] });
+
+    const response = await get(`/films/${id}/words.csv`);
+
+    expect(response.headers.get("content-disposition")).toBe(
+      `attachment; filename="words.csv"; filename*=UTF-8''Die%20F%C3%A4lscher%3A%20Teil%201.csv`,
+    );
+  });
+
+  test("Film without lemmas", async () => {
+    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+
+    expect(await (await get(`/films/${id}/words.csv`)).text()).toBe("lemma,occurrences\n");
+  });
+
+  test("Unknown film", async () => {
+    const response = await get("/films/00000000-0000-4000-8000-000000000000/words.csv");
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 404,
+      body: { error: "Not found" },
+    });
+  });
+
+  test("Request with an extension key is rejected", async () => {
+    await createExtensionKey({ name: "Windows Chrome", key: "valid-key", createdAt: "2026-12-10T09:30:00Z" });
+    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
+
+    expect((await get(`/films/${id}/words.csv`, "Bearer valid-key")).status).toBe(401);
   });
 });
 

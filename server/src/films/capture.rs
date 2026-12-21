@@ -1,8 +1,9 @@
 //! Capture ingest: the extension submits a film's metadata, its poster image
 //! and German subtitle cues; the cues become sentences through the NLP
 //! service, which also gives their lemmas to score the film's language level.
-//! The film, its score, its genres, its sentences and its poster replace what
-//! an earlier capture stored. Its main cast is then looked up on TMDB.
+//! The film, its score and counted lemmas, its genres, its sentences and its
+//! poster replace what an earlier capture stored. Its main cast is then looked
+//! up on TMDB.
 
 use axum::Json;
 use axum::extract::State;
@@ -107,7 +108,7 @@ pub async fn capture(
         .flat_map(|sentence| sentence.lemmas.iter().zip(&sentence.forms))
         .map(|(lemma, form)| Word { lemma, form })
         .collect();
-    let coverage = language_level::score(&mut conn, &words).await?;
+    let score = language_level::score(&mut conn, &words).await?;
     let rows = sentence_rows(&capture.cues, sentences)?;
     let poster = match capture.poster.take() {
         Some(poster) => posters
@@ -121,7 +122,7 @@ pub async fn capture(
     };
 
     let poster_path = poster.as_ref().map(|poster| poster.path.as_str());
-    let saved = match store::save(&mut conn, &capture, &rows, coverage, poster_path).await {
+    let saved = match store::save(&mut conn, &capture, &rows, &score, poster_path).await {
         Ok(saved) => saved,
         Err(error) => {
             if let Some(poster) = poster {
