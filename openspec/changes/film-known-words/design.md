@@ -91,32 +91,45 @@ word, whatever its readiness, as built by `ContentTextService.matchingKeys`. Lea
 normalization, because it owns its word formats. Film Tracker compares its stored lemmas with the keys
 exactly.
 
-### Internal API port: a second listener that the route never reaches
+### Internal path: outside the routed `/api` prefix, on the same port
 
-Learn Language's public traffic reaches its `http` port 8080 through the HTTPRoute (`basePath` `/api`,
-ForwardAuth in front). Anything served on 8080 is public. The internal API therefore gets its own port:
+This is the pattern Film Tracker already uses. Its server nests the public routes under `/api`
+(`server/src/lib.rs`) and serves `/healthz` at the root of the same port, and the `rust_app` route
+forwards only `basePath=/api`. So `/healthz` is reachable only inside the cluster.
 
-- **Chart (`k8s-helm-charts`, `spring_app`)**: an optional `internalPort` value. When it is set, the
-  container declares a port named `internal`, and the Service publishes it. The route template is
-  unchanged, so it keeps forwarding only `appPort`. The chart version is bumped. This is the per-port form
-  of `python_app`'s `route.enabled: false`, which keeps a whole service internal.
-- **Learn Language**: Tomcat gets a second connector on `INTERNAL_PORT`, set by the chart, through a
-  `WebServerFactoryCustomizer`. A small `@RestController` under `/internal` serves `known-lemmas`. A
-  servlet filter answers 404 for `/internal/**` on any other local port, and for every other path on
-  the internal port. So the two ports keep apart even though they share one servlet context. Both
-  ports have the context path `/api`.
+Learn Language's HTTPRoute matches `PathPrefix /api` on its host and forwards to port 8080 without
+rewriting the path. The static client is served on `/` by its own route, which does not reach the
+server. So the server can answer paths outside `/api` on 8080, and they are reachable only inside the
+cluster:
+
+- **Today `/api` is the servlet context path**, so nothing can live outside it. The `spring_app` chart
+  sets `SERVER_SERVLET_CONTEXT_PATH` from `basePath` (which also feeds the route), and that environment
+  variable overrides `application.yml`.
+- **Chart (`k8s-helm-charts`, `spring_app`)**: an optional `contextPath` value that defaults to
+  `basePath`, so other apps see no change. An empty `contextPath` leaves the context path unset. The
+  route still uses `basePath`. The chart version is bumped.
+- **Learn Language**: deploys with `basePath=/api` and an empty `contextPath`, and drops
+  `server.servlet.context-path`. Its controllers keep their URLs through
+  `PathMatchConfigurer.addPathPrefix("/api", ...)` on the controller package. The security matchers
+  and `MutationOriginFilter`, which use paths relative to the context path, get the `/api` prefix.
+  Public URLs stay the same, so the client, the KOReader plugin and the end-to-end tests are untouched.
+  A new controller outside that package serves `GET /internal/known-lemmas`, with no `/api` prefix.
+  Actuator stays on its management port 8082.
 - **Film Tracker's deploy** sets
-  `LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8081/api/` (the trailing slash keeps `/api` when the client joins `internal/known-lemmas`).
+  `LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/`.
 
-The internal port has no public URL and needs no token, the same trust model as Film Tracker's NLP
+The internal path has no public URL and needs no token, the same trust model as Film Tracker's NLP
 service. Until the endpoint is deployed, Film Tracker shows "Known words unavailable".
 
-*Alternative:* a custom actuator endpoint on the already-published management port 8082. Rejected:
-actuator is for operating the app (health, metrics), not for serving its data. Domain data there would
-also be exposed by every actuator consumer, such as Spring Boot Admin.
+*Alternative:* a second listener on its own port, published by the chart. Rejected: it works, but it
+needs a second Tomcat connector, a filter to keep the ports apart, and a new chart port. The path
+split needs none of these.
 
-*Alternative:* a second Kubernetes Service, created next to the Helm release. Rejected: it would live
-outside the chart that owns the pod's ports.
+*Alternative:* a custom actuator endpoint on the management port 8082. Rejected: actuator is for
+operating the app (health, metrics), not for serving its data.
+
+*Alternative:* override the context path inside Learn Language with a `WebServerFactoryCustomizer`.
+Rejected: it would silently fight the chart's environment variable.
 
 *Alternative:* a cross-schema `GRANT SELECT` and a direct query. Rejected by the owner. It would also
 make Film Tracker depend on Learn Language's table layout and card JSON.
@@ -163,7 +176,7 @@ film's lemmas on each list load, where the query only returns two numbers.
 ### Test pod: a mock Learn Language
 
 A new `test/mock_learn_language` container (Node, like `mock_tmdb`) serves
-`GET /api/internal/known-lemmas`. Its
+`GET /internal/known-lemmas`. Its
 control endpoints are `POST /lemmas` (set the list), `POST /mode` (`failing`) and `POST /reset` (empty
 list, normal mode). `test/learn-language.ts` wraps them, and `resetState` calls the reset.
 `FilmFixture` gains `lemmas?: Record<string, number>`, inserted into `film_tracker.film_lemmas`. The
@@ -204,7 +217,7 @@ dependency in the startup path.
 
 1. Deploy the migration and the capture change. New captures store lemmas.
 2. Run the backfill against production and report the films backfilled.
-3. Release the chart's `internalPort` (task 3.1), then deploy Learn Language with its internal
+3. Release the chart's `contextPath` (task 3.1), then deploy Learn Language with its internal
    endpoint (task 3.2).
 4. Deploy Film Tracker's list changes with `LEARN_LANGUAGE_URL` set. If Learn Language is down, the known words
    read "unavailable".

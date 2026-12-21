@@ -38,24 +38,24 @@
 
 ## 3. Known-words share from Learn Language
 
-- [ ] 3.1 Internal port in the `spring_app` chart, in the `~/k8s-helm-charts` repository and following
-  its conventions: an optional `internalPort` value. When it is set, the container declares a port
-  `internal`, the Service publishes it, and `INTERNAL_PORT` is set in the pod. The route template is
-  untouched. Bump the chart version and document the value in the chart README. Verify with
-  `helm template` that `internalPort` adds the Service port and the container port, that without it the
-  output is unchanged, and that the HTTPRoute targets only `appPort` either way. The pull request is
-  opened in k8s-helm-charts. A Film Tracker pull request then only ticks this box and links it.
+- [ ] 3.1 Optional context path in the `spring_app` chart, in the `~/k8s-helm-charts` repository and
+  following its conventions: a `contextPath` value that defaults to `basePath`. An empty value leaves
+  `SERVER_SERVLET_CONTEXT_PATH` unset. The route keeps using `basePath`. Bump the chart version and
+  document the value in the chart README. Verify with `helm template` that without `contextPath` the
+  output is unchanged, and that with `contextPath: ""` the environment variable is gone while the
+  HTTPRoute still matches `basePath`. The pull request is opened in k8s-helm-charts. A Film Tracker
+  pull request then only ticks this box and links it.
 - [ ] 3.2 Learn Language internal endpoint, in the `~/learn-language` repository and following its
-  AGENTS.md and OpenSpec workflow. Add a second Tomcat connector on `INTERNAL_PORT`, and a filter that
-  serves `/internal/**` only on that port and nothing else there. Add
-  `GET /api/internal/known-lemmas` returning `{"lemmas": [...]}`: the distinct
+  AGENTS.md and OpenSpec workflow. Drop `server.servlet.context-path`, deploy with the 3.1 chart
+  version and an empty `contextPath`, and prefix the controller package with `/api` through
+  `addPathPrefix`. Move the security matchers and `MutationOriginFilter` paths under `/api`. Add
+  `GET /internal/known-lemmas` outside that package, returning `{"lemmas": [...]}`: the distinct
   `ContentTextService.matchingKeys` of every `known_words.word` and of every `VOCABULARY` card's
-  `data->>'word'`, whatever its readiness. Deploy it with the 3.1 chart version and
-  `internalPort: 8081`. Verify with tests in that repository's suite: a known word "gehen", a draft
-  card "das Haus" and a card "(sich) freuen" give "gehen", "haus", "(sich) freuen", "sich freuen" and
-  "freuen"; `/api/internal/known-lemmas` on the public port answers 404; and public paths answer 404
-  on the internal port. The pull request is opened in Learn Language. A Film Tracker pull request then
-  only ticks this box and links it.
+  `data->>'word'`, whatever its readiness. Verify with that repository's suite: the existing end-to-end
+  tests pass unchanged, which shows the public URLs still work. A test shows that a known word "gehen",
+  a draft card "das Haus" and a card "(sich) freuen" give "gehen", "haus", "(sich) freuen",
+  "sich freuen" and "freuen", and that `/api/internal/known-lemmas` answers 404. The pull request is
+  opened in Learn Language. A Film Tracker pull request then only ticks this box and links it.
 - [ ] 3.3 Known word count in the list API: add a required `LEARN_LANGUAGE_URL` setting (environment
   and Key Vault paths in `config.rs`). Add a `LearnLanguage` client built like `Nlp`, which calls
   `GET {LEARN_LANGUAGE_URL}internal/known-lemmas` with a 2 s timeout, logs a failure with `warn!` and
@@ -65,7 +65,7 @@
   container to `test/test-pod.yaml` and `scripts/pod_up.sh`, with control endpoints `/lemmas`, `/mode`
   and `/reset`. Add `test/learn-language.ts`, and call its reset from `resetState`. In
   `scripts/deploy.sh`, set
-  `env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8081/api/` (the trailing slash keeps `/api` when the client joins `internal/known-lemmas`). Verify
+  `env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/`. Verify
   with API tests in `films.api.test.ts` for "Counts in the list response" and "Learn Language fails",
   and for a film without lemmas carrying `null` counts.
 - [ ] 3.4 "Known words" column: after "Language level", a `role="meter"` bar labelled "Known words"
