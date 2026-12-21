@@ -7,7 +7,8 @@ import { rtlImage } from "../rtl.ts";
 const filmTable = (page: Page) => page.getByRole("table");
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
 const genreSelect = (page: Page) => page.getByRole("combobox", { name: "Genre" });
-const sortSelect = (page: Page) => page.getByRole("combobox", { name: "Sort" });
+const columnHeader = (page: Page, name: string) => filmTable(page).getByRole("columnheader", { name });
+const sortButton = (page: Page, name: string) => columnHeader(page, name).getByRole("button", { name });
 
 test.describe("film list", () => {
   test("lists captured films, most recently captured first", async ({ page }) => {
@@ -231,7 +232,7 @@ test.describe("sort", () => {
 
     await page.goto("/");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
-    await sortSelect(page).selectOption("Easiest first");
+    await sortButton(page, "Language level").click();
 
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Dune", "Heidi"]);
   });
@@ -240,21 +241,85 @@ test.describe("sort", () => {
     await createScoredFilms();
 
     await page.goto("/");
-    await sortSelect(page).selectOption("Hardest first");
+    await sortButton(page, "Language level").click();
+    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
+    await sortButton(page, "Language level").click();
 
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
+  });
+
+  test("lists the newest films first", async ({ page }) => {
+    await createScoredFilms();
+
+    await page.goto("/");
+    await sortButton(page, "Year").click();
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
+  });
+
+  test("lists the oldest films first", async ({ page }) => {
+    await createScoredFilms();
+
+    await page.goto("/");
+    await sortButton(page, "Year").click();
+    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
+    await sortButton(page, "Year").click();
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+  });
+
+  test("goes back to the most recently captured first on the third click", async ({ page }) => {
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+
+    await page.goto("/");
+    await sortButton(page, "Year").click();
+    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
+    await sortButton(page, "Year").click();
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await sortButton(page, "Year").click();
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Heidi", "Dune", "16 Blocks"]);
+    await expect(columnHeader(page, "Year")).not.toHaveAttribute("aria-sort");
+  });
+
+  test("shows the direction on the sorted column only", async ({ page }) => {
+    await createScoredFilms();
+
+    await page.goto("/");
+    await sortButton(page, "Language level").click();
+
+    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
+    await expect(columnHeader(page, "Year")).not.toHaveAttribute("aria-sort");
+    await expect(sortButton(page, "Year")).toBeVisible();
+  });
+
+  test("starts a newly clicked column at its first order", async ({ page }) => {
+    await createScoredFilms();
+
+    await page.goto("/");
+    await sortButton(page, "Language level").click();
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Dune", "Heidi"]);
+    await sortButton(page, "Year").click();
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
+    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
+    await expect(columnHeader(page, "Language level")).not.toHaveAttribute("aria-sort");
   });
 
   test("keeps the sort after a reload", async ({ page }) => {
     await createScoredFilms();
 
     await page.goto("/");
-    await sortSelect(page).selectOption("Hardest first");
+    await sortButton(page, "Language level").click();
+    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
+    await sortButton(page, "Language level").click();
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
 
     await page.reload();
 
-    await expect(sortSelect(page)).toHaveValue("hardest");
+    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "descending");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
   });
 });

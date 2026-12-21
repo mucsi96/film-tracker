@@ -131,6 +131,10 @@ pub enum Sort {
     Easiest,
     /// Highest 95% score first; unscored films last.
     Hardest,
+    /// Latest year first.
+    Newest,
+    /// Earliest year first.
+    Oldest,
 }
 
 impl Sort {
@@ -141,6 +145,8 @@ impl Sort {
             Self::Captured => "ORDER BY f.captured_at DESC, f.id",
             Self::Easiest => "ORDER BY f.vocabulary_95 ASC NULLS LAST, f.captured_at DESC, f.id",
             Self::Hardest => "ORDER BY f.vocabulary_95 DESC NULLS LAST, f.captured_at DESC, f.id",
+            Self::Newest => "ORDER BY f.year DESC, f.captured_at DESC, f.id",
+            Self::Oldest => "ORDER BY f.year ASC, f.captured_at DESC, f.id",
         }
     }
 }

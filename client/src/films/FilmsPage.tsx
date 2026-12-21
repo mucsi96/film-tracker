@@ -1,5 +1,11 @@
 import { useEffect, useEffectEvent, useState } from "react"
-import { Film01Icon, Search01Icon } from "@hugeicons/core-free-icons"
+import {
+  ArrowDown01Icon,
+  ArrowUp01Icon,
+  ArrowUpDownIcon,
+  Film01Icon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -24,7 +30,14 @@ import {
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { useFilms, useGenres, type Film } from "./api"
-import { sorts, useFilmFilters, type FilmFilters, type Sort } from "./filters"
+import {
+  nextSort,
+  sortDirection,
+  useFilmFilters,
+  type FilmFilters,
+  type Sort,
+  type SortColumn,
+} from "./filters"
 
 export function FilmsPage() {
   const [filters, setFilters] = useFilmFilters()
@@ -37,6 +50,7 @@ export function FilmsPage() {
       <Toolbar filters={filters} onChange={setFilters} />
       <FilmList
         filters={filters}
+        onSort={(sort) => setFilters({ ...filters, sort })}
         onClear={() => setFilters({ ...filters, q: "", genre: "" })}
       />
     </div>
@@ -73,28 +87,8 @@ function Toolbar({
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <NativeSelect
-        aria-label="Sort"
-        className="min-w-48"
-        value={filters.sort}
-        onChange={(event) =>
-          onChange({ ...filters, sort: event.target.value as Sort })
-        }
-      >
-        {sorts.map((sort) => (
-          <NativeSelectOption key={sort} value={sort}>
-            {sortLabels[sort]}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
     </div>
   )
-}
-
-const sortLabels: Record<Sort, string> = {
-  captured: "Recently captured",
-  easiest: "Easiest first",
-  hardest: "Hardest first",
 }
 
 /** How long typing has to pause before the search runs. */
@@ -140,9 +134,11 @@ function SearchBox({
 
 function FilmList({
   filters,
+  onSort,
   onClear,
 }: {
   filters: FilmFilters
+  onSort: (sort: Sort) => void
   onClear: () => void
 }) {
   const films = useFilms(filters)
@@ -165,7 +161,7 @@ function FilmList({
   }
 
   if (films.data.length > 0) {
-    return <FilmTable films={films.data} />
+    return <FilmTable films={films.data} sort={filters.sort} onSort={onSort} />
   }
 
   if (filters.q || filters.genre) {
@@ -205,7 +201,23 @@ function FilmList({
   )
 }
 
-function FilmTable({ films }: { films: Film[] }) {
+function FilmTable({
+  films,
+  sort,
+  onSort,
+}: {
+  films: Film[]
+  sort: Sort
+  onSort: (sort: Sort) => void
+}) {
+  const sortableHead = (column: SortColumn, label: string) => (
+    <SortableHead
+      label={label}
+      direction={sortDirection(column, sort)}
+      onClick={() => onSort(nextSort(column, sort))}
+    />
+  )
+
   return (
     <Table>
       <TableHeader>
@@ -214,10 +226,10 @@ function FilmTable({ films }: { films: Film[] }) {
             <span className="sr-only">Poster</span>
           </TableHead>
           <TableHead>Title</TableHead>
-          <TableHead>Year</TableHead>
+          {sortableHead("year", "Year")}
           <TableHead>Genres</TableHead>
           <TableHead>Duration</TableHead>
-          <TableHead>Language level</TableHead>
+          {sortableHead("level", "Language level")}
           <TableHead>Cast</TableHead>
           <TableHead>Description</TableHead>
         </TableRow>
@@ -249,6 +261,39 @@ function FilmTable({ films }: { films: Film[] }) {
         ))}
       </TableBody>
     </Table>
+  )
+}
+
+const directionIcons = {
+  ascending: ArrowUp01Icon,
+  descending: ArrowDown01Icon,
+}
+
+/**
+ * A column header that sorts the list when clicked. The sorted one carries
+ * `aria-sort` and an arrow for its direction; the others a muted sort icon.
+ */
+function SortableHead({
+  label,
+  direction,
+  onClick,
+}: {
+  label: string
+  direction: "ascending" | "descending" | undefined
+  onClick: () => void
+}) {
+  return (
+    <TableHead aria-sort={direction}>
+      <Button variant="ghost" size="sm" className="-ml-2" onClick={onClick}>
+        {label}
+        <HugeiconsIcon
+          icon={direction ? directionIcons[direction] : ArrowUpDownIcon}
+          strokeWidth={2}
+          data-icon="inline-end"
+          className={cn(!direction && "text-muted-foreground")}
+        />
+      </Button>
+    </TableHead>
   )
 }
 
