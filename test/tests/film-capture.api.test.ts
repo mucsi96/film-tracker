@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "vitest";
-import { filmCapture, jpegBytes, submitCapture } from "../capture.ts";
+import { getAccessToken } from "../auth.ts";
+import { filmCapture, jpegBytes, submitCapture, type Cue } from "../capture.ts";
 import { createExtensionKey, getPosterFiles, getStoredCounts } from "../db.ts";
+import { pod } from "../pod.ts";
 
 // A capture through the extension, and a re-capture, are tested in
 // film-capture.ui.test.ts. Here: payloads the extension never builds and body limits.
@@ -66,5 +68,44 @@ describe("capture with a poster", () => {
     });
     expect(await getStoredCounts()).toEqual(nothingSaved);
     expect(await getPosterFiles()).toEqual([]);
+  });
+});
+
+/** Cues one second apart, each holding one sentence. */
+function cues(...texts: string[]): Cue[] {
+  return texts.map((text, index) => ({ startMs: index * 1000, endMs: index * 1000 + 800, text }));
+}
+
+/** Captures the film through the pod's NLP and returns its word list as the owner downloads it. */
+async function captureWords(...texts: string[]): Promise<string> {
+  const captured = await submitCapture(key, filmCapture({ cues: cues(...texts) }));
+  expect(captured.status).toBe(200);
+  const { filmId } = (await captured.json()) as { filmId: string };
+  const response = await fetch(`${pod.baseUrl}/api/films/${filmId}/words.csv`, {
+    headers: { authorization: `Bearer ${await getAccessToken()}` },
+  });
+  expect(response.status).toBe(200);
+  return response.text();
+}
+
+// The download link is tested in films.ui.test.ts once the list offers it.
+// Here: which lemmas a capture stores, which only the word list shows.
+describe("capture lemmas", () => {
+  test("Lemmas and occurrences are stored", async () => {
+    expect(await captureWords("Wir gingen nach Hause.", "Wir gehen.")).toBe(
+      "lemma,occurrences\ngehen,2\nhaus,1\nnach,1\nwir,2\n",
+    );
+  });
+
+  test("Words that are not scored are not stored", async () => {
+    expect(await captureWords("Hahnbert kommt.", "Anna kommt um 8 Uhr!")).toBe(
+      "lemma,occurrences\nkommen,2\nuhr,1\num,1\n",
+    );
+  });
+
+  test("Re-capture replaces the lemmas", async () => {
+    await captureWords("Das Königreich ist groß.");
+
+    expect(await captureWords("Wir gehen.")).toBe("lemma,occurrences\ngehen,1\nwir,1\n");
   });
 });

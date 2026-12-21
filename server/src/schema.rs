@@ -36,6 +36,14 @@ pub mod film_tracker {
     }
 
     diesel::table! {
+        film_tracker.film_lemmas (film_id, lemma) {
+            film_id -> Uuid,
+            lemma -> Text,
+            occurrences -> Int4,
+        }
+    }
+
+    diesel::table! {
         film_tracker.film_sentences (id) {
             id -> Int8,
             film_id -> Uuid,
@@ -88,6 +96,7 @@ pub mod film_tracker {
     diesel::joinable!(film_actors -> films (film_id));
     diesel::joinable!(film_genres -> films (film_id));
     diesel::joinable!(film_genres -> genres (genre_id));
+    diesel::joinable!(film_lemmas -> films (film_id));
     diesel::joinable!(film_sentences -> films (film_id));
 
     diesel::allow_tables_to_appear_in_same_query!(
@@ -95,6 +104,7 @@ pub mod film_tracker {
         extension_keys,
         film_actors,
         film_genres,
+        film_lemmas,
         film_sentences,
         films,
         genres,

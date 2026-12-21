@@ -5,7 +5,7 @@
 //! the ranks. A film is scored by lexical coverage: the
 //! rank a viewer must know up to, to know 95% and 98% of its words.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read};
 use std::time::Duration;
 
@@ -122,15 +122,20 @@ pub struct Word<'a> {
     pub form: &'a str,
 }
 
+/// What scoring a film's words gives: its coverage, and each lemma it counted
+/// with the number of times it was counted.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Score {
+    pub coverage: Option<Coverage>,
+    pub lemmas: BTreeMap<String, i32>,
+}
+
 /// Scores counted words, in the order they occur, by their ranks. The
 /// distinct lemmas are ranked with one `word_frequencies` query, and the
 /// distinct forms with one `word_forms` query.
-pub async fn score(
-    conn: &mut AsyncPgConnection,
-    words: &[Word<'_>],
-) -> QueryResult<Option<Coverage>> {
+pub async fn score(conn: &mut AsyncPgConnection, words: &[Word<'_>]) -> QueryResult<Score> {
     if words.is_empty() {
-        return Ok(None);
+        return Ok(Score::default());
     }
     let lemmas: HashSet<&str> = words.iter().map(|word| word.lemma).collect();
     let lemma_ranks: HashMap<String, i32> = word_frequencies::table
@@ -148,7 +153,10 @@ pub async fn score(
         .await?
         .into_iter()
         .collect();
-    Ok(ranked_coverage(words, &lemma_ranks, &form_ranks))
+    Ok(Score {
+        coverage: ranked_coverage(words, &lemma_ranks, &form_ranks),
+        lemmas: counted_lemmas(words, &lemma_ranks, &form_ranks),
+    })
 }
 
 /// The coverage of the words the list can rank. A word it cannot rank,
@@ -164,6 +172,22 @@ fn ranked_coverage(
             .iter()
             .filter_map(|word| rank(*word, lemma_ranks, form_ranks)),
     )
+}
+
+/// The lemmas of the words the coverage counts, each with how many of them
+/// it counts: a word the list cannot rank is left out here too.
+fn counted_lemmas(
+    words: &[Word],
+    lemma_ranks: &HashMap<String, i32>,
+    form_ranks: &HashMap<String, i32>,
+) -> BTreeMap<String, i32> {
+    words
+        .iter()
+        .filter(|word| rank(**word, lemma_ranks, form_ranks).is_some())
+        .fold(BTreeMap::new(), |mut lemmas, word| {
+            *lemmas.entry(word.lemma.to_owned()).or_insert(0) += 1;
+            lemmas
+        })
 }
 
 /// A word takes the better of its lemma's rank and its written form's rank,
@@ -535,6 +559,58 @@ mod tests {
         assert_eq!(
             ranked_coverage(&words, &ranks(&[("ich", 1)]), &ranks(&[("ich", 1)])),
             None
+        );
+    }
+
+    fn lemma_counts(counts: &[(&str, i32)]) -> BTreeMap<String, i32> {
+        counts
+            .iter()
+            .map(|(lemma, count)| ((*lemma).to_owned(), *count))
+            .collect()
+    }
+
+    #[test]
+    fn counts_each_lemma_however_it_is_written() {
+        let lemma_ranks = ranks(&[("wir", 20), ("gehen", 40), ("nach", 30), ("haus", 90)]);
+        let words = [
+            word("wir", "wir"),
+            word("gehen", "gingen"),
+            word("nach", "nach"),
+            word("haus", "hause"),
+            word("wir", "wir"),
+            word("gehen", "gehen"),
+        ];
+
+        assert_eq!(
+            counted_lemmas(&words, &lemma_ranks, &HashMap::new()),
+            lemma_counts(&[("gehen", 2), ("haus", 1), ("nach", 1), ("wir", 2)])
+        );
+    }
+
+    #[test]
+    fn counts_no_lemma_the_list_cannot_rank() {
+        let lemma_ranks = ranks(&[("kommen", 50), ("uhr", 300), ("um", 25)]);
+        let words = [
+            word("hahnbert", "hahnbert"),
+            word("kommen", "kommt"),
+            word("kommen", "kommt"),
+            word("um", "um"),
+            word("uhr", "uhr"),
+        ];
+
+        assert_eq!(
+            counted_lemmas(&words, &lemma_ranks, &HashMap::new()),
+            lemma_counts(&[("kommen", 2), ("uhr", 1), ("um", 1)])
+        );
+    }
+
+    #[test]
+    fn counts_a_lemma_ranked_only_by_its_written_form() {
+        let form_ranks = ranks(&[("hast", 8)]);
+
+        assert_eq!(
+            counted_lemmas(&[word("hast", "hast")], &HashMap::new(), &form_ranks),
+            lemma_counts(&[("hast", 1)])
         );
     }
 

@@ -1,15 +1,16 @@
 //! The film catalog: captures from the extension, the film list with search,
-//! sort and filters, the genres it can be filtered by, and the posters. Subtitle sentences
-//! never leave this module.
+//! sort and filters, the genres it can be filtered by, the posters and each
+//! film's word list. Subtitle sentences never leave this module.
 
 mod capture;
 mod store;
 
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::header;
+use axum::http::{HeaderValue, header};
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::de::IntoDeserializer;
 use serde::{Deserialize, Deserializer};
 use uuid::Uuid;
@@ -28,6 +29,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/films", get(list))
         .route("/films/{id}/poster", get(poster))
+        .route("/films/{id}/words.csv", get(words))
         .route("/genres", get(genres))
         .route(
             CAPTURE_PATH,
@@ -114,6 +116,67 @@ async fn poster(
         ],
         bytes,
     ))
+}
+
+/// A film's counted lemmas as a CSV attachment named after the film.
+async fn words(
+    _: ReadFilms,
+    DbConn(mut conn): DbConn,
+    Path(id): Path<Uuid>,
+) -> Result<impl IntoResponse, AppError> {
+    let (title, lemmas) = store::words(&mut conn, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/csv; charset=utf-8"),
+            ),
+            (header::CONTENT_DISPOSITION, attachment(&title)),
+        ],
+        words_csv(&lemmas).map_err(AppError::internal)?,
+    ))
+}
+
+/// `lemma,occurrences` and a row per lemma, each line ending in `\n`.
+fn words_csv(lemmas: &[(String, i32)]) -> Result<Vec<u8>, csv::Error> {
+    let mut writer = csv::WriterBuilder::new()
+        .terminator(csv::Terminator::Any(b'\n'))
+        .from_writer(Vec::new());
+    writer.write_record(["lemma", "occurrences"])?;
+    for (lemma, occurrences) in lemmas {
+        writer.serialize((lemma, occurrences))?;
+    }
+    writer
+        .into_inner()
+        .map_err(|error| csv::Error::from(error.into_error()))
+}
+
+/// RFC 5987 `attr-char`s other than letters and digits, which `filename*`
+/// may carry unencoded.
+const FILENAME_CHARS: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'!')
+    .remove(b'#')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'+')
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'^')
+    .remove(b'_')
+    .remove(b'`')
+    .remove(b'|')
+    .remove(b'~');
+
+/// Names the download `<title>.csv` (RFC 6266), with `words.csv` for clients
+/// that cannot read `filename*`.
+fn attachment(title: &str) -> HeaderValue {
+    let filename = utf8_percent_encode(&format!("{title}.csv"), FILENAME_CHARS).to_string();
+    HeaderValue::try_from(format!(
+        "attachment; filename=\"words.csv\"; filename*=UTF-8''{filename}"
+    ))
+    .expect("a percent-encoded file name is a valid header value")
 }
 
 /// An empty or blank parameter means no filter, as an empty search box does.

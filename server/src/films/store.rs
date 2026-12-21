@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use diesel::deserialize::{self, FromSql, FromSqlRow};
 use diesel::dsl::{exists, now};
@@ -13,10 +13,10 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::{Deserialize, Serialize};
 
 use super::capture::{Capture, SentenceRow};
-use crate::language_level::{Cefr, Coverage, cefr_level};
+use crate::language_level::{Cefr, Score, cefr_level};
 use crate::posters;
 use crate::schema::film_tracker::{
-    actors, film_actors, film_genres, film_sentences, films, genres,
+    actors, film_actors, film_genres, film_lemmas, film_sentences, films, genres,
 };
 use crate::tmdb;
 
@@ -298,6 +298,9 @@ struct NewSentence<'a> {
 /// Rows per sentence insert, well below PostgreSQL's 65,535 bind parameters.
 const SENTENCES_PER_INSERT: usize = 10_000;
 
+/// Rows per lemma insert, well below PostgreSQL's 65,535 bind parameters.
+const LEMMAS_PER_INSERT: usize = 10_000;
+
 pub struct Saved {
     pub film_id: uuid::Uuid,
     /// The poster file the film referred to before this capture replaced it.
@@ -305,14 +308,14 @@ pub struct Saved {
 }
 
 /// Saves a capture in one transaction: the film is inserted, or updated when
-/// its program id was captured before, and its score, genres and sentences
-/// replace the stored ones. A new poster path replaces the stored one; without
+/// its program id was captured before, and its score, counted lemmas, genres
+/// and sentences replace the stored ones. A new poster path replaces the stored one; without
 /// one, the stored poster is kept.
 pub async fn save(
     conn: &mut AsyncPgConnection,
     capture: &Capture,
     sentences: &[SentenceRow],
-    coverage: Option<Coverage>,
+    score: &Score,
     poster_path: Option<&str>,
 ) -> QueryResult<Saved> {
     conn.transaction(async |conn| {
@@ -335,8 +338,8 @@ pub async fn save(
             year: capture.year,
             duration_seconds: capture.duration_seconds,
             cast_lookup: CastLookup::Pending.as_db(),
-            vocabulary_95: coverage.map(|coverage| coverage.vocabulary_95),
-            vocabulary_98: coverage.map(|coverage| coverage.vocabulary_98),
+            vocabulary_95: score.coverage.map(|coverage| coverage.vocabulary_95),
+            vocabulary_98: score.coverage.map(|coverage| coverage.vocabulary_98),
         };
         let film_id: uuid::Uuid = diesel::insert_into(films::table)
             .values(&film)
@@ -355,6 +358,7 @@ pub async fn save(
         }
 
         replace_genres(conn, film_id, &capture.genres).await?;
+        replace_lemmas(conn, film_id, &score.lemmas).await?;
 
         diesel::delete(film_sentences::table.filter(film_sentences::film_id.eq(film_id)))
             .execute(conn)
@@ -383,6 +387,58 @@ pub async fn save(
         })
     })
     .await
+}
+
+async fn replace_lemmas(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+    lemmas: &BTreeMap<String, i32>,
+) -> QueryResult<()> {
+    diesel::delete(film_lemmas::table.filter(film_lemmas::film_id.eq(film_id)))
+        .execute(conn)
+        .await?;
+    let rows: Vec<_> = lemmas
+        .iter()
+        .map(|(lemma, occurrences)| {
+            (
+                film_lemmas::film_id.eq(film_id),
+                film_lemmas::lemma.eq(lemma),
+                film_lemmas::occurrences.eq(occurrences),
+            )
+        })
+        .collect();
+    for chunk in rows.chunks(LEMMAS_PER_INSERT) {
+        diesel::insert_into(film_lemmas::table)
+            .values(chunk)
+            .execute(conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// A film's title and its counted lemmas with their occurrences, sorted
+/// alphabetically with umlauts next to their base letter; `None` when there
+/// is no such film.
+pub async fn words(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+) -> QueryResult<Option<(String, Vec<(String, i32)>)>> {
+    let Some(title) = films::table
+        .find(film_id)
+        .select(films::title)
+        .first::<String>(conn)
+        .await
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    let lemmas = film_lemmas::table
+        .filter(film_lemmas::film_id.eq(film_id))
+        .select((film_lemmas::lemma, film_lemmas::occurrences))
+        .order(diesel::dsl::sql::<Text>(r#"lemma COLLATE "und-x-icu""#))
+        .load(conn)
+        .await?;
+    Ok(Some((title, lemmas)))
 }
 
 /// Records a finished lookup: a match replaces the film's TMDB id and cast,
