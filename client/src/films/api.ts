@@ -29,6 +29,8 @@ export type Film = {
   vocabulary98: number | null
   /** Derived from `vocabulary95`; `null` when the film is not scored. */
   cefrLevel: (typeof cefrLevels)[number] | null
+  /** The number of distinct lemmas the film was scored from; `null` when none are stored. */
+  wordCount: number | null
 }
 
 export function useFilms(filters: FilmFilters) {

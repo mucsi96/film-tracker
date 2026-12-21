@@ -75,8 +75,11 @@ so "ähnlich" sorts among the "a" words, not after "z". Rows are written with th
 quotes when needed, and lines end with `\n`. There is no BOM, so the file reads the same in any tool.
 A missing film is a 404, and a film without lemmas gives the header alone.
 
-The client uses a plain `<a href download>`. The download goes through the browser with the same
-sign-in as the poster, so no blob handling is needed.
+The client uses a plain `<a href>`, without a `download` attribute. The `attachment` disposition makes
+it a download named after the film, and the list stays open. The download goes through the browser
+with the same sign-in as the poster, so no blob handling is needed. A `download` attribute would make
+Chromium start the download outside Playwright's routes, so the UI tests' gateway stand-in could not
+add the token.
 
 *Alternative:* build the CSV in the browser from a JSON endpoint. Rejected: it would add an endpoint
 and client code for the same result.
@@ -188,7 +191,9 @@ URL already holds the answer.
   tokens (`bg-muted` track, `bg-primary` fill). It is not shadcn's Progress, because `progressbar`
   means a task in progress. Under the bar are "62% known" and "1,245 of 2,000 words" in
   `text-muted-foreground`, and below them the "Download words" link (Hugeicons `Download04Icon`). The
-  link's accessible name is "Download words", and tests find it within the film's row.
+  link's accessible name is "Download words", and tests find it within the film's row. Until that
+  column ships, the link sits alone in a "Words" column after "Language level", which the "Known
+  words" column then replaces.
 - The poster and the title become `<a href={rtlUrl} target="_blank" rel="noopener noreferrer">`. The
   poster link's name comes from the image alt, the film title, plus a visually hidden "(opens RTL+ in a
   new tab)". The title link gets the same hidden text. The "No poster" placeholder is linked the same

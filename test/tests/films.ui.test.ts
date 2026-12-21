@@ -39,6 +39,7 @@ test.describe("film list", () => {
           Genres: "Action",
           Duration: "1 h 42 min",
           "Language level": "Not scored. Capture the film again to score it.",
+          Words: "",
           Cast: "",
           Description: "",
         },
@@ -49,6 +50,7 @@ test.describe("film list", () => {
           Genres: "Science Fiction, Action",
           Duration: "2 h 35 min",
           "Language level": "B1 · 95% at 3,179 words · 98% at 11,202 words",
+          Words: "",
           Cast: "Timothée Chalamet, Rebecca Ferguson",
           Description: "Paul Atreides reist nach Arrakis.",
         },
@@ -195,6 +197,37 @@ test.describe("RTL+ links", () => {
     const placeholder = page.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "No poster" });
 
     expect(await openedUrl(page, placeholder)).toBe(detailPage);
+  });
+});
+
+test.describe("word list download", () => {
+  test("Downloading the word list", async ({ page }) => {
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      lemmas: { zeit: 3, ähnlich: 1, abend: 5 },
+    });
+
+    await page.goto("/");
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("row", { name: /Dune/ }).getByRole("link", { name: "Download words" }).click(),
+    ]);
+
+    expect(download.suggestedFilename()).toBe("Dune.csv");
+    const content = await download.createReadStream().then((stream) => stream.toArray());
+    expect(Buffer.concat(content).toString("utf-8")).toBe("lemma,occurrences\nabend,5\nähnlich,1\nzeit,3\n");
+  });
+
+  test("No lemmas, no download", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+
+    await page.goto("/");
+
+    await expect(page.getByRole("row", { name: /Dune/ }).getByRole("link", { name: "Download words" })).toBeVisible();
+    await expect(page.getByRole("row", { name: /16 Blocks/ }).getByRole("link", { name: "Download words" })).toHaveCount(0);
   });
 });
 

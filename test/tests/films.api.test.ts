@@ -89,7 +89,7 @@ describe("poster", () => {
   });
 });
 
-// The list will offer the download (films.ui.test.ts). Here: the file itself.
+// The list offers the download (films.ui.test.ts). Here: the file itself.
 describe("word list", () => {
   test("Sorted word list", async () => {
     const { id } = await createFilm({

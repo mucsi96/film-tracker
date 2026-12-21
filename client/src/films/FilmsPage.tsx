@@ -9,6 +9,7 @@ import {
   ArrowDown01Icon,
   ArrowUp01Icon,
   ArrowUpDownIcon,
+  Download04Icon,
   Film01Icon,
   Search01Icon,
 } from "@hugeicons/core-free-icons"
@@ -273,6 +274,7 @@ function FilmTable({
           <TableHead>Genres</TableHead>
           <TableHead>Duration</TableHead>
           {sortableHead("level", "Language level")}
+          <TableHead>Words</TableHead>
           <TableHead>Cast</TableHead>
           <TableHead>Description</TableHead>
         </TableRow>
@@ -300,6 +302,9 @@ function FilmTable({
             <TableCell>{formatDuration(film.durationSeconds)}</TableCell>
             <TableCell className="min-w-40 whitespace-normal">
               <LanguageLevel film={film} />
+            </TableCell>
+            <TableCell>
+              {film.wordCount !== null && <DownloadWords film={film} />}
             </TableCell>
             <TableCell className="min-w-40 whitespace-normal">
               <Cast film={film} />
@@ -421,6 +426,25 @@ function LanguageLevel({ film }: { film: Film }) {
       {film.cefrLevel} · 95% at {words(film.vocabulary95)} · 98% at{" "}
       {words(film.vocabulary98)}
     </p>
+  )
+}
+
+/**
+ * Downloads the lemmas the film was scored from as CSV, with the same sign-in
+ * as the poster. The server's `Content-Disposition: attachment` makes it a
+ * download named after the film, so the list stays open. There is no
+ * `download` attribute: a click with one starts the download outside
+ * Playwright's routes, so the UI tests' gateway stand-in could not sign it in.
+ */
+function DownloadWords({ film }: { film: Film }) {
+  return (
+    <a
+      href={`/api/films/${film.id}/words.csv`}
+      className="inline-flex items-center gap-1 rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <HugeiconsIcon icon={Download04Icon} strokeWidth={2} className="size-4" />
+      Download words
+    </a>
   )
 }
 
