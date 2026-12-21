@@ -284,7 +284,7 @@ function SortableHead({
 }) {
   return (
     <TableHead aria-sort={direction}>
-      <Button variant="ghost" size="sm" className="-ml-2" onClick={onClick}>
+      <Button variant="ghost" size="sm" className="-ml-3" onClick={onClick}>
         {label}
         <HugeiconsIcon
           icon={direction ? directionIcons[direction] : ArrowUpDownIcon}
