@@ -8,7 +8,10 @@
 - `GET /api/films` is one raw SQL statement (`LIST_SQL` in `server/src/films/store.rs`) with nullable
   binds and a fixed `ORDER BY` per sort. Posters are served same-origin at `/api/films/{id}/poster`
   behind `ReadFilms`, so a plain `<img>` or `<a href>` carries the sign-in.
-- `films.rtl_url` is stored on capture, but the list does not return it.
+- `films.rtl_url` is stored on capture, but the list does not return it. It is the player page,
+  `https://plus.rtl.de/<path>-p_<programId>/video/<slug>-c_<clipId>`, as the extension reads it in
+  `parsePlayerUrl` (`extension/src/capture/rtl.ts`). The film's detail page is the same address up to
+  the `-p_<programId>` segment, which `parsePlayerUrl` already calls `programUrl`.
 - Learn Language (`~/learn-language`, Spring) keeps `learn_language.known_words(word)` (lowercase) and
   `learn_language.cards`, whose `data->>'word'` is a dictionary form such as "das Haus", "abfahren" or
   "(sich) freuen". Its `ContentTextService.matchingKeys` already turns a card word into the lowercase
@@ -165,6 +168,18 @@ not hold a pooled connection.
 
 *Alternative:* compute the counts in Rust after loading the lemmas. Rejected: it would load every
 film's lemmas on each list load, where the query only returns two numbers.
+
+### Detail URL derived on the server from the stored player URL
+
+The list maps `rtl_url` to `rtlUrl` with a pure function, `detail_url`, in `films/store.rs`. It cuts the
+path after the last `-p_<digits>` segment and drops any query. An address without that segment is
+returned unchanged. This covers every film already captured, with no migration and no extension
+change. `cargo test` covers a player URL, a URL that is already a detail page, and one without a
+program segment.
+
+*Alternative:* have the extension send `programUrl` and store it in a new column. Rejected: it would
+need a migration, an extension release and a backfill for the films already captured, while the stored
+URL already holds the answer.
 
 ### "Known words" column and links
 

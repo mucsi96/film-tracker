@@ -9,8 +9,9 @@ there is no way to go from a listed film to watching it on RTL+.
 
 ## What Changes
 
-- The poster and the title in the film list link to the film's RTL+ page, opened in a new tab. The list
-  API returns each film's RTL+ URL.
+- The poster and the title in the film list link to the film's RTL+ detail page, opened in a new tab.
+  The detail page is not the player page the film was captured from. The list API returns each film's
+  detail page URL, derived from the stored player URL, so films captured earlier get it too.
 - A capture stores the film's counted lemmas with their number of occurrences, the same words the
   language level is scored from. A re-capture replaces them.
 - Films captured before this change get their lemmas through a one-off production backfill. It runs the
@@ -34,8 +35,8 @@ there is no way to go from a listed film to watching it on RTL+.
 
 ### Modified Capabilities
 
-- `film-catalog`: the list links each film's poster and title to RTL+, shows its known-words share,
-  and offers its word list for download. The list response carries the RTL+ URL and the word counts.
+- `film-catalog`: the list links each film's poster and title to its RTL+ detail page, shows its known-words share,
+  and offers its word list for download. The list response carries the RTL+ detail URL and the word counts.
 
 ## Impact
 

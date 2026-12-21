@@ -2,29 +2,38 @@
 
 ## ADDED Requirements
 
-### Requirement: Poster and title open the film on RTL+
+### Requirement: Poster and title open the film's RTL+ detail page
 
-In the film list, the film's poster and its title SHALL each be a link to the film's RTL+ page, the
-page it was captured from. The link SHALL open in a new tab.
+In the film list, the film's poster and its title SHALL each be a link to the film's RTL+ detail page,
+not to the player page the film was captured from. The detail page is the player page's address without
+its "/video/..." part. The link SHALL open in a new tab.
 
 #### Scenario: Clicking the title
 
-- **GIVEN** "Dune" was captured from its RTL+ page
+- **GIVEN** "Dune" was captured from the player page
+  "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002"
 - **WHEN** the owner clicks the title "Dune" in the film list
-- **THEN** that RTL+ page opens in a new tab
+- **THEN** "https://plus.rtl.de/video-tv/filme/dune-p_1001" opens in a new tab
 - **AND** the film list stays open
 
 #### Scenario: Clicking the poster
 
-- **GIVEN** "Dune" was captured from its RTL+ page with a poster
+- **GIVEN** "Dune" was captured with a poster from the player page
+  "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002"
 - **WHEN** the owner clicks its poster in the film list
-- **THEN** that RTL+ page opens in a new tab
+- **THEN** "https://plus.rtl.de/video-tv/filme/dune-p_1001" opens in a new tab
 
 #### Scenario: Film without a poster
 
 - **GIVEN** "Dune" was captured without a poster
 - **WHEN** the owner clicks its "No poster" placeholder
-- **THEN** its RTL+ page opens in a new tab
+- **THEN** its RTL+ detail page opens in a new tab
+
+#### Scenario: Film captured before this change
+
+- **GIVEN** a film captured before this change from a player page
+- **WHEN** the owner clicks its title
+- **THEN** its RTL+ detail page opens, derived from the stored player page
 
 ### Requirement: Film list shows the known-words share
 
@@ -76,18 +85,19 @@ word list as CSV. An entry without lemmas SHALL NOT offer it.
 - **WHEN** the owner opens the web app
 - **THEN** its entry offers no "Download words" link
 
-### Requirement: Film list API returns the RTL+ URL and word counts
+### Requirement: Film list API returns the RTL+ detail URL and word counts
 
-The film list response SHALL give each film its RTL+ URL, its number of distinct stored lemmas, and how
+The film list response SHALL give each film its RTL+ detail page URL, its number of distinct stored lemmas, and how
 many of them are known. The known count SHALL be empty when Learn Language cannot be reached. Both
 counts SHALL be empty for a film without lemmas. Learn Language failing SHALL NOT fail the list.
 
 #### Scenario: Counts in the list response
 
-- **GIVEN** a film captured from "https://plus.rtl.de/video-tv/filme/dune-p_1001" with 4 distinct lemmas,
-  of which Learn Language knows 3
+- **GIVEN** a film captured from "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002"
+  with 4 distinct lemmas, of which Learn Language knows 3
 - **WHEN** the film list is requested
-- **THEN** the film's entry carries that RTL+ URL, the word count 4 and the known word count 3
+- **THEN** the film's entry carries the RTL+ URL "https://plus.rtl.de/video-tv/filme/dune-p_1001", the
+  word count 4 and the known word count 3
 
 #### Scenario: Learn Language fails
 

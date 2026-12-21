@@ -2,12 +2,16 @@
 
 ## 1. Open films on RTL+
 
-- [ ] 1.1 Poster and title link to RTL+: `rtlUrl` in the list response (`LIST_SQL` selects `f.rtl_url`)
-  and the client `Film` type. The poster, the "No poster" placeholder and the title are
-  `<a target="_blank" rel="noopener noreferrer">` links to it, each with a visually hidden "(opens RTL+
-  in a new tab)". Verify with UI tests in `test/tests/films.ui.test.ts` for "Clicking the title",
-  "Clicking the poster" and "Film without a poster": the popup's URL is the film's `rtl_url` (fulfilled with
-  `context.route` so no test reaches the real RTL+), and the list page stays open. The existing list tests still pass.
+- [ ] 1.1 Poster and title link to the RTL+ detail page. Add a pure `detail_url` in
+  `films/store.rs` (see design.md), with `cargo test`s for a player URL, a URL that is already a
+  detail page, and one without a `-p_<id>` segment. The list response gets `rtlUrl`, the detail URL
+  derived from `f.rtl_url`, and the client `Film` type gets it too. The poster, the "No poster"
+  placeholder and the title are `<a target="_blank" rel="noopener noreferrer">` links to it, each with
+  a visually hidden "(opens RTL+ in a new tab)". The `test/db.ts` fixture stores a real player URL
+  shape (`.../<slug>-p_<id>/video/<slug>-c_<id>`). Verify with UI tests in
+  `test/tests/films.ui.test.ts` for "Clicking the title", "Clicking the poster" and "Film without a
+  poster": the popup's URL is the detail page, not the player page (fulfilled with `context.route`, so
+  no test reaches the real RTL+), and the list page stays open. The existing list tests still pass.
 
 ## 2. Store and download a film's words
 
