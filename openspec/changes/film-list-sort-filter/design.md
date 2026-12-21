@@ -84,7 +84,6 @@ everything but `sort` to empty.
 
 Following the existing toolbar inside `role="search"`:
 
-- "Sort" (`NativeSelect`): Recently captured, Easiest first, Hardest first, Newest first, Oldest first.
 - "Language level" (`NativeSelect`): All levels, A1, A2, B1, B2, C1, C2.
 - "From year" and "To year": `Input type="number"` (role `spinbutton`), debounced like the search box,
   so typing "2015" does not filter by 2, 20 and 201 on the way. `SearchBox`'s debounce is generalized
@@ -92,8 +91,33 @@ Following the existing toolbar inside `role="search"`:
 
 The "no films match" state reads "No film matches these filters." with a "Clear filters" button.
 
+### Sort by column header
+
+The list is sorted by clicking the "Year" or "Language level" column header; there is no sort select.
+Each sortable `TableHead` holds a `<button>` named by the column, and the `<th>` carries
+`aria-sort="ascending"` or `"descending"` while that column is sorted, so screen readers announce the
+order and tests find it by the `columnheader` role and its `aria-sort`.
+
+One pure function, `nextSort(column, current)`, owns the click cycle. The first click gives the
+column's most useful order, the second reverses it, the third returns to the default:
+
+| Column | 1st click | 2nd click | 3rd click |
+| --- | --- | --- | --- |
+| Language level | `easiest` (ascending) | `hardest` (descending) | `captured` |
+| Year | `newest` (descending) | `oldest` (ascending) | `captured` |
+
+Clicking the column that is not sorted starts at its first click. The direction icons are Hugeicons,
+`aria-hidden`: `ArrowUp01Icon` for ascending, `ArrowDown01Icon` for descending, and a muted
+`ArrowUpDownIcon` on a sortable column that is not sorted. The API, the `sort` values and the URL are
+unchanged.
+
+*Alternative:* keep the "Sort" select beside the headers. Rejected: two controls for one state, and the
+headers alone show both the choice and the direction.
+
 ## Risks / Trade-offs
 
+- [The "no films match" state shows no table, so no sortable headers] → The sort cannot be changed
+  there, but "Clear filters" keeps it and the list comes back with its headers.
 - [Year inputs accept any number, including from > to] → The list just shows "no films match"; no
   validation message is worth its code here.
 - [`NULLS LAST` with `vocabulary_95` and no index] → A full sort of one owner's films is trivial; no

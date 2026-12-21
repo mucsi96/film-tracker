@@ -34,53 +34,77 @@ that a reload or a shared link shows the same filtered and sorted list.
 
 #### Scenario: Reload keeps the sort, level and years
 
-- **GIVEN** the owner has chosen "Easiest first", the level "B1" and the years 2000 to 2010
+- **GIVEN** the owner has sorted the list easiest first and chosen the level "B1" and the years 2000 to
+  2010
 - **WHEN** the owner reloads the page
-- **THEN** "Easiest first", "B1", 2000 and 2010 are still chosen and the list is still sorted and
-  filtered by them
+- **THEN** the "Language level" header still shows the ascending sort, "B1", 2000 and 2010 are still
+  chosen, and the list is still sorted and filtered by them
 
 ## ADDED Requirements
 
 ### Requirement: Sort by language difficulty
 
-The owner SHALL be able to sort the list by the 95% score, "Easiest first" (lowest score first) or
-"Hardest first" (highest score first). Unscored films SHALL come last in both orders. Films with the
-same score SHALL keep the most recently captured first.
+The owner SHALL be able to sort the list by the 95% score by clicking the "Language level" column
+header: the first click lists the easiest first (lowest score first), the second the hardest first
+(highest score first). Unscored films SHALL come last in both orders. Films with the same score SHALL
+keep the most recently captured first.
 
 #### Scenario: Easiest first
 
 - **GIVEN** "Dune" with the 95% score 3,179, "16 Blocks" with 2,100 and an unscored "Heidi"
-- **WHEN** the owner chooses "Easiest first"
+- **WHEN** the owner clicks the "Language level" header once
 - **THEN** the films are listed "16 Blocks", "Dune", "Heidi"
 
 #### Scenario: Hardest first
 
 - **GIVEN** "Dune" with the 95% score 3,179, "16 Blocks" with 2,100 and an unscored "Heidi"
-- **WHEN** the owner chooses "Hardest first"
+- **WHEN** the owner clicks the "Language level" header twice
 - **THEN** the films are listed "Dune", "16 Blocks", "Heidi"
 
 ### Requirement: Sort by year
 
-The owner SHALL be able to sort the list by year, "Newest first" or "Oldest first". Films of the same
-year SHALL keep the most recently captured first.
+The owner SHALL be able to sort the list by year by clicking the "Year" column header: the first click
+lists the newest first, the second the oldest first. A third click on the sorted header SHALL return
+the list to the most recently captured first. Films of the same year SHALL keep the most recently
+captured first.
 
 #### Scenario: Newest first
 
 - **GIVEN** "16 Blocks" (2006), "Dune" (2021) and "Heidi" (2015)
-- **WHEN** the owner chooses "Newest first"
+- **WHEN** the owner clicks the "Year" header once
 - **THEN** the films are listed "Dune", "Heidi", "16 Blocks"
 
 #### Scenario: Oldest first
 
 - **GIVEN** "16 Blocks" (2006), "Dune" (2021) and "Heidi" (2015)
-- **WHEN** the owner chooses "Oldest first"
+- **WHEN** the owner clicks the "Year" header twice
 - **THEN** the films are listed "16 Blocks", "Heidi", "Dune"
 
 #### Scenario: Back to the default order
 
-- **GIVEN** the owner has chosen "Oldest first"
-- **WHEN** the owner chooses "Recently captured"
+- **GIVEN** the list is sorted oldest first
+- **WHEN** the owner clicks the "Year" header again
 - **THEN** the films are listed most recently captured first
+
+### Requirement: Sort direction is shown
+
+The sorted column header SHALL show the sort direction, as an arrow icon and to assistive technology.
+Sortable headers that are not sorted SHALL show that they can be sorted. Only one column is sorted at
+a time.
+
+#### Scenario: Sorted column shows its direction
+
+- **GIVEN** the list is in the default order
+- **WHEN** the owner clicks the "Language level" header
+- **THEN** the "Language level" header shows an ascending sort
+- **AND** the "Year" header shows no sort direction but that it can be sorted
+
+#### Scenario: Switching column
+
+- **GIVEN** the list is sorted easiest first
+- **WHEN** the owner clicks the "Year" header
+- **THEN** the films are listed newest first
+- **AND** only the "Year" header shows a sort direction, descending
 
 ### Requirement: Filter by language level
 
@@ -141,7 +165,8 @@ The search text, genre, language level and year range SHALL all apply at once, w
 
 #### Scenario: Clearing the filters keeps the sort
 
-- **GIVEN** the owner has chosen "Oldest first", the level "C2" and the search "zzz", and no film matches
+- **GIVEN** the owner has sorted the list oldest first and chosen the level "C2" and the search "zzz",
+  and no film matches
 - **WHEN** the owner clears the filters
 - **THEN** the search, genre, level and years are empty
 - **AND** every film is listed, oldest first

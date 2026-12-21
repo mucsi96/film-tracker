@@ -3,7 +3,7 @@
 ## 1. Sort the film list
 
 - [x] 1.1 Sort by language difficulty end to end: `sort` query parameter (`captured`, `easiest`, `hardest`) as a serde enum defaulting to `captured`, mapped to fixed `ORDER BY` clauses with `vocabulary_95 … NULLS LAST` and `captured_at DESC, id` as tie-breakers; `sort` in `FilmFilters` and the URL (omitted for `captured`); a "Sort" select with "Recently captured", "Easiest first" and "Hardest first". Verify with UI tests in `test/tests/films.ui.test.ts` for the "Easiest first" and "Hardest first" scenarios (unscored last) and a reload that keeps the sort, and an API test in `test/tests/films.api.test.ts` that `sort=rating` is a 400; the existing list tests still pass unchanged.
-- [ ] 1.2 Sort by year: add `newest` and `oldest` (`year DESC`/`ASC`, then `captured_at DESC, id`) and the "Newest first" and "Oldest first" options. Verify with UI tests for the "Newest first", "Oldest first" and "Back to the default order" scenarios.
+- [ ] 1.2 Sort by clicking the headers: add `newest` and `oldest` (`year DESC`/`ASC`, then `captured_at DESC, id`); replace the "Sort" select with sortable "Year" and "Language level" headers (a button in each `<th>`, `aria-sort` on the sorted one, Hugeicons `ArrowUp01Icon`/`ArrowDown01Icon` for the direction and a muted `ArrowUpDownIcon` otherwise) cycling through a pure `nextSort(column, current)`; update the 1.1 UI tests to click the header. Verify with UI tests for the "Easiest first", "Hardest first", "Newest first", "Oldest first", "Back to the default order", "Sorted column shows its direction" and "Switching column" scenarios, and the reload that keeps the sort.
 
 ## 2. Filter by language level
 
