@@ -80,7 +80,7 @@ and client code for the same result.
 
 ### Learn Language: an internal endpoint, a contract owned by Learn Language
 
-Film Tracker calls `GET {LEARN_LANGUAGE_URL}/actuator/knownlemmas` and expects:
+Film Tracker calls `GET {LEARN_LANGUAGE_URL}internal/known-lemmas` and expects:
 
 ```json
 { "lemmas": ["abfahren", "freuen", "haus", "sich freuen", "..."] }
@@ -91,15 +91,32 @@ word, whatever its readiness, as built by `ContentTextService.matchingKeys`. Lea
 normalization, because it owns its word formats. Film Tracker compares its stored lemmas with the keys
 exactly.
 
-The endpoint is a custom Spring Boot actuator endpoint (`@Endpoint(id = "knownlemmas")` with a
-`@ReadOperation`). Learn Language already serves actuator on its management port 8082
-(`SPRING_ACTUATOR_PORT`, every web endpoint exposed). The `spring-app` chart publishes that port on the
-`learn-language-server` Service as `actuator`, and its HTTPRoute forwards only the `http` port 8080
-under `/api`. So the endpoint has no public URL and needs no token, the same trust model as Film
-Tracker's NLP service, and no chart change is needed. Building it is task 3.1, done in the Learn
-Language repository. Film Tracker's deploy sets
-`LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8082`. Until the
-endpoint exists, Film Tracker shows "Known words unavailable".
+### Internal API port: a second listener that the route never reaches
+
+Learn Language's public traffic reaches its `http` port 8080 through the HTTPRoute (`basePath` `/api`,
+ForwardAuth in front). Anything served on 8080 is public. The internal API therefore gets its own port:
+
+- **Chart (`k8s-helm-charts`, `spring_app`)**: an optional `internalPort` value. When it is set, the
+  container declares a port named `internal`, and the Service publishes it. The route template is
+  unchanged, so it keeps forwarding only `appPort`. The chart version is bumped. This is the per-port form
+  of `python_app`'s `route.enabled: false`, which keeps a whole service internal.
+- **Learn Language**: Tomcat gets a second connector on `INTERNAL_PORT`, set by the chart, through a
+  `WebServerFactoryCustomizer`. A small `@RestController` under `/internal` serves `known-lemmas`. A
+  servlet filter answers 404 for `/internal/**` on any other local port, and for every other path on
+  the internal port. So the two ports keep apart even though they share one servlet context. Both
+  ports have the context path `/api`.
+- **Film Tracker's deploy** sets
+  `LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8081/api/` (the trailing slash keeps `/api` when the client joins `internal/known-lemmas`).
+
+The internal port has no public URL and needs no token, the same trust model as Film Tracker's NLP
+service. Until the endpoint is deployed, Film Tracker shows "Known words unavailable".
+
+*Alternative:* a custom actuator endpoint on the already-published management port 8082. Rejected:
+actuator is for operating the app (health, metrics), not for serving its data. Domain data there would
+also be exposed by every actuator consumer, such as Spring Boot Admin.
+
+*Alternative:* a second Kubernetes Service, created next to the Helm release. Rejected: it would live
+outside the chart that owns the pod's ports.
 
 *Alternative:* a cross-schema `GRANT SELECT` and a direct query. Rejected by the owner. It would also
 make Film Tracker depend on Learn Language's table layout and card JSON.
@@ -146,7 +163,7 @@ film's lemmas on each list load, where the query only returns two numbers.
 ### Test pod: a mock Learn Language
 
 A new `test/mock_learn_language` container (Node, like `mock_tmdb`) serves
-`GET /actuator/knownlemmas`. Its
+`GET /api/internal/known-lemmas`. Its
 control endpoints are `POST /lemmas` (set the list), `POST /mode` (`failing`) and `POST /reset` (empty
 list, normal mode). `test/learn-language.ts` wraps them, and `resetState` calls the reset.
 `FilmFixture` gains `lemmas?: Record<string, number>`, inserted into `film_tracker.film_lemmas`. The
@@ -187,8 +204,9 @@ dependency in the startup path.
 
 1. Deploy the migration and the capture change. New captures store lemmas.
 2. Run the backfill against production and report the films backfilled.
-3. Deploy Learn Language with its `knownlemmas` endpoint (task 3.1).
-4. Deploy the list changes with `LEARN_LANGUAGE_URL` set. If Learn Language is down, the known words
+3. Release the chart's `internalPort` (task 3.1), then deploy Learn Language with its internal
+   endpoint (task 3.2).
+4. Deploy Film Tracker's list changes with `LEARN_LANGUAGE_URL` set. If Learn Language is down, the known words
    read "unavailable".
 
 Rollback: the migration only adds a table, so an earlier server image ignores it.

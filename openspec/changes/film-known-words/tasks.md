@@ -38,29 +38,37 @@
 
 ## 3. Known-words share from Learn Language
 
-- [ ] 3.1 Learn Language `knownlemmas` endpoint, in the `~/learn-language` repository and following
-  its AGENTS.md and OpenSpec workflow: a Spring Boot actuator endpoint (`@Endpoint(id =
-  "knownlemmas")`, `@ReadOperation`) on the management port 8082. It returns `{"lemmas": [...]}`, the
-  distinct `ContentTextService.matchingKeys` of every `known_words.word` and of every `VOCABULARY`
-  card's `data->>'word'`, whatever its readiness. It needs no chart change: the `spring-app` Service
-  already publishes port 8082 as `actuator`, and the route forwards only 8080. Verify with a test in
-  that repository's suite, following its conventions: a known word "gehen", a draft card "das Haus" and
-  a card "(sich) freuen" give "gehen", "haus", "(sich) freuen", "sich freuen" and "freuen". Also check
-  that `/api/actuator/knownlemmas` on the public port is not served. The pull request is opened in
-  Learn Language. A Film Tracker pull request then only ticks this box and links it.
-- [ ] 3.2 Known word count in the list API: add a required `LEARN_LANGUAGE_URL` setting (environment
+- [ ] 3.1 Internal port in the `spring_app` chart, in the `~/k8s-helm-charts` repository and following
+  its conventions: an optional `internalPort` value. When it is set, the container declares a port
+  `internal`, the Service publishes it, and `INTERNAL_PORT` is set in the pod. The route template is
+  untouched. Bump the chart version and document the value in the chart README. Verify with
+  `helm template` that `internalPort` adds the Service port and the container port, that without it the
+  output is unchanged, and that the HTTPRoute targets only `appPort` either way. The pull request is
+  opened in k8s-helm-charts. A Film Tracker pull request then only ticks this box and links it.
+- [ ] 3.2 Learn Language internal endpoint, in the `~/learn-language` repository and following its
+  AGENTS.md and OpenSpec workflow. Add a second Tomcat connector on `INTERNAL_PORT`, and a filter that
+  serves `/internal/**` only on that port and nothing else there. Add
+  `GET /api/internal/known-lemmas` returning `{"lemmas": [...]}`: the distinct
+  `ContentTextService.matchingKeys` of every `known_words.word` and of every `VOCABULARY` card's
+  `data->>'word'`, whatever its readiness. Deploy it with the 3.1 chart version and
+  `internalPort: 8081`. Verify with tests in that repository's suite: a known word "gehen", a draft
+  card "das Haus" and a card "(sich) freuen" give "gehen", "haus", "(sich) freuen", "sich freuen" and
+  "freuen"; `/api/internal/known-lemmas` on the public port answers 404; and public paths answer 404
+  on the internal port. The pull request is opened in Learn Language. A Film Tracker pull request then
+  only ticks this box and links it.
+- [ ] 3.3 Known word count in the list API: add a required `LEARN_LANGUAGE_URL` setting (environment
   and Key Vault paths in `config.rs`). Add a `LearnLanguage` client built like `Nlp`, which calls
-  `GET {LEARN_LANGUAGE_URL}/actuator/knownlemmas` with a 2 s timeout, logs a failure with `warn!` and
+  `GET {LEARN_LANGUAGE_URL}internal/known-lemmas` with a 2 s timeout, logs a failure with `warn!` and
   returns `None` for it. The list handler calls it before checking out a connection and binds the
   lemmas as `$7::text[]` for `known_word_count` (see design.md). The API returns `knownWordCount`
   (`null` when Learn Language failed or the film has no lemmas). Add a `test/mock_learn_language`
   container to `test/test-pod.yaml` and `scripts/pod_up.sh`, with control endpoints `/lemmas`, `/mode`
   and `/reset`. Add `test/learn-language.ts`, and call its reset from `resetState`. In
   `scripts/deploy.sh`, set
-  `env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8082`. Verify
+  `env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8081/api/` (the trailing slash keeps `/api` when the client joins `internal/known-lemmas`). Verify
   with API tests in `films.api.test.ts` for "Counts in the list response" and "Learn Language fails",
   and for a film without lemmas carrying `null` counts.
-- [ ] 3.3 "Known words" column: after "Language level", a `role="meter"` bar labelled "Known words"
+- [ ] 3.4 "Known words" column: after "Language level", a `role="meter"` bar labelled "Known words"
   (theme tokens only), "<percent>% known" with `Math.floor`, and "<known> of <total> words" with
   thousands separators, above the 2.2 download link. Show "No words. Capture the film again to list its
   words." without lemmas, and "Known words unavailable" when `knownWordCount` is `null` for a film with

@@ -21,8 +21,8 @@ there is no way to go from a listed film to watching it on RTL+.
 - The list shows a "Known words" column: the share of the film's distinct lemmas that the owner knows
   in Learn Language, as a bar with the percentage and "N of M words". Known means listed in Learn
   Language's known words or on any of its vocabulary cards, whatever the card's state.
-- The API gets the known lemmas from a new internal Learn Language endpoint. Only the cluster can reach
-  it: it is not routed publicly. When Learn Language cannot be reached, the list still loads and the
+- The API gets the known lemmas from a new Learn Language endpoint on a dedicated internal port.
+  Only the cluster can reach it: it is not routed publicly. When Learn Language cannot be reached, the list still loads and the
   column says the known words are unavailable.
 
 ## Capabilities
@@ -47,8 +47,10 @@ there is no way to go from a listed film to watching it on RTL+.
 - **Test pod**: a mock Learn Language container with control endpoints, and fixtures in `test/db.ts`
   for a film's lemmas.
 - **Deployment**: `scripts/deploy.sh` sets `LEARN_LANGUAGE_URL` to Learn Language's in-cluster address.
-- **Learn Language (other repository, task 3.1)**: an actuator endpoint `knownlemmas` returning the
-  known lemmas. It is served on the management port 8082, which its public route does not forward to.
+- **Helm chart (`k8s-helm-charts`, task 3.1)**: `spring_app` gets an optional `internalPort` that is
+  published on the Service and never on the route.
+- **Learn Language (other repository, task 3.2)**: a `GET /api/internal/known-lemmas` endpoint
+  returning the known lemmas. It is served only on that internal port.
   It ships before the Film Tracker side, which shows the known words as unavailable whenever it cannot
   reach the endpoint.
 - **Production data**: the one-off backfill inserts lemma rows for films that have none. It changes
