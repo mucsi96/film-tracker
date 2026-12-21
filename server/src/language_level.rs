@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use diesel::{ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::db::DbPool;
@@ -196,7 +196,7 @@ fn coverage(ranks: impl Iterator<Item = i32>) -> Option<Coverage> {
 }
 
 /// A CEFR level, as wordhoard's frequency calibration estimates it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cefr {
     A1,
     A2,
@@ -215,6 +215,20 @@ const CEFR_BANDS: [(i32, Cefr); 5] = [
     (9_244, Cefr::B2),
     (18_488, Cefr::C1),
 ];
+
+impl Cefr {
+    /// The 95% scores of this level, from `CEFR_BANDS` so they agree with
+    /// `cefr_level`: above the exclusive lower edge (0 for A1) and up to the
+    /// inclusive upper edge (`None` for C2).
+    pub fn vocabulary_95_range(self) -> (i32, Option<i32>) {
+        let band = CEFR_BANDS.iter().position(|(_, level)| *level == self);
+        let below = band.unwrap_or(CEFR_BANDS.len()).checked_sub(1);
+        (
+            below.map_or(0, |below| CEFR_BANDS[below].0),
+            band.map(|band| CEFR_BANDS[band].0),
+        )
+    }
+}
 
 /// The level of a film whose 95% score is `vocabulary_95`. 95% coverage is
 /// the threshold for adequate comprehension of a film; 98% would put every
@@ -570,5 +584,28 @@ mod tests {
     #[test]
     fn score_above_the_last_band() {
         assert_eq!(cefr_level(20_000), Cefr::C2);
+    }
+
+    #[test]
+    fn each_levels_score_range_derives_that_level() {
+        for level in [Cefr::A1, Cefr::A2, Cefr::B1, Cefr::B2, Cefr::C1, Cefr::C2] {
+            let (lower_edge, upper_edge) = level.vocabulary_95_range();
+
+            assert_eq!(cefr_level(lower_edge + 1), level, "{level:?} lower edge");
+            if let Some(upper_edge) = upper_edge {
+                assert_eq!(cefr_level(upper_edge), level, "{level:?} upper edge");
+                assert_ne!(
+                    cefr_level(upper_edge + 1),
+                    level,
+                    "{level:?} past its range"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_c2_is_open_ended() {
+        assert_eq!(Cefr::A1.vocabulary_95_range(), (0, Some(1_368)));
+        assert_eq!(Cefr::C2.vocabulary_95_range(), (18_488, None));
     }
 }

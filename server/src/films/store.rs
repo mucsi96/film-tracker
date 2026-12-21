@@ -118,6 +118,8 @@ pub struct Filter {
     pub text: Option<String>,
     /// An exact genre name.
     pub genre: Option<String>,
+    /// Only films of this level, so no unscored ones.
+    pub level: Option<Cefr>,
 }
 
 /// The order of the film list. Ties keep the most recently captured first.
@@ -169,6 +171,8 @@ WHERE ($1::text IS NULL
   AND ($2::text IS NULL
        OR EXISTS (SELECT 1 FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
                   WHERE fg.film_id = f.id AND g.name = $2))
+  AND ($3::int IS NULL OR f.vocabulary_95 > $3)
+  AND ($4::int IS NULL OR f.vocabulary_95 <= $4)
 ";
 
 pub async fn list(
@@ -176,9 +180,16 @@ pub async fn list(
     filter: &Filter,
     sort: Sort,
 ) -> QueryResult<Vec<Film>> {
+    // A level always has a lower edge, which also drops unscored films.
+    let (lower_edge, upper_edge) = filter
+        .level
+        .map(Cefr::vocabulary_95_range)
+        .map_or((None, None), |(lower, upper)| (Some(lower), upper));
     let rows: Vec<FilmListRow> = diesel::sql_query(format!("{LIST_SQL}{}", sort.order_by()))
         .bind::<Nullable<Text>, _>(filter.text.as_deref().map(contains_pattern))
         .bind::<Nullable<Text>, _>(filter.genre.as_deref())
+        .bind::<Nullable<Integer>, _>(lower_edge)
+        .bind::<Nullable<Integer>, _>(upper_edge)
         .load(conn)
         .await?;
     Ok(rows.into_iter().map(Film::from).collect())

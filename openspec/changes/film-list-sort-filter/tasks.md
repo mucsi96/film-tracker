@@ -7,7 +7,7 @@
 
 ## 2. Filter by language level
 
-- [ ] 2.1 Level filter end to end: `Cefr::vocabulary_95_range` beside `CEFR_BANDS`, with a `cargo test` that each level's lower edge + 1 and upper edge derive that level; `Cefr` deserializable so `level` parses into it; the range bound into the list query so unscored films drop out; `level` in `FilmFilters` and the URL; a "Language level" select with "All levels" and A1 to C2; the "no films match" state reads "No film matches these filters." and its "Clear filters" button empties search, genre and level but keeps the sort. Verify with UI tests for the "One level", "Level on a band's edge", "All levels" and "Clearing the filters keeps the sort" scenarios (the existing "Clear search" test updated to "Clear filters"), and an API test that `level=D1` is a 400.
+- [x] 2.1 Level filter end to end: `Cefr::vocabulary_95_range` beside `CEFR_BANDS`, with a `cargo test` that each level's lower edge + 1 and upper edge derive that level; `Cefr` deserializable so `level` parses into it; the range bound into the list query so unscored films drop out; `level` in `FilmFilters` and the URL; a "Language level" select with "All levels" and A1 to C2; the "no films match" state reads "No film matches these filters." and its "Clear filters" button empties search, genre and level but keeps the sort. Verify with UI tests for the "One level", "Level on a band's edge", "All levels" and "Clearing the filters keeps the sort" scenarios (the existing "Clear search" test updated to "Clear filters"), and an API test that `level=D1` is a 400.
 
 ## 3. Filter by year range
 
