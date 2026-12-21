@@ -32,6 +32,8 @@ pub struct Film {
     cefr_level: Option<Cefr>,
     /// The film's RTL+ detail page, derived from the player page it was captured from.
     rtl_url: String,
+    /// The number of distinct stored lemmas; `None` for a film without any.
+    word_count: Option<i32>,
 }
 
 #[derive(QueryableByName, Serialize)]
@@ -65,6 +67,9 @@ struct FilmListRow {
     vocabulary_95: Option<i32>,
     #[diesel(sql_type = Nullable<Integer>)]
     vocabulary_98: Option<i32>,
+    #[diesel(sql_type = Integer)]
+    #[serde(skip)]
+    word_count: i32,
 }
 
 /// The outcome of a film's latest TMDB cast lookup.
@@ -111,11 +116,13 @@ impl From<FilmListRow> for Film {
             .map(|path| format!("/api/films/{}/poster?v={}", row.id, posters::version(path)));
         let cefr_level = row.vocabulary_95.map(cefr_level);
         let rtl_url = detail_url(&row.rtl_url);
+        let word_count = Some(row.word_count).filter(|&count| count > 0);
         Self {
             row,
             poster_url,
             cefr_level,
             rtl_url,
+            word_count,
         }
     }
 }
@@ -197,7 +204,8 @@ SELECT f.id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds, f.po
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
-          WHERE fa.film_id = f.id ORDER BY fa.billing_order) AS cast
+          WHERE fa.film_id = f.id ORDER BY fa.billing_order) AS cast,
+    (SELECT count(*) FROM film_lemmas fl WHERE fl.film_id = f.id)::int AS word_count
 FROM films f
 WHERE ($1::text IS NULL
        OR f.title ILIKE $1

@@ -27,9 +27,10 @@
   not scored are not stored" and "Re-capture replaces the lemmas", each capturing through the pod's NLP
   and reading the CSV; in `films.api.test.ts`, "Sorted word list" (with "ähnlich" between "abend" and
   "zeit"), "Film without lemmas", "Unknown film" and the extension-key rejection.
-- [ ] 2.2 "Download words" link: `wordCount` (distinct lemmas, `null` when none) in the list response
-  and the `Film` type. Each entry with lemmas shows a "Download words" `<a download>` (Hugeicons
-  `Download04Icon`) to `/api/films/{id}/words.csv`. Verify with UI tests for "Downloading the word
+- [x] 2.2 "Download words" link: `wordCount` (distinct lemmas, `null` when none) in the list response
+  and the `Film` type. Each entry with lemmas shows a "Download words" `<a>` (Hugeicons
+  `Download04Icon`, no `download` attribute, see design.md) to `/api/films/{id}/words.csv`, in a
+  "Words" column after "Language level" until 3.4 replaces it. Verify with UI tests for "Downloading the word
   list", where Playwright's `download` event has the suggested filename "Dune.csv" and the CSV content,
   and for "No lemmas, no download".
 - [ ] 2.3 Backfill production: after 2.1 is deployed, and with the owner's go-ahead in that session,
