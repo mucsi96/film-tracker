@@ -96,7 +96,7 @@ The endpoint is a custom Spring Boot actuator endpoint (`@Endpoint(id = "knownle
 (`SPRING_ACTUATOR_PORT`, every web endpoint exposed). The `spring-app` chart publishes that port on the
 `learn-language-server` Service as `actuator`, and its HTTPRoute forwards only the `http` port 8080
 under `/api`. So the endpoint has no public URL and needs no token, the same trust model as Film
-Tracker's NLP service, and no chart change is needed. Building it is a separate change in the Learn
+Tracker's NLP service, and no chart change is needed. Building it is task 3.1, done in the Learn
 Language repository. Film Tracker's deploy sets
 `LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8082`. Until the
 endpoint exists, Film Tracker shows "Known words unavailable".
@@ -187,7 +187,8 @@ dependency in the startup path.
 
 1. Deploy the migration and the capture change. New captures store lemmas.
 2. Run the backfill against production and report the films backfilled.
-3. Deploy the list changes with `LEARN_LANGUAGE_URL` set. The known words read "unavailable" until
-   Learn Language's endpoint is deployed.
+3. Deploy Learn Language with its `knownlemmas` endpoint (task 3.1).
+4. Deploy the list changes with `LEARN_LANGUAGE_URL` set. If Learn Language is down, the known words
+   read "unavailable".
 
 Rollback: the migration only adds a table, so an earlier server image ignores it.

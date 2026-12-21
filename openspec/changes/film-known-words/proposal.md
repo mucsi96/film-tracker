@@ -47,8 +47,9 @@ there is no way to go from a listed film to watching it on RTL+.
 - **Test pod**: a mock Learn Language container with control endpoints, and fixtures in `test/db.ts`
   for a film's lemmas.
 - **Deployment**: `scripts/deploy.sh` sets `LEARN_LANGUAGE_URL` to Learn Language's in-cluster address.
-- **Learn Language (separate repository and change)**: an actuator endpoint `knownlemmas` returning the
-  known lemmas. It is served on the management port 8082, which its public route does not forward to. Film Tracker works without it and shows
-  the known words as unavailable until it is deployed.
+- **Learn Language (other repository, task 3.1)**: an actuator endpoint `knownlemmas` returning the
+  known lemmas. It is served on the management port 8082, which its public route does not forward to.
+  It ships before the Film Tracker side, which shows the known words as unavailable whenever it cannot
+  reach the endpoint.
 - **Production data**: the one-off backfill inserts lemma rows for films that have none. It changes
   nothing else.
