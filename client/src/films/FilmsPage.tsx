@@ -95,6 +95,8 @@ const sortLabels: Record<Sort, string> = {
   captured: "Recently captured",
   easiest: "Easiest first",
   hardest: "Hardest first",
+  newest: "Newest first",
+  oldest: "Oldest first",
 }
 
 /** How long typing has to pause before the search runs. */

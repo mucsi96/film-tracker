@@ -257,6 +257,45 @@ test.describe("sort", () => {
     await expect(sortSelect(page)).toHaveValue("hardest");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
   });
+
+  // Captured out of year order, so the default order differs from both year orders.
+  async function createFilmsOfYears(): Promise<void> {
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+  }
+
+  test("lists the newest films first", async ({ page }) => {
+    await createFilmsOfYears();
+
+    await page.goto("/");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
+    await sortSelect(page).selectOption("Newest first");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
+  });
+
+  test("lists the oldest films first", async ({ page }) => {
+    await createFilmsOfYears();
+
+    await page.goto("/");
+    await sortSelect(page).selectOption("Oldest first");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+  });
+
+  test("goes back to the most recently captured first", async ({ page }) => {
+    await createFilmsOfYears();
+
+    await page.goto("/");
+    await sortSelect(page).selectOption("Oldest first");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+
+    await sortSelect(page).selectOption("Recently captured");
+
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
+    await expect(page).not.toHaveURL(/sort=/);
+  });
 });
 
 test.describe("genre filter", () => {

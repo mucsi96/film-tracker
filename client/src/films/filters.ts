@@ -2,7 +2,13 @@ import { navigate, useSearch } from "@/lib/location"
 import { toSearchParams } from "./api"
 
 /** The orders the film list can be shown in. */
-export const sorts = ["captured", "easiest", "hardest"] as const
+export const sorts = [
+  "captured",
+  "easiest",
+  "hardest",
+  "newest",
+  "oldest",
+] as const
 
 export type Sort = (typeof sorts)[number]
 
