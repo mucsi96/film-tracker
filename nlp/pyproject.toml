@@ -18,8 +18,10 @@ dev = [
 
 [tool.uv]
 package = false
-# CI's setup-uv reads this. Keep the uv image in nlp/Dockerfile in step.
-required-version = "==0.14.0"
+# A floor, not an exact pin: Dependabot's updater bundles its own uv
+# (0.13.7 today) and refuses to update projects that require another version.
+# CI and nlp/Dockerfile pin the exact uv version and are kept in step.
+required-version = ">=0.13.7"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
