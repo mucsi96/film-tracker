@@ -48,6 +48,9 @@ jobs:
       # setup-uv publishes no major-version tags after v7, so the full version is pinned.
       - uses: astral-sh/setup-uv@v10.4.2
         with:
+          # Pinned here because nlp/pyproject.toml only sets a floor for Dependabot.
+          # Keep in step with the uv image in nlp/Dockerfile.
+          version: "0.14.0"
           working-directory: nlp
           enable-cache: true
           cache-dependency-glob: nlp/uv.lock

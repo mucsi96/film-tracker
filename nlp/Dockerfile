@@ -1,5 +1,5 @@
 # Keep the Python version in step with nlp/.python-version, and uv with
-# required-version in nlp/pyproject.toml.
+# the setup-uv version in .github/workflows/pipeline.yml.
 FROM docker.io/library/python:3.13.18-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 WORKDIR /app
