@@ -1,5 +1,5 @@
-//! The film catalog: captures from the extension, the film list with search
-//! and genre filter, the genres it can be filtered by, and the posters. Subtitle sentences
+//! The film catalog: captures from the extension, the film list with search,
+//! sort and filters, the genres it can be filtered by, and the posters. Subtitle sentences
 //! never leave this module.
 
 mod capture;
@@ -10,7 +10,8 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::de::IntoDeserializer;
+use serde::{Deserialize, Deserializer};
 use uuid::Uuid;
 
 use crate::AppState;
@@ -18,6 +19,7 @@ use crate::auth::ReadFilms;
 use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extract::{Path, Query};
+use crate::language_level::Cefr;
 use crate::posters::{self, Posters};
 
 use store::Film;
@@ -44,6 +46,9 @@ const CAPTURE_BODY_LIMIT: usize = 5 * 1024 * 1024;
 struct ListQuery {
     q: Option<String>,
     genre: Option<String>,
+    /// An unknown level is a bad request; a blank one means all levels.
+    #[serde(default, deserialize_with = "level")]
+    level: Option<Cefr>,
     /// An unknown sort, or an empty one, is a bad request.
     #[serde(default)]
     sort: store::Sort,
@@ -52,11 +57,17 @@ struct ListQuery {
 async fn list(
     _: ReadFilms,
     DbConn(mut conn): DbConn,
-    Query(ListQuery { q, genre, sort }): Query<ListQuery>,
+    Query(ListQuery {
+        q,
+        genre,
+        level,
+        sort,
+    }): Query<ListQuery>,
 ) -> Result<Json<Vec<Film>>, AppError> {
     let filter = store::Filter {
         text: non_blank(q),
         genre: non_blank(genre),
+        level,
     };
     let films = store::list(&mut conn, &filter, sort).await?;
     Ok(Json(films))
@@ -99,4 +110,10 @@ fn non_blank(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
+}
+
+fn level<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Cefr>, D::Error> {
+    non_blank(Option::<String>::deserialize(deserializer)?)
+        .map(|level| Cefr::deserialize(level.into_deserializer()))
+        .transpose()
 }

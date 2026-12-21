@@ -29,8 +29,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
-import { useFilms, useGenres, type Film } from "./api"
+import { cefrLevels, useFilms, useGenres, type Film } from "./api"
 import {
+  clearFilters,
   nextSort,
   sortDirection,
   useFilmFilters,
@@ -51,7 +52,7 @@ export function FilmsPage() {
       <FilmList
         filters={filters}
         onSort={(sort) => setFilters({ ...filters, sort })}
-        onClear={() => setFilters({ ...filters, q: "", genre: "" })}
+        onClear={() => setFilters(clearFilters(filters))}
       />
     </div>
   )
@@ -87,6 +88,20 @@ function Toolbar({
           </NativeSelectOption>
         ))}
       </NativeSelect>
+      <NativeSelect
+        aria-label="Language level"
+        value={filters.level}
+        onChange={(event) =>
+          onChange({ ...filters, level: event.target.value })
+        }
+      >
+        <NativeSelectOption value="">All levels</NativeSelectOption>
+        {cefrLevels.map((level) => (
+          <NativeSelectOption key={level} value={level}>
+            {level}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
     </div>
   )
 }
@@ -97,7 +112,7 @@ const SEARCH_DELAY_MS = 300
 /**
  * Shows what is typed at once, but reports it, and so changes the URL and
  * searches, only once typing pauses. A new `value` from outside, such as
- * "Clear search" or going back, replaces the text.
+ * "Clear filters" or going back, replaces the text.
  */
 function SearchBox({
   value,
@@ -164,7 +179,7 @@ function FilmList({
     return <FilmTable films={films.data} sort={filters.sort} onSort={onSort} />
   }
 
-  if (filters.q || filters.genre) {
+  if (filters.q || filters.genre || filters.level) {
     return (
       <Empty>
         <EmptyHeader>
@@ -172,13 +187,11 @@ function FilmList({
             <HugeiconsIcon icon={Search01Icon} strokeWidth={2} />
           </EmptyMedia>
           <EmptyTitle>No films match</EmptyTitle>
-          <EmptyDescription>
-            No film matches this search and genre.
-          </EmptyDescription>
+          <EmptyDescription>No film matches these filters.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button variant="outline" onClick={onClear}>
-            Clear search
+            Clear filters
           </Button>
         </EmptyContent>
       </Empty>

@@ -49,6 +49,11 @@ describe("film list", () => {
   test("rejects an unknown sort as a bad request", async () => {
     expect((await get("/films?sort=rating")).status).toBe(400);
   });
+
+  // The UI offers only the levels the server knows.
+  test("rejects an unknown level as a bad request", async () => {
+    expect((await get("/films?level=D1")).status).toBe(400);
+  });
 });
 
 // The list shows the poster (films.ui.test.ts). Here: how it is served.

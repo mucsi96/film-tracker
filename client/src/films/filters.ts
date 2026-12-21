@@ -51,10 +51,20 @@ export function sortDirection(
 }
 
 /**
- * The search text, genre and sort of the film list. Empty means not set;
- * `captured` is the default sort.
+ * The search text, genre, CEFR level and sort of the film list. Empty means
+ * not set; `captured` is the default sort.
  */
-export type FilmFilters = { q: string; genre: string; sort: Sort }
+export type FilmFilters = {
+  q: string
+  genre: string
+  level: string
+  sort: Sort
+}
+
+/** The filters emptied, keeping the sort. */
+export function clearFilters({ sort }: FilmFilters): FilmFilters {
+  return { q: "", genre: "", level: "", sort }
+}
 
 /**
  * The filters live in the page URL, so a reload or a shared link shows the
@@ -69,6 +79,7 @@ export function useFilmFilters(): [
   const filters = {
     q: params.get("q") ?? "",
     genre: params.get("genre") ?? "",
+    level: params.get("level") ?? "",
     sort: toSort(params.get("sort")),
   }
   return [filters, setFilters]

@@ -2,6 +2,9 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import type { FilmFilters } from "./filters"
 
+/** The CEFR levels, easiest first. */
+export const cefrLevels = ["A1", "A2", "B1", "B2", "C1", "C2"] as const
+
 /** A film as the list shows it: metadata only, never subtitles. */
 export type Film = {
   id: string
@@ -23,7 +26,7 @@ export type Film = {
   vocabulary95: number | null
   vocabulary98: number | null
   /** Derived from `vocabulary95`; `null` when the film is not scored. */
-  cefrLevel: "A1" | "A2" | "B1" | "B2" | "C1" | "C2" | null
+  cefrLevel: (typeof cefrLevels)[number] | null
 }
 
 export function useFilms(filters: FilmFilters) {
@@ -47,11 +50,13 @@ export function useGenres() {
 export function toSearchParams({
   q,
   genre,
+  level,
   sort,
 }: FilmFilters): URLSearchParams {
   return new URLSearchParams([
     ...(q ? [["q", q]] : []),
     ...(genre ? [["genre", genre]] : []),
+    ...(level ? [["level", level]] : []),
     ...(sort !== "captured" ? [["sort", sort]] : []),
   ])
 }
