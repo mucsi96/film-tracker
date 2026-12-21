@@ -54,6 +54,11 @@ describe("film list", () => {
   test("rejects an unknown level as a bad request", async () => {
     expect((await get("/films?level=D1")).status).toBe(400);
   });
+
+  // The UI's year inputs only take numbers.
+  test("rejects a year that is not a number as a bad request", async () => {
+    expect((await get("/films?from=twenty")).status).toBe(400);
+  });
 });
 
 // The list shows the poster (films.ui.test.ts). Here: how it is served.

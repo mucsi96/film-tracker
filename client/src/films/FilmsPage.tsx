@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useState, type ComponentProps } from "react"
 import {
   ArrowDown01Icon,
   ArrowUp01Icon,
@@ -69,7 +69,11 @@ function Toolbar({
 
   return (
     <div role="search" className="flex flex-wrap gap-3">
-      <SearchBox
+      <DebouncedInput
+        type="search"
+        aria-label="Search"
+        placeholder="Search title, cast or description"
+        className="max-w-md flex-1"
         value={filters.q}
         onChange={(q) => onChange({ ...filters, q })}
       />
@@ -102,22 +106,39 @@ function Toolbar({
           </NativeSelectOption>
         ))}
       </NativeSelect>
+      <DebouncedInput
+        type="number"
+        aria-label="From year"
+        placeholder="From year"
+        className="w-32"
+        value={filters.from}
+        onChange={(from) => onChange({ ...filters, from })}
+      />
+      <DebouncedInput
+        type="number"
+        aria-label="To year"
+        placeholder="To year"
+        className="w-32"
+        value={filters.to}
+        onChange={(to) => onChange({ ...filters, to })}
+      />
     </div>
   )
 }
 
-/** How long typing has to pause before the search runs. */
-const SEARCH_DELAY_MS = 300
+/** How long typing has to pause before the list follows it. */
+const TYPING_DELAY_MS = 300
 
 /**
- * Shows what is typed at once, but reports it, and so changes the URL and
- * searches, only once typing pauses. A new `value` from outside, such as
- * "Clear filters" or going back, replaces the text.
+ * An input that shows what is typed at once, but reports it, and so changes
+ * the URL and filters the list, only once typing pauses. A new `value` from
+ * outside, such as "Clear filters" or going back, replaces the text.
  */
-function SearchBox({
+function DebouncedInput({
   value,
   onChange,
-}: {
+  ...props
+}: Omit<ComponentProps<typeof Input>, "value" | "onChange"> & {
   value: string
   onChange: (value: string) => void
 }) {
@@ -131,16 +152,13 @@ function SearchBox({
   const report = useEffectEvent(onChange)
   useEffect(() => {
     if (text === value) return
-    const timer = setTimeout(() => report(text), SEARCH_DELAY_MS)
+    const timer = setTimeout(() => report(text), TYPING_DELAY_MS)
     return () => clearTimeout(timer)
   }, [text, value])
 
   return (
     <Input
-      type="search"
-      aria-label="Search"
-      placeholder="Search title, cast or description"
-      className="max-w-md flex-1"
+      {...props}
       value={text}
       onChange={(event) => setText(event.target.value)}
     />
@@ -179,7 +197,13 @@ function FilmList({
     return <FilmTable films={films.data} sort={filters.sort} onSort={onSort} />
   }
 
-  if (filters.q || filters.genre || filters.level) {
+  if (
+    filters.q ||
+    filters.genre ||
+    filters.level ||
+    filters.from ||
+    filters.to
+  ) {
     return (
       <Empty>
         <EmptyHeader>

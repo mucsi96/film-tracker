@@ -51,12 +51,16 @@ export function toSearchParams({
   q,
   genre,
   level,
+  from,
+  to,
   sort,
 }: FilmFilters): URLSearchParams {
   return new URLSearchParams([
     ...(q ? [["q", q]] : []),
     ...(genre ? [["genre", genre]] : []),
     ...(level ? [["level", level]] : []),
+    ...(from ? [["from", from]] : []),
+    ...(to ? [["to", to]] : []),
     ...(sort !== "captured" ? [["sort", sort]] : []),
   ])
 }
