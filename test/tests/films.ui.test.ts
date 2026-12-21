@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { listedTitles, tableData } from "../app.ts";
 import { createFilm, createGenre, deletePosterFiles } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -140,6 +140,64 @@ test.describe("film list", () => {
   });
 });
 
+test.describe("RTL+ links", () => {
+  const playerPage = "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002";
+  const detailPage = "https://plus.rtl.de/video-tv/filme/dune-p_1001";
+
+  // No test reaches the real RTL+: every page there is answered with an empty one.
+  test.beforeEach(async ({ context }) => {
+    await context.route("https://plus.rtl.de/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<title>RTL+</title>" }),
+    );
+  });
+
+  /** Clicks the link and returns the URL of the tab it opened, checking that the list stays open. */
+  async function openedUrl(page: Page, link: Locator): Promise<string> {
+    const [popup] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
+    await popup.waitForLoadState();
+    await expect(filmTable(page)).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/");
+    return popup.url();
+  }
+
+  test("clicking the title opens the film's RTL+ detail page in a new tab", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], rtlUrl: playerPage });
+
+    await page.goto("/");
+    // The poster links to the same page; the title link is the one showing the title.
+    const title = page
+      .getByRole("row", { name: /Dune/ })
+      .getByRole("link", { name: "Dune (opens RTL+ in a new tab)" })
+      .filter({ hasText: "Dune" });
+
+    expect(await openedUrl(page, title)).toBe(detailPage);
+  });
+
+  test("clicking the poster opens the film's RTL+ detail page in a new tab", async ({ page }) => {
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      rtlUrl: playerPage,
+      poster: await rtlImage(100001),
+    });
+
+    await page.goto("/");
+    const poster = page.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "Poster", exact: true });
+
+    expect(await openedUrl(page, poster)).toBe(detailPage);
+  });
+
+  test("clicking the placeholder of a film without a poster opens its RTL+ detail page", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], rtlUrl: playerPage });
+
+    await page.goto("/");
+    const placeholder = page.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "No poster" });
+
+    expect(await openedUrl(page, placeholder)).toBe(detailPage);
+  });
+});
+
 test.describe("search", () => {
   test("narrows the list by title", async ({ page }) => {
     await createFilm({
@@ -219,7 +277,7 @@ test.describe("search", () => {
     await page.getByRole("button", { name: "Clear filters" }).click();
 
     await expect(searchBox(page)).toHaveValue("");
-    await expect(page.getByRole("cell", { name: "Dune", exact: true })).toBeVisible();
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
   });
 });
 

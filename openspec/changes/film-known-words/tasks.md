@@ -2,7 +2,7 @@
 
 ## 1. Open films on RTL+
 
-- [ ] 1.1 Poster and title link to the RTL+ detail page. Add a pure `detail_url` in
+- [x] 1.1 Poster and title link to the RTL+ detail page. Add a pure `detail_url` in
   `films/store.rs` (see design.md), with `cargo test`s for a player URL, a URL that is already a
   detail page, and one without a `-p_<id>` segment. The list response gets `rtlUrl`, the detail URL
   derived from `f.rtl_url`, and the client `Film` type gets it too. The poster, the "No poster"

@@ -17,6 +17,8 @@ export type Film = {
   cast: string[]
   /** The outcome of the film's latest TMDB cast lookup; `pending` if it never finished. */
   castLookup: "pending" | "found" | "notFound" | "failed"
+  /** The film's RTL+ detail page. */
+  rtlUrl: string
   /** Changes whenever the poster does; `null` when the film has none. */
   posterUrl: string | null
   /**
