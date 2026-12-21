@@ -49,6 +49,13 @@ struct ListQuery {
     /// An unknown level is a bad request; a blank one means all levels.
     #[serde(default, deserialize_with = "level")]
     level: Option<Cefr>,
+    /// The earliest year, included; a blank one means no lower bound and one
+    /// that is not a whole number is a bad request.
+    #[serde(default, deserialize_with = "year")]
+    from: Option<i32>,
+    /// The latest year, included, read like `from`.
+    #[serde(default, deserialize_with = "year")]
+    to: Option<i32>,
     /// An unknown sort, or an empty one, is a bad request.
     #[serde(default)]
     sort: store::Sort,
@@ -61,6 +68,8 @@ async fn list(
         q,
         genre,
         level,
+        from,
+        to,
         sort,
     }): Query<ListQuery>,
 ) -> Result<Json<Vec<Film>>, AppError> {
@@ -68,6 +77,8 @@ async fn list(
         text: non_blank(q),
         genre: non_blank(genre),
         level,
+        from,
+        to,
     };
     let films = store::list(&mut conn, &filter, sort).await?;
     Ok(Json(films))
@@ -115,5 +126,11 @@ fn non_blank(value: Option<String>) -> Option<String> {
 fn level<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Cefr>, D::Error> {
     non_blank(Option::<String>::deserialize(deserializer)?)
         .map(|level| Cefr::deserialize(level.into_deserializer()))
+        .transpose()
+}
+
+fn year<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i32>, D::Error> {
+    non_blank(Option::<String>::deserialize(deserializer)?)
+        .map(|year| year.parse().map_err(serde::de::Error::custom))
         .transpose()
 }

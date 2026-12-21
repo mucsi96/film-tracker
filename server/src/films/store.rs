@@ -120,6 +120,10 @@ pub struct Filter {
     pub genre: Option<String>,
     /// Only films of this level, so no unscored ones.
     pub level: Option<Cefr>,
+    /// The earliest year, included.
+    pub from: Option<i32>,
+    /// The latest year, included.
+    pub to: Option<i32>,
 }
 
 /// The order of the film list. Ties keep the most recently captured first.
@@ -173,6 +177,8 @@ WHERE ($1::text IS NULL
                   WHERE fg.film_id = f.id AND g.name = $2))
   AND ($3::int IS NULL OR f.vocabulary_95 > $3)
   AND ($4::int IS NULL OR f.vocabulary_95 <= $4)
+  AND ($5::int IS NULL OR f.year >= $5)
+  AND ($6::int IS NULL OR f.year <= $6)
 ";
 
 pub async fn list(
@@ -190,6 +196,8 @@ pub async fn list(
         .bind::<Nullable<Text>, _>(filter.genre.as_deref())
         .bind::<Nullable<Integer>, _>(lower_edge)
         .bind::<Nullable<Integer>, _>(upper_edge)
+        .bind::<Nullable<Integer>, _>(filter.from)
+        .bind::<Nullable<Integer>, _>(filter.to)
         .load(conn)
         .await?;
     Ok(rows.into_iter().map(Film::from).collect())
