@@ -35,7 +35,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { AppLink } from "@/components/nav-link"
 import { cn } from "@/lib/utils"
+import { useLearnLanguageSettings } from "@/settings/api"
 import { cefrLevels, useFilms, useGenres, type Film } from "./api"
 import {
   clearFilters,
@@ -254,6 +256,7 @@ function FilmTable({
   sort: Sort
   onSort: (sort: Sort) => void
 }) {
+  const learnLanguage = useLearnLanguageStatus()
   const sortableHead = (column: SortColumn, label: string) => (
     <SortableHead
       label={label}
@@ -274,7 +277,7 @@ function FilmTable({
           <TableHead>Genres</TableHead>
           <TableHead>Duration</TableHead>
           {sortableHead("level", "Language level")}
-          <TableHead>Words</TableHead>
+          <TableHead>Known words</TableHead>
           <TableHead>Cast</TableHead>
           <TableHead>Description</TableHead>
         </TableRow>
@@ -303,8 +306,8 @@ function FilmTable({
             <TableCell className="min-w-40 whitespace-normal">
               <LanguageLevel film={film} />
             </TableCell>
-            <TableCell>
-              {film.wordCount !== null && <DownloadWords film={film} />}
+            <TableCell className="min-w-48 whitespace-normal">
+              <KnownWords film={film} learnLanguage={learnLanguage} />
             </TableCell>
             <TableCell className="min-w-40 whitespace-normal">
               <Cast film={film} />
@@ -426,6 +429,102 @@ function LanguageLevel({ film }: { film: Film }) {
       {film.cefrLevel} · 95% at {words(film.vocabulary95)} · 98% at{" "}
       {words(film.vocabulary98)}
     </p>
+  )
+}
+
+/**
+ * Whether the list's known word counts can be trusted. A `null` count means
+ * "not set up" while no source group is chosen, and "unavailable" otherwise.
+ */
+type LearnLanguageStatus = "loading" | "notSetUp" | "setUp"
+
+function useLearnLanguageStatus(): LearnLanguageStatus {
+  const settings = useLearnLanguageSettings()
+  if (settings.isPending) return "loading"
+  // Settings that cannot be read leave the counts the list gave.
+  if (settings.isError) return "setUp"
+  return settings.data.sourceGroupIds.length > 0 ? "setUp" : "notSetUp"
+}
+
+/**
+ * The share of the film's lemmas Learn Language knows, as a bar with
+ * "62% known" and "1,245 of 2,000 words", and the word list download. Says
+ * why the share is missing when it is.
+ */
+function KnownWords({
+  film,
+  learnLanguage,
+}: {
+  film: Film
+  learnLanguage: LearnLanguageStatus
+}) {
+  if (film.wordCount === null) {
+    return (
+      <p className="text-muted-foreground">
+        No words. Capture the film again to list its words.
+      </p>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <KnownShare
+        wordCount={film.wordCount}
+        knownWordCount={film.knownWordCount}
+        learnLanguage={learnLanguage}
+      />
+      <DownloadWords film={film} />
+    </div>
+  )
+}
+
+function KnownShare({
+  wordCount,
+  knownWordCount,
+  learnLanguage,
+}: {
+  wordCount: number
+  knownWordCount: number | null
+  learnLanguage: LearnLanguageStatus
+}) {
+  if (learnLanguage === "loading") {
+    return null
+  }
+  if (learnLanguage === "notSetUp") {
+    return (
+      <AppLink
+        href="/settings/learn-language"
+        className="w-fit rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        Choose Learn Language source groups in Settings
+      </AppLink>
+    )
+  }
+  if (knownWordCount === null) {
+    return <div className="text-muted-foreground">Known words unavailable</div>
+  }
+
+  const percent = Math.floor((knownWordCount * 100) / wordCount)
+  const count = (n: number) => n.toLocaleString("en-US")
+  return (
+    <>
+      <div
+        role="meter"
+        aria-label="Known words"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        className="h-2 w-full overflow-hidden rounded-full bg-muted"
+      >
+        <div className="h-full bg-primary" style={{ width: `${percent}%` }} />
+      </div>
+      <div className="text-muted-foreground">
+        <div>{percent}% known</div>
+        <div>
+          {count(knownWordCount)} of {count(wordCount)} words
+        </div>
+      </div>
+    </>
   )
 }
 

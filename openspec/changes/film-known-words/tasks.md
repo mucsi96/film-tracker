@@ -109,7 +109,7 @@
   (see design.md). Verify with UI tests for "Opening Settings", "Choosing groups and a card type",
   "Nothing chosen yet", "Saving fails" (pausing the `db` container) and "Learn Language cannot be
   reached", and an API test that word sources with an extension key are rejected.
-- [ ] 3.7 "Known words" column: after "Language level", a `role="meter"` bar labelled "Known words"
+- [x] 3.7 "Known words" column: after "Language level", a `role="meter"` bar labelled "Known words"
   (theme tokens only), "<percent>% known" with `Math.floor`, and "<known> of <total> words" with
   thousands separators, above the 2.2 download link. Show "No words. Capture the film again to list its
   words." without lemmas, "Choose Learn Language source groups in Settings" (a link to

@@ -84,7 +84,7 @@ test.describe("capturing from the extension", () => {
           Genres: "Romantik, Drama",
           Duration: "3 min",
           "Language level": languageLevel,
-          Words: "Download words",
+          "Known words": "Choose Learn Language source groups in Settings\nDownload words",
           Cast: wintergartenCast,
           Description: "Der Wintergarten: eine ausgedachte Geschichte für die Tests.",
         },
@@ -165,7 +165,7 @@ test.describe("capturing from the extension", () => {
             Genres: "Drama, Musik",
             Duration: "3 min",
             "Language level": languageLevel,
-            Words: "Download words",
+            "Known words": "Choose Learn Language source groups in Settings\nDownload words",
             // TMDB has no movie with the new title.
             Cast: noCastFound,
             Description: "Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests.",
