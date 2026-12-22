@@ -68,6 +68,13 @@ value.
 - **THEN** the films are listed
 - **AND** each entry with lemmas says "Known words unavailable" in place of its share
 
+#### Scenario: Learn Language not set up
+
+- **GIVEN** no Learn Language source group is chosen in Settings
+- **WHEN** the owner opens the web app
+- **THEN** each entry with lemmas says "Choose Learn Language source groups in Settings" in place of its
+  share, with a link to the "Learn Language" section of Settings
+
 ### Requirement: Film list offers the word list for download
 
 Each film list entry with stored lemmas SHALL offer a "Download words" link that downloads the film's
@@ -88,8 +95,9 @@ word list as CSV. An entry without lemmas SHALL NOT offer it.
 ### Requirement: Film list API returns the RTL+ detail URL and word counts
 
 The film list response SHALL give each film its RTL+ detail page URL, its number of distinct stored lemmas, and how
-many of them are known. The known count SHALL be empty when Learn Language cannot be reached. Both
-counts SHALL be empty for a film without lemmas. Learn Language failing SHALL NOT fail the list.
+many of them are known. The known count SHALL be empty when Learn Language cannot be reached or no
+source group is chosen in Settings. Both counts SHALL be empty for a film without lemmas. Learn
+Language failing SHALL NOT fail the list.
 
 #### Scenario: Counts in the list response
 
@@ -105,3 +113,9 @@ counts SHALL be empty for a film without lemmas. Learn Language failing SHALL NO
 - **WHEN** the film list is requested
 - **THEN** the list is returned
 - **AND** each film with lemmas carries its word count and an empty known word count
+
+#### Scenario: No source group chosen
+
+- **GIVEN** no source group is chosen in Settings
+- **WHEN** the film list is requested
+- **THEN** each film with lemmas carries its word count and an empty known word count
