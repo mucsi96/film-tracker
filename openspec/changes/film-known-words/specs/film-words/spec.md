@@ -69,9 +69,10 @@ it.
 ### Requirement: Known words come from Learn Language
 
 A lemma SHALL count as known when Learn Language lists it among its known words or has a card for it
-of the configured card type in one of the configured source groups, whatever the card's state. A card's
-word SHALL match without its article, and a reflexive verb SHALL match with and without "sich". Learn
-Language SHALL be asked only inside the cluster.
+of the card type chosen in Settings in one of the source groups chosen there, whatever the card's
+state. A card's word SHALL match without its article, and a reflexive verb SHALL match with and
+without "sich". Learn Language SHALL be asked only inside the cluster. While no source group is
+chosen, no known words SHALL be counted and Learn Language SHALL NOT be asked.
 
 #### Scenario: Known word
 
@@ -81,8 +82,8 @@ Language SHALL be asked only inside the cluster.
 
 #### Scenario: Card in any state
 
-- **GIVEN** the configured source groups are "german" and the card type is vocabulary
-- **AND** Learn Language has a vocabulary card "das Haus" in the group "german" that is still a draft
+- **GIVEN** the source group "German" and the card type "Vocabulary" are chosen in Settings
+- **AND** Learn Language has a vocabulary card "das Haus" in the group "German" that is still a draft
 - **WHEN** a film with the lemma "haus" is listed
 - **THEN** "haus" counts as known
 
@@ -92,13 +93,19 @@ Language SHALL be asked only inside the cluster.
 - **WHEN** a film with the lemma "freuen" is listed
 - **THEN** "freuen" counts as known
 
-#### Scenario: Cards outside the configured groups or type
+#### Scenario: Cards outside the chosen groups or type
 
-- **GIVEN** the configured source groups are "german" and the card type is vocabulary
+- **GIVEN** the source group "German" and the card type "Vocabulary" are chosen in Settings
 - **AND** Learn Language has a vocabulary card "der Befehl" in a source of no group and a grammar card in
-  the group "german"
+  the group "German"
 - **WHEN** a film is listed
 - **THEN** neither card makes a lemma known
+
+#### Scenario: No source group chosen
+
+- **GIVEN** no source group is chosen in Settings
+- **WHEN** a film is listed
+- **THEN** Learn Language is not asked and no known words are counted
 
 ### Requirement: Known share counts distinct lemmas
 
