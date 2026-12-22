@@ -66,7 +66,7 @@
   "(sich) freuen", "sich freuen" and "freuen", that cards outside the groups or of another type add
   nothing, that a missing parameter answers 400, and that `/api/internal/known-lemmas` answers 404. The pull request is
   opened in Learn Language. A Film Tracker pull request then only ticks this box and links it.
-- [ ] 3.3 Learn Language word sources, in the `~/learn-language` repository and following its
+- [x] 3.3 Learn Language word sources, in the `~/learn-language` repository and following its
   AGENTS.md and OpenSpec workflow. Add `GET /internal/word-sources` next to `/internal/known-lemmas`,
   returning `{"sourceGroups": [{"id", "name"}], "cardTypes": [...]}`: every source group sorted by
   name, and the `CardType` names in declaration order (see design.md). Verify with that repository's
