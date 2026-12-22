@@ -1,13 +1,22 @@
-// Mock of Learn Language's internal endpoint the API calls for the lemmas the owner knows. Like Learn
-// Language, it requires at least one `groupId` and a `cardType`. It records the query string of the
+// Mock of Learn Language's internal endpoints the API calls: the lemmas the owner knows, and the
+// source groups and card types Settings offers, here the fixed groups "German" (`german`) and "Swiss
+// German" (`swiss`). Like Learn Language, known-lemmas requires at least one `groupId` and a `cardType`. It records the query string of the
 // last request, so a test can check which groups and card type the API asked for. Control endpoints
-// set the known lemmas and make it fail; `POST /reset` brings back an empty list, normal answers
+// set the known lemmas and make both endpoints fail; `POST /reset` brings back an empty list, normal answers
 // and no recorded query.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 let lemmas: string[] = [];
 let failing = false;
 let lastQuery: string | null = null;
+
+const wordSources = {
+  sourceGroups: [
+    { id: "german", name: "German" },
+    { id: "swiss", name: "Swiss German" },
+  ],
+  cardTypes: ["VOCABULARY", "SPEECH", "GRAMMAR", "SIMPLE"],
+};
 
 const server = createServer(async (request, response) => {
   const { pathname, searchParams, search } = new URL(request.url ?? "/", "http://localhost");
@@ -37,6 +46,10 @@ const server = createServer(async (request, response) => {
     }
     if (failing) return send(response, 500, { error: "Internal Server Error" });
     return send(response, 200, { lemmas });
+  }
+  if (request.method === "GET" && pathname === "/internal/word-sources") {
+    if (failing) return send(response, 500, { error: "Internal Server Error" });
+    return send(response, 200, wordSources);
   }
   send(response, 404, { error: "Not Found" });
 });

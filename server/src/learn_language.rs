@@ -1,20 +1,37 @@
-//! Client for Learn Language's internal known-lemmas endpoint, which says which
-//! lemmas the owner already knows. It is reached only inside the cluster.
+//! Client for Learn Language's internal endpoints: which lemmas the owner
+//! already knows, and the source groups and card types to choose them from.
+//! They are reached only inside the cluster.
 
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 #[derive(Clone)]
 pub struct LearnLanguage {
     http: reqwest::Client,
     known_lemmas_url: Url,
+    word_sources_url: Url,
+}
+
+/// What the owner chooses from in Settings, as Learn Language lists it: the
+/// source groups sorted by name and the card types in its own order.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WordSources {
+    source_groups: Vec<SourceGroup>,
+    card_types: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct SourceGroup {
+    id: String,
+    name: String,
 }
 
 impl LearnLanguage {
-    /// The film list waits no longer than this before it shows the known
-    /// words as unavailable.
+    /// The film list and Settings wait no longer than this before they show
+    /// Learn Language as unavailable.
     const TIMEOUT: Duration = Duration::from_secs(2);
 
     pub fn new(base_url: &Url) -> Result<Self, reqwest::Error> {
@@ -22,6 +39,9 @@ impl LearnLanguage {
             http: reqwest::Client::builder().timeout(Self::TIMEOUT).build()?,
             known_lemmas_url: base_url
                 .join("internal/known-lemmas")
+                .expect("a path joins any base URL"),
+            word_sources_url: base_url
+                .join("internal/word-sources")
                 .expect("a path joins any base URL"),
         })
     }
@@ -59,5 +79,16 @@ impl LearnLanguage {
             )
             .ok()
             .map(|response| response.lemmas)
+    }
+
+    /// The source groups and card types the owner can choose from.
+    pub async fn word_sources(&self) -> Result<WordSources, reqwest::Error> {
+        self.http
+            .get(self.word_sources_url.clone())
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await
     }
 }

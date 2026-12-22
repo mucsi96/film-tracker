@@ -102,7 +102,7 @@
   the profile menu and `/settings/extension-keys`. Verify with UI tests for "Avatar shows the
   initials", "Menu leads to Settings" (reaching the extension keys), "Extension keys in Settings" and
   "Earlier extension keys address". The existing extension key tests still pass.
-- [ ] 3.6 "Learn Language" settings section. Add `GET /api/learn-language/word-sources` behind
+- [x] 3.6 "Learn Language" settings section. Add `GET /api/learn-language/word-sources` behind
   `ReadFilms`, passing on Learn Language's body or answering 503, and serve it from the mock with its
   fixed groups. Add the section first in the settings navigation at `/settings/learn-language`, which
   `/settings` now opens, with the source group checkboxes and the card type select, saved on each change
