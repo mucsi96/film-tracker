@@ -33,7 +33,7 @@
   "Words" column after "Language level" until 3.4 replaces it. Verify with UI tests for "Downloading the word
   list", where Playwright's `download` event has the suggested filename "Dune.csv" and the CSV content,
   and for "No lemmas, no download".
-- [ ] 2.3 Backfill production: after 2.1 is deployed, and with the owner's go-ahead in that session,
+- [x] 2.3 Backfill production: after 2.1 is deployed, and with the owner's go-ahead in that session,
   run the throwaway backfill from design.md. It connects as `film_tracker` through
   `~/p07/scripts/postgres_shell.sh`'s port forward and to the NLP service through
   `kubectl port-forward`. It fills `film_lemmas` for every film without rows, using the capture's
