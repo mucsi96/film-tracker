@@ -88,6 +88,10 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 # The storage volume is p07's `film-tracker-app` hostPath volume. NLP_URL is
 # the NLP release's ClusterIP Service, on the python-app chart's port 8080.
 # The TMDB API key comes from Key Vault; only its address is set here.
+# LEARN_LANGUAGE_URL is Learn Language's ClusterIP Service: its internal
+# known-lemmas endpoint lies outside the publicly routed /api. Its vocabulary
+# cards in the "german" source group count as known words. Helm splits --set
+# on commas, so a second group must be written german\,<group>.
 helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --install \
     --reset-values \
@@ -102,6 +106,9 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set env.STORAGE_DIRECTORY=/app/storage \
     --set env.NLP_URL="http://$NLP_RELEASE_NAME:8080" \
     --set env.TMDB_BASE_URL=https://api.themoviedb.org \
+    --set env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/ \
+    --set env.LEARN_LANGUAGE_SOURCE_GROUPS=german \
+    --set env.LEARN_LANGUAGE_CARD_TYPE=VOCABULARY \
     --set 'persistentVolumeClaims[0].name=film-tracker-pvc' \
     --set 'persistentVolumeClaims[0].volumeName=film-tracker-app' \
     --set 'persistentVolumeClaims[0].mountPath=/app/storage' \

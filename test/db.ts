@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { resetLearnLanguage } from "./learn-language.ts";
 import { resetRtl } from "./rtl.ts";
 import { resetTmdb } from "./tmdb.ts";
 import { pod } from "./pod.ts";
@@ -49,6 +50,7 @@ export type FilmFixture = {
 export async function resetState(): Promise<void> {
   await resetRtl();
   await resetTmdb();
+  await resetLearnLanguage();
 
   // Reference data is kept: the API stores the word frequency list only at startup.
   const { rows } = await pool.query<{ table_name: string }>(

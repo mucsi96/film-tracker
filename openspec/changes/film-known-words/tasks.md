@@ -66,7 +66,7 @@
   "(sich) freuen", "sich freuen" and "freuen", that cards outside the groups or of another type add
   nothing, that a missing parameter answers 400, and that `/api/internal/known-lemmas` answers 404. The pull request is
   opened in Learn Language. A Film Tracker pull request then only ticks this box and links it.
-- [ ] 3.3 Known word count in the list API: add the required settings `LEARN_LANGUAGE_URL`,
+- [x] 3.3 Known word count in the list API: add the required settings `LEARN_LANGUAGE_URL`,
   `LEARN_LANGUAGE_SOURCE_GROUPS` (comma-separated group ids, none empty) and `LEARN_LANGUAGE_CARD_TYPE`
   (environment and Key Vault paths in `config.rs`, see design.md). Add a `LearnLanguage` client built
   like `Nlp`, which calls `GET {LEARN_LANGUAGE_URL}internal/known-lemmas` with one `groupId` per group

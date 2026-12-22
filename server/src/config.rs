@@ -21,6 +21,13 @@ pub struct Config {
     pub nlp_url: Url,
     /// TMDB's API address, so the test pod can point the server at a mock.
     pub tmdb_base_url: Url,
+    /// Learn Language's in-cluster base URL, ending in `/`. An environment
+    /// variable in every environment, like `nlp_url`.
+    pub learn_language_url: Url,
+    /// The Learn Language source groups whose cards make a word known.
+    pub learn_language_source_groups: Vec<String>,
+    /// The Learn Language card type that makes a word known, such as `VOCABULARY`.
+    pub learn_language_card_type: String,
     /// TMDB's v3 API key. It never leaves the server.
     pub tmdb_api_key: String,
 }
@@ -42,6 +49,8 @@ pub enum ConfigError {
     InvalidOidcIssuer,
     #[error("{0} must be an HTTP or HTTPS URL")]
     InvalidHttpUrl(&'static str),
+    #[error("{0} must be comma-separated names, none of them empty")]
+    InvalidList(&'static str),
 }
 
 impl Config {
@@ -67,6 +76,9 @@ impl Config {
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
             nlp_url: http_url("NLP_URL")?,
             tmdb_base_url: http_url("TMDB_BASE_URL")?,
+            learn_language_url: http_url("LEARN_LANGUAGE_URL")?,
+            learn_language_source_groups: list("LEARN_LANGUAGE_SOURCE_GROUPS")?,
+            learn_language_card_type: required("LEARN_LANGUAGE_CARD_TYPE")?,
             tmdb_api_key: required("TMDB_API_KEY")?,
         })
     }
@@ -89,6 +101,9 @@ impl Config {
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
             nlp_url: http_url("NLP_URL")?,
             tmdb_base_url: http_url("TMDB_BASE_URL")?,
+            learn_language_url: http_url("LEARN_LANGUAGE_URL")?,
+            learn_language_source_groups: list("LEARN_LANGUAGE_SOURCE_GROUPS")?,
+            learn_language_card_type: required("LEARN_LANGUAGE_CARD_TYPE")?,
             tmdb_api_key: secret(&client, "tmdb-api-key").await?,
         })
     }
@@ -151,4 +166,18 @@ fn http_url(name: &'static str) -> Result<Url, ConfigError> {
         .ok()
         .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
         .ok_or(ConfigError::InvalidHttpUrl(name))
+}
+
+/// The comma-separated names in the environment variable `name`, trimmed.
+/// An empty name, as in `german,,swiss`, is rejected rather than skipped.
+fn list(name: &'static str) -> Result<Vec<String>, ConfigError> {
+    required(name)?
+        .split(',')
+        .map(|item| {
+            Some(item.trim())
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+        })
+        .collect::<Option<_>>()
+        .ok_or(ConfigError::InvalidList(name))
 }

@@ -34,6 +34,9 @@ pub struct Film {
     rtl_url: String,
     /// The number of distinct stored lemmas; `None` for a film without any.
     word_count: Option<i32>,
+    /// How many of them Learn Language knows; `None` for a film without
+    /// lemmas or when Learn Language failed.
+    known_word_count: Option<i32>,
 }
 
 #[derive(QueryableByName, Serialize)]
@@ -70,6 +73,10 @@ struct FilmListRow {
     #[diesel(sql_type = Integer)]
     #[serde(skip)]
     word_count: i32,
+    /// `None` when the list was loaded without known lemmas.
+    #[diesel(sql_type = Nullable<Integer>)]
+    #[serde(skip)]
+    known_word_count: Option<i32>,
 }
 
 /// The outcome of a film's latest TMDB cast lookup.
@@ -117,12 +124,14 @@ impl From<FilmListRow> for Film {
         let cefr_level = row.vocabulary_95.map(cefr_level);
         let rtl_url = detail_url(&row.rtl_url);
         let word_count = Some(row.word_count).filter(|&count| count > 0);
+        let known_word_count = row.known_word_count.filter(|_| word_count.is_some());
         Self {
             row,
             poster_url,
             cefr_level,
             rtl_url,
             word_count,
+            known_word_count,
         }
     }
 }
@@ -205,7 +214,10 @@ SELECT f.id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds, f.po
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
           WHERE fa.film_id = f.id ORDER BY fa.billing_order) AS cast,
-    (SELECT count(*) FROM film_lemmas fl WHERE fl.film_id = f.id)::int AS word_count
+    (SELECT count(*) FROM film_lemmas fl WHERE fl.film_id = f.id)::int AS word_count,
+    CASE WHEN $7::text[] IS NULL THEN NULL
+         ELSE (SELECT count(*) FROM film_lemmas fl
+               WHERE fl.film_id = f.id AND fl.lemma = ANY($7))::int END AS known_word_count
 FROM films f
 WHERE ($1::text IS NULL
        OR f.title ILIKE $1
@@ -221,10 +233,13 @@ WHERE ($1::text IS NULL
   AND ($6::int IS NULL OR f.year <= $6)
 ";
 
+/// The films matching `filter`, each with how many of its lemmas are among
+/// `known_lemmas`; without them, no film has a known word count.
 pub async fn list(
     conn: &mut AsyncPgConnection,
     filter: &Filter,
     sort: Sort,
+    known_lemmas: Option<&[String]>,
 ) -> QueryResult<Vec<Film>> {
     // A level always has a lower edge, which also drops unscored films.
     let (lower_edge, upper_edge) = filter
@@ -238,6 +253,7 @@ pub async fn list(
         .bind::<Nullable<Integer>, _>(upper_edge)
         .bind::<Nullable<Integer>, _>(filter.from)
         .bind::<Nullable<Integer>, _>(filter.to)
+        .bind::<Nullable<Array<Text>>, _>(known_lemmas)
         .load(conn)
         .await?;
     Ok(rows.into_iter().map(Film::from).collect())

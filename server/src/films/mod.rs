@@ -17,10 +17,11 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::ReadFilms;
-use crate::db::DbConn;
+use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract::{Path, Query};
 use crate::language_level::Cefr;
+use crate::learn_language::LearnLanguage;
 use crate::posters::{self, Posters};
 
 use store::Film;
@@ -65,7 +66,8 @@ struct ListQuery {
 
 async fn list(
     _: ReadFilms,
-    DbConn(mut conn): DbConn,
+    State(learn_language): State<LearnLanguage>,
+    State(pool): State<DbPool>,
     Query(ListQuery {
         q,
         genre,
@@ -82,7 +84,11 @@ async fn list(
         from,
         to,
     };
-    let films = store::list(&mut conn, &filter, sort).await?;
+    // Asked before a connection is checked out, so a slow Learn Language
+    // does not hold one from the pool.
+    let known_lemmas = learn_language.known_lemmas().await;
+    let mut conn = pool.get_owned().await?;
+    let films = store::list(&mut conn, &filter, sort, known_lemmas.as_deref()).await?;
     Ok(Json(films))
 }
 
