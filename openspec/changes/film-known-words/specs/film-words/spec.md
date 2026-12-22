@@ -68,9 +68,10 @@ it.
 
 ### Requirement: Known words come from Learn Language
 
-A lemma SHALL count as known when Learn Language lists it among its known words or has a vocabulary
-card for it, whatever the card's state. A card's word SHALL match without its article, and a reflexive
-verb SHALL match with and without "sich". Learn Language SHALL be asked only inside the cluster.
+A lemma SHALL count as known when Learn Language lists it among its known words or has a card for it
+of the configured card type in one of the configured source groups, whatever the card's state. A card's
+word SHALL match without its article, and a reflexive verb SHALL match with and without "sich". Learn
+Language SHALL be asked only inside the cluster.
 
 #### Scenario: Known word
 
@@ -80,7 +81,8 @@ verb SHALL match with and without "sich". Learn Language SHALL be asked only ins
 
 #### Scenario: Card in any state
 
-- **GIVEN** Learn Language has a vocabulary card "das Haus" that is still a draft
+- **GIVEN** the configured source groups are "german" and the card type is vocabulary
+- **AND** Learn Language has a vocabulary card "das Haus" in the group "german" that is still a draft
 - **WHEN** a film with the lemma "haus" is listed
 - **THEN** "haus" counts as known
 
@@ -89,6 +91,14 @@ verb SHALL match with and without "sich". Learn Language SHALL be asked only ins
 - **GIVEN** Learn Language has a vocabulary card "(sich) freuen"
 - **WHEN** a film with the lemma "freuen" is listed
 - **THEN** "freuen" counts as known
+
+#### Scenario: Cards outside the configured groups or type
+
+- **GIVEN** the configured source groups are "german" and the card type is vocabulary
+- **AND** Learn Language has a vocabulary card "der Befehl" in a source of no group and a grammar card in
+  the group "german"
+- **WHEN** a film is listed
+- **THEN** neither card makes a lemma known
 
 ### Requirement: Known share counts distinct lemmas
 

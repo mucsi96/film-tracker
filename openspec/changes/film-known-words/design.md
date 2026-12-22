@@ -86,16 +86,34 @@ and client code for the same result.
 
 ### Learn Language: an internal endpoint, a contract owned by Learn Language
 
-Film Tracker calls `GET {LEARN_LANGUAGE_URL}internal/known-lemmas` and expects:
+Film Tracker calls
+`GET {LEARN_LANGUAGE_URL}internal/known-lemmas?groupId=<group>&...&cardType=<type>`, with one `groupId`
+per configured source group, and expects:
 
 ```json
 { "lemmas": ["abfahren", "freuen", "haus", "sich freuen", "..."] }
 ```
 
-The list holds the lowercase match keys of every `known_words.word` and of every `VOCABULARY` card's
-word, whatever its readiness, as built by `ContentTextService.matchingKeys`. Learn Language owns this
-normalization, because it owns its word formats. Film Tracker compares its stored lemmas with the keys
-exactly.
+The list holds the lowercase match keys of every `known_words.word` and of the word of every card of
+the requested type in a source of the requested groups, whatever its readiness, as built by
+`ContentTextService.matchingKeys`. Learn Language owns this normalization, because it owns its word
+formats. Film Tracker compares its stored lemmas with the keys exactly. Both parameters are required,
+and Learn Language answers 400 without them or for an unknown card type.
+
+### Which cards count is Film Tracker's setting
+
+Film Tracker reads two required settings, environment variables in every environment like `NLP_URL`:
+`LEARN_LANGUAGE_SOURCE_GROUPS`, a comma-separated list of Learn Language source group ids, and
+`LEARN_LANGUAGE_CARD_TYPE`, a Learn Language card type name. `config.rs` rejects an empty list or
+an empty group id at startup. Learn Language's production data on 2026-12-22 has one group, `german`,
+holding the seven German sources with 765 vocabulary, 65 grammar and 300 speech cards. The CKAD, VIM
+and Spring Boot sources have 62 vocabulary cards and no group, and must not count. Grammar and speech
+cards hold sentences, not words. So production sets `german` and `VOCABULARY`. `known_words` belong
+to no source and always count.
+
+*Alternative:* let Learn Language decide which cards count. Rejected by the owner: what makes sense
+depends on the words Film Tracker compares, and a new Learn Language group should not change Film
+Tracker's numbers unannounced.
 
 ### Internal path: outside the routed `/api` prefix, on the same port
 
@@ -127,7 +145,8 @@ cluster:
   Public URLs stay the same, so the client, the KOReader plugin and the end-to-end tests are untouched.
   A new controller outside that package serves `GET /internal/known-lemmas`, with no `/api` prefix.
 - **Film Tracker's deploy** sets
-  `LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/`.
+  `LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/`,
+  `LEARN_LANGUAGE_SOURCE_GROUPS=german` and `LEARN_LANGUAGE_CARD_TYPE=VOCABULARY`.
 
 The internal path has no public URL and needs no token, the same trust model as Film Tracker's NLP
 service. Until the endpoint is deployed, Film Tracker shows "Known words unavailable".
@@ -202,9 +221,10 @@ URL already holds the answer.
 ### Test pod: a mock Learn Language
 
 A new `test/mock_learn_language` container (Node, like `mock_tmdb`) serves
-`GET /internal/known-lemmas`. Its
-control endpoints are `POST /lemmas` (set the list), `POST /mode` (`failing`) and `POST /reset` (empty
-list, normal mode). `test/learn-language.ts` wraps them, and `resetState` calls the reset.
+`GET /internal/known-lemmas` and records the query string of the last request. Its control endpoints
+are `POST /lemmas` (set the list), `POST /mode` (`failing`), `GET /last-query` and `POST /reset` (empty
+list, normal mode, no query). The test pod sets `LEARN_LANGUAGE_SOURCE_GROUPS=german,swiss` and
+`LEARN_LANGUAGE_CARD_TYPE=VOCABULARY`, so a test sees each group sent as its own `groupId`. `test/learn-language.ts` wraps them, and `resetState` calls the reset.
 `FilmFixture` gains `lemmas?: Record<string, number>`, inserted into `film_tracker.film_lemmas`. The
 capture tests check what a real capture stores through the NLP container already in the pod.
 
