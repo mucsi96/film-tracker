@@ -286,12 +286,12 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
       );
     }
 
-    for (const [lemma, occurrences] of Object.entries(film.lemmas ?? {})) {
-      await client.query(
-        "INSERT INTO film_tracker.film_lemmas (film_id, lemma, occurrences) VALUES ($1, $2, $3)",
-        [id, lemma, occurrences],
-      );
-    }
+    const lemmas = Object.entries(film.lemmas ?? {});
+    await client.query(
+      `INSERT INTO film_tracker.film_lemmas (film_id, lemma, occurrences)
+       SELECT $1, lemma, occurrences FROM unnest($2::text[], $3::int[]) AS l (lemma, occurrences)`,
+      [id, lemmas.map(([lemma]) => lemma), lemmas.map(([, occurrences]) => occurrences)],
+    );
 
     await client.query("COMMIT");
     return { id };

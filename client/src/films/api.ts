@@ -31,6 +31,11 @@ export type Film = {
   cefrLevel: (typeof cefrLevels)[number] | null
   /** The number of distinct lemmas the film was scored from; `null` when none are stored. */
   wordCount: number | null
+  /**
+   * How many of those lemmas Learn Language knows; `null` without lemmas,
+   * without a chosen source group, or when Learn Language could not be asked.
+   */
+  knownWordCount: number | null
 }
 
 export function useFilms(filters: FilmFilters) {
