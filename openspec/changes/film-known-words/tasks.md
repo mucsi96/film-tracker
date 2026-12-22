@@ -56,25 +56,32 @@
   AGENTS.md and OpenSpec workflow. Drop `server.servlet.context-path` and `management.server.port`,
   remove `basePath` from `scripts/deploy.sh`, deploy with the 3.1 chart version, and prefix the
   controller package with `/api` through `addPathPrefix`. Move the security matchers and `MutationOriginFilter` paths under `/api`. Add
-  `GET /internal/known-lemmas` outside that package, returning `{"lemmas": [...]}`: the distinct
-  `ContentTextService.matchingKeys` of every `known_words.word` and of every `VOCABULARY` card's
-  `data->>'word'`, whatever its readiness. Verify with that repository's suite: the existing end-to-end
+  `GET /internal/known-lemmas` outside that package, with required `groupId` (repeatable) and
+  `cardType` parameters, returning `{"lemmas": [...]}`: the distinct `ContentTextService.matchingKeys`
+  of every `known_words.word` and of the `data->>'word'` of every card of that type in a source of
+  those groups, whatever its readiness, and 400 without them. Verify with that repository's suite: the existing end-to-end
   tests pass unchanged, which shows the public URLs still work, and the pod becomes ready on the
-  new probes after deploying. A test shows that a known word "gehen",
-  a draft card "das Haus" and a card "(sich) freuen" give "gehen", "haus", "(sich) freuen",
-  "sich freuen" and "freuen", and that `/api/internal/known-lemmas` answers 404. The pull request is
+  new probes after deploying. A test shows that a known word "gehen"
+  and the group's vocabulary cards "das Haus" (draft) and "(sich) freuen" give "gehen", "haus",
+  "(sich) freuen", "sich freuen" and "freuen", that cards outside the groups or of another type add
+  nothing, that a missing parameter answers 400, and that `/api/internal/known-lemmas` answers 404. The pull request is
   opened in Learn Language. A Film Tracker pull request then only ticks this box and links it.
-- [ ] 3.3 Known word count in the list API: add a required `LEARN_LANGUAGE_URL` setting (environment
-  and Key Vault paths in `config.rs`). Add a `LearnLanguage` client built like `Nlp`, which calls
-  `GET {LEARN_LANGUAGE_URL}internal/known-lemmas` with a 2 s timeout, logs a failure with `warn!` and
+- [ ] 3.3 Known word count in the list API: add the required settings `LEARN_LANGUAGE_URL`,
+  `LEARN_LANGUAGE_SOURCE_GROUPS` (comma-separated group ids, none empty) and `LEARN_LANGUAGE_CARD_TYPE`
+  (environment and Key Vault paths in `config.rs`, see design.md). Add a `LearnLanguage` client built
+  like `Nlp`, which calls `GET {LEARN_LANGUAGE_URL}internal/known-lemmas` with one `groupId` per group
+  and the `cardType`, with a 2 s timeout, logs a failure with `warn!` and
   returns `None` for it. The list handler calls it before checking out a connection and binds the
   lemmas as `$7::text[]` for `known_word_count` (see design.md). The API returns `knownWordCount`
   (`null` when Learn Language failed or the film has no lemmas). Add a `test/mock_learn_language`
-  container to `test/test-pod.yaml` and `scripts/pod_up.sh`, with control endpoints `/lemmas`, `/mode`
-  and `/reset`. Add `test/learn-language.ts`, and call its reset from `resetState`. In
+  container to `test/test-pod.yaml` and `scripts/pod_up.sh`, with control endpoints `/lemmas`, `/mode`,
+  `/last-query` and `/reset`, and set `LEARN_LANGUAGE_SOURCE_GROUPS=german,swiss` and
+  `LEARN_LANGUAGE_CARD_TYPE=VOCABULARY` on the server container. Add `test/learn-language.ts`, and call its reset from `resetState`. In
   `scripts/deploy.sh`, set
-  `env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/`. Verify
-  with API tests in `films.api.test.ts` for "Counts in the list response" and "Learn Language fails",
+  `env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/`,
+  `env.LEARN_LANGUAGE_SOURCE_GROUPS=german` and `env.LEARN_LANGUAGE_CARD_TYPE=VOCABULARY`. Verify
+  with API tests in `films.api.test.ts` for "Counts in the list response" (which also checks that the
+  mock received `groupId=german&groupId=swiss&cardType=VOCABULARY`) and "Learn Language fails",
   and for a film without lemmas carrying `null` counts.
 - [ ] 3.4 "Known words" column: after "Language level", a `role="meter"` bar labelled "Known words"
   (theme tokens only), "<percent>% known" with `Math.floor`, and "<known> of <total> words" with
