@@ -1,13 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
-# Uploads screenshots for a pull request description to the orphan
-# `pr-screenshots` branch (never merged), using the GitHub API through gh,
-# and prints one Markdown image per file, pinned to the upload commit.
+# Puts screenshots in a pull request description, uploaded the way GitHub
+# uploads an image pasted into a comment (a user-attachments URL), with
+# `gh pr edit --attach`. Replaces the description's "## Screenshots" section,
+# or adds it at the end, with each caption followed by its image.
 #
-# Usage: scripts/pr_screenshots.sh <pr-number> <screenshot.png>...
+# Usage: scripts/pr_screenshots.sh <pr-number> '<screenshot.png>#<caption>'...
 
-: "${1:?Usage: scripts/pr_screenshots.sh <pr-number> <screenshot.png>...}"
+: "${1:?Usage: scripts/pr_screenshots.sh <pr-number> '<screenshot.png>#<caption>'...}"
 PR="$1"
 shift
 if [ "$#" -eq 0 ]; then
@@ -15,34 +16,35 @@ if [ "$#" -eq 0 ]; then
   exit 1
 fi
 
-REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
-BRANCH="pr-screenshots"
+PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# gh finds the pull request from the repository, wherever the screenshots are.
+repo_gh() { (cd "$PROJECT_DIR" && gh "$@"); }
 
-if ! gh api "repos/$REPO/branches/$BRANCH" --silent 2>/dev/null; then
-  echo "Creating the orphan $BRANCH branch..." >&2
-  readme="Screenshots for pull request descriptions, uploaded by scripts/pr_screenshots.sh. Never merged."
-  blob="$(jq -n --arg content "$readme" '{content: $content, encoding: "utf-8"}' |
-    gh api "repos/$REPO/git/blobs" --input - --jq .sha)"
-  tree="$(jq -n --arg sha "$blob" '{tree: [{path: "README.md", mode: "100644", type: "blob", sha: $sha}]}' |
-    gh api "repos/$REPO/git/trees" --input - --jq .sha)"
-  commit="$(jq -n --arg tree "$tree" --arg message "Start $BRANCH" '{message: $message, tree: $tree, parents: []}' |
-    gh api "repos/$REPO/git/commits" --input - --jq .sha)"
-  jq -n --arg sha "$commit" --arg ref "refs/heads/$BRANCH" '{ref: $ref, sha: $sha}' |
-    gh api "repos/$REPO/git/refs" --input - --silent
-fi
+body="$(mktemp)"
+trap 'rm -f "$body"' EXIT
 
-content="$(mktemp)"
-trap 'rm -f "$content"' EXIT
+# The description without its old "## Screenshots" section (up to the next
+# "## " heading). Command substitution drops the trailing blank lines.
+description="$(repo_gh pr view "$PR" --json body --jq .body |
+  awk '/^## Screenshots[[:space:]]*$/ { skip = 1; next } /^## / { skip = 0 } !skip')"
+printf '%s\n\n## Screenshots\n' "$description" > "$body"
 
-for file in "$@"; do
-  name="$(basename "$file")"
-  path="pr-$PR/$name"
-  # Replacing a screenshot needs the sha of the file it replaces.
-  existing="$(gh api "repos/$REPO/contents/$path?ref=$BRANCH" --jq .sha 2>/dev/null || true)"
-  base64 -w0 "$file" > "$content"
-  commit="$(jq -n --rawfile content "$content" --arg message "Screenshot $name for #$PR" \
-    --arg branch "$BRANCH" --arg sha "$existing" \
-    '{message: $message, content: $content, branch: $branch} + (if $sha == "" then {} else {sha: $sha} end)' |
-    gh api -X PUT "repos/$REPO/contents/$path" --input - --jq .commit.sha)"
-  echo "![${name%.*}](https://github.com/$REPO/blob/$commit/$path?raw=true)"
+attach=()
+for screenshot in "$@"; do
+  file="${screenshot%%#*}"
+  caption="${screenshot#*#}"
+  if [ "$caption" = "$screenshot" ]; then
+    echo "No caption for $file: pass '<screenshot.png>#<caption>'" >&2
+    exit 1
+  fi
+  if [ ! -f "$file" ]; then
+    echo "No such file: $file" >&2
+    exit 1
+  fi
+  path="$(realpath "$file")"
+  # gh rewrites this local path to the uploaded image's URL.
+  printf '\n%s\n\n![%s](%s)\n' "$caption" "$caption" "$path" >> "$body"
+  attach+=(--attach "$path")
 done
+
+repo_gh pr edit "$PR" --body-file "$body" "${attach[@]}"
