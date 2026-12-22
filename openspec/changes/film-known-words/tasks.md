@@ -43,7 +43,7 @@
 
 ## 3. Known-words share from Learn Language
 
-- [ ] 3.1 Simplify the `spring_app` chart (breaking), in the `~/k8s-helm-charts` repository and
+- [x] 3.1 Simplify the `spring_app` chart (breaking), in the `~/k8s-helm-charts` repository and
   following its conventions. Remove `basePath`: the route always matches `PathPrefix /api`, and
   `SERVER_SERVLET_CONTEXT_PATH` is no longer set. Remove the actuator port: `springActuatorPort`, the
   `actuator` container and Service ports, and `SPRING_ACTUATOR_PORT`. Point the probes at
