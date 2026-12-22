@@ -1,26 +1,28 @@
-import type { MouseEvent, ReactNode } from "react"
-import { cn } from "cn"
+import { useLayoutEffect, type ReactNode } from "react"
+import { NavLink } from "@/components/nav-link"
 import {
   Empty,
   EmptyContent,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { ExtensionKeysPage } from "@/extension-keys/ExtensionKeysPage"
 import { FilmsPage } from "@/films/FilmsPage"
 import { navigate, usePathname } from "@/lib/location"
+import { ProfileMenu } from "@/profile/ProfileMenu"
+import { SettingsPage, settingsSections } from "@/settings/SettingsPage"
 
-const pages: Record<string, { title: string; render: () => ReactNode }> = {
-  "/": { title: "Films", render: () => <FilmsPage /> },
-  "/extension-keys": {
-    title: "Extension keys",
-    render: () => <ExtensionKeysPage />,
-  },
+/** The pages in the header navigation. */
+const mainPages = [{ path: "/", title: "Films" }]
+
+/** Addresses that lead to another, without a history entry of their own. */
+const redirects: Record<string, string> = {
+  "/settings": settingsSections[0].path,
+  // The extension keys' page before they moved into Settings.
+  "/extension-keys": "/settings/extension-keys",
 }
 
 export function App() {
   const pathname = usePathname()
-  const page = pages[pathname]
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -30,7 +32,7 @@ export function App() {
         </span>
         <nav aria-label="Main">
           <ul className="flex gap-1">
-            {Object.entries(pages).map(([path, { title }]) => (
+            {mainPages.map(({ path, title }) => (
               <li key={path}>
                 <NavLink href={path} current={path === pathname}>
                   {title}
@@ -39,45 +41,33 @@ export function App() {
             ))}
           </ul>
         </nav>
+        <div className="ml-auto">
+          <ProfileMenu />
+        </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl p-6">
-        {page ? page.render() : <NotFound />}
-      </main>
+      <main className="mx-auto w-full max-w-7xl p-6">{page(pathname)}</main>
     </div>
   )
 }
 
-function NavLink({
-  href,
-  current,
-  children,
-}: {
-  href: string
-  current: boolean
-  children: ReactNode
-}) {
-  function onClick(event: MouseEvent<HTMLAnchorElement>) {
-    // Let the browser handle new tabs and windows.
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return
-    }
-    event.preventDefault()
-    navigate(href)
+function page(pathname: string): ReactNode {
+  if (pathname === "/") {
+    return <FilmsPage />
   }
+  if (pathname in redirects) {
+    return <Redirect to={redirects[pathname]} />
+  }
+  if (settingsSections.some(({ path }) => path === pathname)) {
+    return <SettingsPage pathname={pathname} />
+  }
+  return <NotFound />
+}
 
-  return (
-    <a
-      href={href}
-      onClick={onClick}
-      aria-current={current ? "page" : undefined}
-      className={cn(
-        "rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
-        current && "bg-muted text-strong-foreground"
-      )}
-    >
-      {children}
-    </a>
-  )
+function Redirect({ to }: { to: string }) {
+  useLayoutEffect(() => {
+    navigate(to + window.location.search, { replace: true })
+  }, [to])
+  return null
 }
 
 function NotFound() {

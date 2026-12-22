@@ -29,7 +29,8 @@ publishes a GitHub release tagged `extension-<N>` with `film-tracker-extension.z
 
 ### Configure
 
-1. Open Film Tracker in Chrome, sign in and go to **Extension keys**.
+1. Open Film Tracker in Chrome and sign in. Open the profile menu (your initials at the top right),
+   choose **Settings**, then **Extension keys**.
 2. Enter a name for this browser, such as "Windows Chrome", and click **Create key**. Click **Copy**
    and keep the dialog open: the key is shown only once.
 3. Open the extension's options: right-click its toolbar button and choose **Options**.
@@ -39,7 +40,7 @@ publishes a GitHub release tagged `extension-<N>` with `film-tracker-extension.z
    extension sends captures to Film Tracker. The page then says **Saved.**
 
 The key is kept only in the extension's local storage and is sent only to that address. If it is
-lost or leaks, revoke it on the **Extension keys** page and configure a new one.
+lost or leaks, revoke it under **Settings** > **Extension keys** and configure a new one.
 
 ### Capture a film
 
