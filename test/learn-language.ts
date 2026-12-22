@@ -1,4 +1,5 @@
-// Node only: the mock Learn Language in the test pod, which the server asks for the known lemmas.
+// Node only: the mock Learn Language in the test pod, which the server asks for the known lemmas and
+// for the source groups ("German" and "Swiss German") and card types Settings offers.
 import { pod } from "./pod.ts";
 
 const mock = pod.learnLanguageUrl;
@@ -22,7 +23,7 @@ export function setKnownLemmas(lemmas: string[]): Promise<void> {
   return control("/lemmas", { lemmas });
 }
 
-/** Makes every known-lemmas request fail with a server error. */
+/** Makes every known-lemmas and word-sources request fail with a server error. */
 export function makeLearnLanguageFail(): Promise<void> {
   return control("/mode", { mode: "failing" });
 }

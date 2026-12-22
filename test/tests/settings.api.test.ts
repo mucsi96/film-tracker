@@ -23,30 +23,9 @@ async function saved(): Promise<unknown> {
   return (await call("GET")).json();
 }
 
-// The Settings page shows these once it has its Learn Language section; until
-// then the API is the only way in.
+// The Settings page's Learn Language section shows the saved choice and saves
+// changes (settings.ui.test.ts); what it never sends is tested here.
 describe("Learn Language settings", () => {
-  test("are the defaults before anything is saved", async () => {
-    const response = await call("GET");
-
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ sourceGroupIds: [], cardType: "VOCABULARY" });
-  });
-
-  test("read back what was saved", async () => {
-    const response = await call("PUT", { sourceGroupIds: ["german", "swiss"], cardType: "SPEECH" });
-
-    expect(response.status).toBe(204);
-    expect(await saved()).toEqual({ sourceGroupIds: ["german", "swiss"], cardType: "SPEECH" });
-  });
-
-  test("replace the earlier choice", async () => {
-    await setLearnLanguageSettings({ sourceGroupIds: ["german", "swiss"], cardType: "SPEECH" });
-
-    expect((await call("PUT", { sourceGroupIds: [], cardType: "VOCABULARY" })).status).toBe(204);
-    expect(await saved()).toEqual({ sourceGroupIds: [], cardType: "VOCABULARY" });
-  });
-
   test("Invalid settings are rejected", async () => {
     await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
 
@@ -73,5 +52,17 @@ describe("Learn Language settings", () => {
       (await call("PUT", { sourceGroupIds: ["german"], cardType: "VOCABULARY" }, "Bearer valid-key")).status,
     ).toBe(401);
     expect(await saved()).toEqual({ sourceGroupIds: [], cardType: "VOCABULARY" });
+  });
+});
+
+describe("Learn Language word sources", () => {
+  test("Request with an extension key is rejected", async () => {
+    await createExtensionKey({ name: "Windows Chrome", key: "valid-key", createdAt: "2026-12-10T09:30:00Z" });
+
+    const response = await fetch(`${api}/learn-language/word-sources`, {
+      headers: { authorization: "Bearer valid-key" },
+    });
+
+    expect(response.status).toBe(401);
   });
 });

@@ -198,6 +198,14 @@ export async function setLearnLanguageSettings({ sourceGroupIds, cardType }: Lea
   );
 }
 
+/** The saved Learn Language settings; `null` before the owner saves any. */
+export async function getLearnLanguageSettings(): Promise<LearnLanguageSettings | null> {
+  const { rows } = await pool.query<LearnLanguageSettings>(
+    `SELECT source_group_ids AS "sourceGroupIds", card_type AS "cardType" FROM film_tracker.learn_language_settings`,
+  );
+  return rows[0] ?? null;
+}
+
 /** Inserts a genre linked to no film, as one left behind by a re-capture. */
 export async function createGenre(name: string): Promise<void> {
   await pool.query("INSERT INTO film_tracker.genres (name) VALUES ($1)", [name]);

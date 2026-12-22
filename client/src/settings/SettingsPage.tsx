@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { NavLink } from "@/components/nav-link"
 import { ExtensionKeysPage } from "@/extension-keys/ExtensionKeysPage"
+import { LearnLanguageSection } from "./LearnLanguageSection"
 
 /** One per address under /settings, in navigation order. The first opens for /settings. */
 export const settingsSections: {
@@ -8,6 +9,11 @@ export const settingsSections: {
   title: string
   render: () => ReactNode
 }[] = [
+  {
+    path: "/settings/learn-language",
+    title: "Learn Language",
+    render: () => <LearnLanguageSection />,
+  },
   {
     path: "/settings/extension-keys",
     title: "Extension keys",
