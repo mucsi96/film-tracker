@@ -17,21 +17,23 @@ function today(): string {
 }
 
 test.describe("extension keys page", () => {
-  test("is reached from the header", async ({ page }) => {
+  test("is reached through the profile menu", async ({ page }) => {
     await page.goto("/");
 
-    await page.getByRole("navigation").getByRole("link", { name: "Extension keys" }).click();
+    await page.getByRole("button", { name: "Profile menu" }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await page.getByRole("navigation", { name: "Settings navigation" }).getByRole("link", { name: "Extension keys" }).click();
 
     await expect(page.getByRole("heading", { name: "Extension keys", level: 1 })).toBeVisible();
-    await expect(page).toHaveURL("/extension-keys");
+    await expect(page).toHaveURL("/settings/extension-keys");
 
-    await page.getByRole("navigation").getByRole("link", { name: "Films" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Films" }).click();
 
     await expect(page.getByRole("heading", { name: "Films", level: 1 })).toBeVisible();
   });
 
   test("shows that there are no keys yet", async ({ page }) => {
-    await page.goto("/extension-keys");
+    await page.goto("/settings/extension-keys");
 
     await expect(page.getByRole("heading", { name: "No extension keys yet" })).toBeVisible();
   });
@@ -45,7 +47,7 @@ test.describe("extension keys page", () => {
     });
     await createExtensionKey({ name: "Windows Chrome", key: "desktop-key", createdAt: "2026-12-10T09:30:00Z" });
 
-    await page.goto("/extension-keys");
+    await page.goto("/settings/extension-keys");
 
     await expect
       .poll(() => tableData(keyTable(page)))
@@ -59,7 +61,7 @@ test.describe("extension keys page", () => {
 test.describe("creating a key", () => {
   test("shows the new key once, with a copy action", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-    await page.goto("/extension-keys");
+    await page.goto("/settings/extension-keys");
 
     await nameField(page).fill("Windows Chrome");
     await createButton(page).click();
@@ -96,7 +98,7 @@ test.describe("creating a key", () => {
   });
 
   test("requires a name", async ({ page }) => {
-    await page.goto("/extension-keys");
+    await page.goto("/settings/extension-keys");
 
     await nameField(page).fill("   ");
     await createButton(page).click();
@@ -115,7 +117,7 @@ test.describe("creating a key", () => {
 
 test.describe("using and revoking a key", () => {
   test("a new key works for the extension, shows its last use and stops working once revoked", async ({ page }) => {
-    await page.goto("/extension-keys");
+    await page.goto("/settings/extension-keys");
     await nameField(page).fill("Windows Chrome");
     await createButton(page).click();
     const key = await keyField(page).inputValue();
@@ -139,7 +141,7 @@ test.describe("using and revoking a key", () => {
   test("asks before revoking, and keeps the key when cancelled", async ({ page }) => {
     await createExtensionKey({ name: "Windows Chrome", key: "desktop-key", createdAt: "2026-12-10T09:30:00Z" });
     await createExtensionKey({ name: "Laptop", key: "laptop-key", createdAt: "2026-11-02T08:00:00Z" });
-    await page.goto("/extension-keys");
+    await page.goto("/settings/extension-keys");
 
     await page.getByRole("row", { name: /Laptop/ }).getByRole("button", { name: "Revoke" }).click();
     const confirmation = page.getByRole("alertdialog", { name: "Revoke Laptop?" });

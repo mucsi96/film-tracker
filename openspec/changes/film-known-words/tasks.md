@@ -94,7 +94,7 @@
   response" (with `german` and `swiss` chosen, also checking that the mock received
   `groupId=german&groupId=swiss&cardType=VOCABULARY`), "Learn Language fails", "No source group
   chosen" (the mock received no request) and a film without lemmas carrying `null` counts.
-- [ ] 3.5 Profile menu and Settings page, without the Learn Language section yet. Add the avatar, the
+- [x] 3.5 Profile menu and Settings page, without the Learn Language section yet. Add the avatar, the
   profile menu with the name and "Settings", and `/settings` with its settings navigation (see
   design.md), holding only "Extension keys" at `/settings/extension-keys` for now. `/settings` and
   `/extension-keys` replace the history entry with `/settings/extension-keys`. Drop "Extension keys"
