@@ -52,7 +52,7 @@
   Service and container have only port 8080, that the HTTPRoute matches `/api`, and that the probes
   use port 8080. The pull request is opened in k8s-helm-charts. A Film Tracker pull request then only
   ticks this box and links it.
-- [ ] 3.2 Learn Language internal endpoint, in the `~/learn-language` repository and following its
+- [x] 3.2 Learn Language internal endpoint, in the `~/learn-language` repository and following its
   AGENTS.md and OpenSpec workflow. Drop `server.servlet.context-path` and `management.server.port`,
   remove `basePath` from `scripts/deploy.sh`, deploy with the 3.1 chart version, and prefix the
   controller package with `/api` through `addPathPrefix`. Move the security matchers and `MutationOriginFilter` paths under `/api`. Add
