@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
+import { resetLearnLanguage } from "./learn-language.ts";
 import { resetRtl } from "./rtl.ts";
 import { resetTmdb } from "./tmdb.ts";
 import { pod } from "./pod.ts";
@@ -49,6 +50,7 @@ export type FilmFixture = {
 export async function resetState(): Promise<void> {
   await resetRtl();
   await resetTmdb();
+  await resetLearnLanguage();
 
   // Reference data is kept: the API stores the word frequency list only at startup.
   const { rows } = await pool.query<{ table_name: string }>(
@@ -183,6 +185,17 @@ async function writePosterFile(programId: number, bytes: Buffer): Promise<string
   await mkdir(`${storageDirectory}/posters`, { recursive: true });
   await writeFile(`${storageDirectory}/${path}`, bytes);
   return path;
+}
+
+export type LearnLanguageSettings = { sourceGroupIds: string[]; cardType: string };
+
+/** Stores the Learn Language source groups and card type as if the owner had chosen them in Settings. */
+export async function setLearnLanguageSettings({ sourceGroupIds, cardType }: LearnLanguageSettings): Promise<void> {
+  await pool.query(
+    `INSERT INTO film_tracker.learn_language_settings (source_group_ids, card_type) VALUES ($1, $2)
+     ON CONFLICT (id) DO UPDATE SET source_group_ids = excluded.source_group_ids, card_type = excluded.card_type`,
+    [sourceGroupIds, cardType],
+  );
 }
 
 /** Inserts a genre linked to no film, as one left behind by a re-capture. */

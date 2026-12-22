@@ -33,6 +33,7 @@ export const pod = {
   oidcUrl: required(env, "OIDC_URL"),
   rtlUrl: required(env, "RTL_URL"),
   tmdbUrl: required(env, "TMDB_URL"),
+  learnLanguageUrl: required(env, "LEARN_LANGUAGE_URL"),
 };
 
 /** `podman kube play` names each container `<pod>-<container>`. */

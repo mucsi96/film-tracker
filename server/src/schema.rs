@@ -79,6 +79,14 @@ pub mod film_tracker {
     }
 
     diesel::table! {
+        film_tracker.learn_language_settings (id) {
+            id -> Bool,
+            source_group_ids -> Array<Nullable<Text>>,
+            card_type -> Text,
+        }
+    }
+
+    diesel::table! {
         film_tracker.word_forms (form) {
             form -> Text,
             rank -> Int4,
@@ -108,6 +116,7 @@ pub mod film_tracker {
         film_sentences,
         films,
         genres,
+        learn_language_settings,
         word_forms,
         word_frequencies,
     );

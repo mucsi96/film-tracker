@@ -74,7 +74,7 @@
   then Swiss German with all four card types, and that `/api/internal/word-sources` answers 404. The
   pull request is opened in Learn Language. A Film Tracker pull request then only ticks this box and
   links it.
-- [ ] 3.4 Learn Language settings and the known word count in the list API. Add the required setting
+- [x] 3.4 Learn Language settings and the known word count in the list API. Add the required setting
   `LEARN_LANGUAGE_URL` (environment in both `config.rs` paths, like `NLP_URL`). A migration adds
   `film_tracker.learn_language_settings` (see design.md) and regenerates `schema.rs`. Add
   `GET` and `PUT /api/settings/learn-language` behind `ReadFilms`, with the defaults without a row and

@@ -17,11 +17,13 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth::ReadFilms;
-use crate::db::DbConn;
+use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract::{Path, Query};
 use crate::language_level::Cefr;
+use crate::learn_language::LearnLanguage;
 use crate::posters::{self, Posters};
+use crate::settings::{self, LearnLanguageSettings};
 
 use store::Film;
 
@@ -65,6 +67,8 @@ struct ListQuery {
 
 async fn list(
     _: ReadFilms,
+    State(learn_language): State<LearnLanguage>,
+    State(pool): State<DbPool>,
     DbConn(mut conn): DbConn,
     Query(ListQuery {
         q,
@@ -82,7 +86,19 @@ async fn list(
         from,
         to,
     };
-    let films = store::list(&mut conn, &filter, sort).await?;
+    let LearnLanguageSettings {
+        source_group_ids,
+        card_type,
+    } = settings::learn_language(&mut conn).await?;
+    // Learn Language is asked without a connection checked out, so a slow
+    // answer does not hold one from the pool. Without a group nothing counts.
+    drop(conn);
+    let known_lemmas = match source_group_ids.as_slice() {
+        [] => None,
+        ids => learn_language.known_lemmas(ids, &card_type).await,
+    };
+    let mut conn = pool.get_owned().await?;
+    let films = store::list(&mut conn, &filter, sort, known_lemmas.as_deref()).await?;
     Ok(Json(films))
 }
 
