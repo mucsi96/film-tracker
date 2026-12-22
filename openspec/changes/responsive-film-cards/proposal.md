@@ -66,7 +66,8 @@ None.
   - `films/mod.rs` swaps the words endpoint for unknown words and drops the `level` parameter.
   - A forward-only migration drops `films.vocabulary_95`, `films.vocabulary_98` and their check
     constraint.
-  - `word_frequencies` and `word_forms` stay.
+  - `word_frequencies` and `word_forms` stay, but lose their unused `rank` columns, and the loader
+    stops parsing ranks.
 - **API:**
   - `GET /api/films` loses `cefrLevel`, `vocabulary95`, `vocabulary98`, the `level` parameter and the
     `easiest`/`hardest` sorts.

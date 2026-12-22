@@ -31,14 +31,14 @@ See proposal.md for why. The current state that shapes the approach:
 - One mobile-first layout per screen, built with Tailwind breakpoints and container queries. No
   separate phone and desktop component trees.
 - Remove the scoring code and data completely, while keeping the frequency list as the word filter.
+- Drop `word_frequencies.rank` and `word_forms.rank`. Nothing reads them once scoring is gone, so the
+  frequency list shrinks to what the word filter needs: the listed lemmas and word forms.
 - Each step ships on its own without a broken deploy (see the migration plan).
 
 **Non-Goals:**
 
 - Ranking unknown words for learning (a later change).
 - Changing the Chrome extension, the capture payload or the NLP service.
-- Dropping `word_frequencies.rank` / `word_forms.rank`. They are unused after this change, but
-  removing them gains nothing and would mean changing the loader.
 - Infinite scrolling, pagination or virtualization. The list stays a single fetch.
 
 ## Decisions
@@ -111,14 +111,29 @@ columns the query already selects (wrapped in a sub-select, or repeating the exp
 
 ### Word filter replaces scoring
 
-`language_level.rs` becomes `frequency_list.rs`. It keeps `load` and the parsing (unchanged, ranks
-included), plus one public function, `counted_lemmas(conn, &[Word]) -> Vec<(lemma, occurrences)>`. A
-word counts when `word_frequencies` has its lemma or `word_forms` has its form: two `= ANY($1)` lookups,
-as today. `Coverage`, `Score`, `Cefr`, `cefr_level` and the `coverage` math are deleted, along with
+`language_level.rs` becomes `frequency_list.rs`. It keeps `load` and one public function,
+`counted_lemmas(conn, &[Word]) -> Vec<(lemma, occurrences)>`. A word counts when `word_frequencies` has
+its lemma or `word_forms` has its form: two `= ANY($1)` lookups that select only the matched words, not
+their ranks. `Coverage`, `Score`, `Cefr`, `cefr_level` and the `coverage` math are deleted, along with
 their unit tests.
 
-- **Why:** this keeps the stored lemmas identical to today's, so known shares don't move. The only
-  difference: today a word counts when either lookup finds a rank, which is the same membership test.
+- **Why:** this keeps the stored lemmas identical to today's, so known shares don't move. Today a word
+  counts when either lookup finds a rank, which is the same membership test.
+
+### Ranks are dropped from the frequency list
+
+A forward-only migration drops `word_frequencies.rank` and `word_forms.rank`, leaving each table a
+single primary-key column. In the same step, the loader stops reading ranks: `parse` keeps the lemma
+and form columns of the wordhoard CSV, and `keep_best` gives way to de-duplicating the lowercased words.
+The pinned release, its checksum check and the "store what is missing" rule stay as they are.
+
+- **Order:** the lookups stop selecting ranks one step before the columns go (2.2, then 2.3). So an
+  old pod never queries a dropped column during a rolling deploy.
+- **Loading during a deploy:** an old pod still *writes* ranks when it loads the list, but it only
+  loads into empty tables. On any database that has started before, the tables are already filled, so
+  old pods insert nothing.
+- **Alternative:** keep the columns. That was rejected: unused `NOT NULL` data and parsing code would
+  outlive the feature they served.
 
 ### Unknown words endpoint
 
@@ -168,7 +183,11 @@ skills `.gitignore` block. It also gets a row in AGENTS.md's table (UI / design)
 
 - **Rolling deploy vs. dropping columns:** an old pod still selecting `vocabulary_95` fails once the
   column is gone. → Stop reading and writing the columns in one release and drop them in a later one
-  (separate checkboxes). Drop the check constraint with the columns.
+  (separate checkboxes). Drop the check constraint with the columns. The rank columns follow the same
+  rule.
+- **A fresh database during a rolling deploy:** an old pod loading the list into empty tables after
+  the rank columns are gone would fail its insert. → This only happens on a brand-new database (the
+  test pod starts from one image at a time), and the pod restarts on the new image. Accepted.
 - **Scores are lost for good:** they can't be rebuilt without re-scoring code. → Accepted: the feature
   is being removed, and lemmas (the input) are kept.
 - **A known-share sort asks Learn Language on every list request:** same as today's counts, no new
@@ -185,9 +204,10 @@ skills `.gitignore` block. It also gets a row in AGENTS.md's table (UI / design)
 
 1. The client stops showing and sending the level (old API still answers).
 2. The API stops scoring, drops the level fields, parameter and sorts, and swaps the endpoints in their
-   own steps. Columns stay but are no longer written.
-3. A later release ships the migration that drops `films.vocabulary_95`, `films.vocabulary_98` and
-   `films_vocabulary_check`.
+   own steps. Columns stay but are no longer written. The word filter stops reading ranks.
+3. A later release ships the migration that drops `films.vocabulary_95`, `films.vocabulary_98`,
+   `films_vocabulary_check`, `word_frequencies.rank` and `word_forms.rank`, together with the loader
+   that no longer parses ranks.
 
 **Rollback:** before step 3, redeploying the previous image works (columns are nullable and unused).
 After step 3, roll forward only.

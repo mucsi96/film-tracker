@@ -8,8 +8,14 @@
 ## 2. Drop the language level
 
 - [ ] 2.1 Client: remove the Language level column, the level filter, the Easiest/Hardest sorts and the `level` URL parameter. Addresses with `sort=easiest|hardest` or `level=…` show the default list. Remove `cefrLevels` and the score fields from the client `Film` type. Update `films.ui.test.ts` (remove the level and difficulty tests, and add "Address from before the language level was removed"). Verify that the UI tests pass against the unchanged API.
-- [ ] 2.2 Server: replace scoring with the word filter. `language_level.rs` becomes `frequency_list.rs`, keeping `load` and `counted_lemmas` (design: Word filter replaces scoring). Captures store the same lemmas and no longer write scores. The list response drops `cefrLevel`, `vocabulary95` and `vocabulary98`. The list API no longer reads `level` and rejects `easiest`/`hardest`. `test/db.ts` fixtures lose the score fields. Verify that the `film-words` counting scenarios pass in `film-capture.api.test.ts`, that "Removed difficulty sort" passes in `films.api.test.ts`, and that `cargo test` and both test suites pass.
-- [ ] 2.3 Add a forward-only migration dropping `films.vocabulary_95`, `films.vocabulary_98` and `films_vocabulary_check`, and regenerate `schema.rs`. Verify that the migration runs on the test pod's database, that a film captured earlier keeps its lemmas, and that both test suites pass. It must ship in a release after 2.2 (design: Migration Plan).
+- [ ] 2.2 Server: replace scoring with the word filter. `language_level.rs` becomes `frequency_list.rs`, keeping `load` and `counted_lemmas`, whose lookups no longer select ranks (design: Word filter replaces scoring). Captures store the same lemmas and no longer write scores. The list response drops `cefrLevel`, `vocabulary95` and `vocabulary98`. The list API no longer reads `level` and rejects `easiest`/`hardest`. `test/db.ts` fixtures lose the score fields. Verify that the `film-words` counting scenarios pass in `film-capture.api.test.ts`, that "Removed difficulty sort" passes in `films.api.test.ts`, and that `cargo test` and both test suites pass.
+- [ ] 2.3 Add a forward-only migration dropping `films.vocabulary_95`, `films.vocabulary_98`, `films_vocabulary_check`, `word_frequencies.rank` and `word_forms.rank`, and regenerate `schema.rs`. Make the frequency-list loader stop parsing and storing ranks (design: Ranks are dropped from the frequency list). Verify that:
+  - the migration runs on the test pod's database
+  - a film captured earlier keeps its lemmas
+  - a first start on an empty database still stores 66,820 lemmas and 135,690 word forms
+  - `cargo test` and both test suites pass
+
+  It must ship in a release after 2.2 (design: Migration Plan).
 
 ## 3. Film cards and sorting
 
