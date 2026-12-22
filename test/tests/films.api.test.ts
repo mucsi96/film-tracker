@@ -2,7 +2,8 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { beforeAll, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { jpegBytes } from "../capture.ts";
-import { createExtensionKey, createFilm } from "../db.ts";
+import { createExtensionKey, createFilm, setLearnLanguageSettings } from "../db.ts";
+import { lastKnownLemmasQuery, makeLearnLanguageFail, setKnownLemmas } from "../learn-language.ts";
 import { pod } from "../pod.ts";
 
 const api = `${pod.baseUrl}/api`;
@@ -43,6 +44,59 @@ describe("film list", () => {
     const [film] = await (await get("/films")).json();
 
     expect(film).toMatchObject({ vocabulary95: 3900, vocabulary98: 12000, cefrLevel: "B1" });
+  });
+
+  test("Counts in the list response", async () => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german", "swiss"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["ich", "gehen", "haus", "sich freuen"]);
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      rtlUrl: "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002",
+      lemmas: { ich: 300, gehen: 20, haus: 2, königreich: 1 },
+    });
+
+    const [film] = await (await get("/films")).json();
+
+    expect(film).toMatchObject({
+      rtlUrl: "https://plus.rtl.de/video-tv/filme/dune-p_1001",
+      wordCount: 4,
+      knownWordCount: 3,
+    });
+    expect(await lastKnownLemmasQuery()).toBe("groupId=german&groupId=swiss&cardType=VOCABULARY");
+  });
+
+  test("Learn Language fails", async () => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["ich"]);
+    await makeLearnLanguageFail();
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { ich: 300, gehen: 20 } });
+
+    const response = await get("/films");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject([{ title: "Dune", wordCount: 2, knownWordCount: null }]);
+  });
+
+  test("No source group chosen", async () => {
+    await setKnownLemmas(["ich"]);
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { ich: 300, gehen: 20 } });
+
+    const [film] = await (await get("/films")).json();
+
+    expect(film).toMatchObject({ wordCount: 2, knownWordCount: null });
+    expect(await lastKnownLemmasQuery()).toBeNull();
+  });
+
+  test("carries no word counts for a film without lemmas", async () => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["ich"]);
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+
+    const [film] = await (await get("/films")).json();
+
+    expect(film).toMatchObject({ wordCount: null, knownWordCount: null });
   });
 
   // The UI offers only the sorts the server knows.

@@ -114,6 +114,9 @@ spec:
           value: http://localhost:8155
         - name: TMDB_API_KEY
           value: test-tmdb-key
+        # The mock-learn-language container below.
+        - name: LEARN_LANGUAGE_URL
+          value: http://localhost:8156/
       # In rootless Podman the container's root is the host user, so the server
       # can write to test/storage and resetState can empty what it wrote.
       # Production runs it as 65532 on a volume owned by 65532.
@@ -187,6 +190,26 @@ spec:
             - node
             - -e
             - "fetch('http://127.0.0.1:8155/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+        initialDelaySeconds: 2
+        periodSeconds: 2
+        failureThreshold: 10
+
+    # Learn Language's internal known-lemmas endpoint, which the server calls
+    # for the known word counts. The port is published so the tests can set
+    # the known lemmas, make it fail and read the last request.
+    - name: mock-learn-language
+      image: localhost/film-tracker-mock-learn-language:test
+      ports:
+        - containerPort: 8156
+      env:
+        - name: PORT
+          value: "8156"
+      livenessProbe:
+        exec:
+          command:
+            - node
+            - -e
+            - "fetch('http://127.0.0.1:8156/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
         initialDelaySeconds: 2
         periodSeconds: 2
         failureThreshold: 10

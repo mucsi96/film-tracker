@@ -161,6 +161,30 @@ jobs:
           path: /tmp/mock-tmdb-image.tar
           retention-days: 1
 
+  build-mock-learn-language-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ${{ github.workflow }}-build-mock-learn-language-image-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build mock Learn Language image
+        uses: docker/build-push-action@v7
+        with:
+          context: test/mock_learn_language
+          tags: localhost/film-tracker-mock-learn-language:test
+          outputs: type=docker,dest=/tmp/mock-learn-language-image.tar
+          cache-from: type=gha,scope=mock-learn-language
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=mock-learn-language' || '' }}
+      - name: Upload mock Learn Language image
+        uses: actions/upload-artifact@v7
+        with:
+          name: mock-learn-language-image
+          path: /tmp/mock-learn-language-image.tar
+          retention-days: 1
+
   build-client:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -224,7 +248,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-test-e2e-${{ github.ref }}
       cancel-in-progress: true
-    needs: [check-server, check-nlp, build-server-image, build-nlp-image, build-mock-rtl-image, build-mock-tmdb-image, build-client, build-extension]
+    needs: [check-server, check-nlp, build-server-image, build-nlp-image, build-mock-rtl-image, build-mock-tmdb-image, build-mock-learn-language-image, build-client, build-extension]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

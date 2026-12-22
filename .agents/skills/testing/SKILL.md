@@ -13,7 +13,7 @@ images, PostgreSQL and the built client behind Traefik. Each checkout (worktree)
 `film-tracker-test-<checkout>`, on host ports Podman picks, so checkouts and other apps' test pods run
 side by side. `pod_up.sh` writes the pod's addresses to `test/.pod.env`, and the suite finds the pod
 through `test/pod.ts`. Only systems we don't own are mocked:
-OIDC, TMDB and RTL+. CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
+OIDC, TMDB, RTL+ and Learn Language. CI runs the same pod in its `test-e2e` job. `ui` tests run in Playwright Test,
 and `api` tests run in Vitest in Node.
 
 ```
@@ -71,9 +71,10 @@ test/
   pod.ts                 # the pod's addresses from .pod.env (`pod.baseUrl`, `pod.dbPort`, ...), pausing a container
   rtl.ts                 # the RTL+ mock: its address for an RTL+ URL, reset, the requests it saw
   tmdb.ts                # the TMDB mock: reset, failing, answering late, a changed cast
+  learn-language.ts      # the Learn Language mock: reset, known lemmas, failing, the last query it saw
   tests/<feature>.ui.test.ts   # one file per feature or page
   tests/<feature>.api.test.ts  # only what no UI can reach (see "API tests")
-  test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/ (mock_rtl/, mock_tmdb/)
+  test-pod.yaml  traefik.yaml  traefik-routes.yaml  mock_<system>/ (mock_rtl/, mock_tmdb/, mock_learn_language/)
 ```
 
 `npm test` runs `test:api` (`vitest run`), then `test:ui` (`playwright test`). Both share the pod's
@@ -101,13 +102,13 @@ database, so they never run at the same time.
   `authorization` header.
 - **Ports and addresses.** `scripts/pod_up.sh` renders `test/test-pod.yaml` with this checkout's pod
   name into `test/.pod.yaml` (gitignored) and plays it with `--publish 127.0.0.1::<containerPort>`
-  for Traefik (80), PostgreSQL (5432) and the mocks (8153, 8154, 8155). Podman picks a free host
+  for Traefik (80), PostgreSQL (5432) and the mocks (8153, 8154, 8155, 8156). Podman picks a free host
   port for each, bound to `127.0.0.1` only; the yaml has no `hostPort`. Inside the pod every
   container keeps its fixed port. PostgreSQL and the mocks are published only for the test helpers.
   `pod_up.sh` reads the chosen ports with `podman port` and writes `test/.pod.env` (gitignored):
   `POD_NAME`, `BASE_URL` (Traefik, the only entry point to the app), `DB_PORT`, `OIDC_URL`,
-  `RTL_URL` and `TMDB_URL`. `test/pod.ts` reads the file and exports `pod.name`, `pod.baseUrl`,
-  `pod.dbPort`, `pod.oidcUrl`, `pod.rtlUrl` and `pod.tmdbUrl`. Every helper and test builds its URLs
+  `RTL_URL`, `TMDB_URL` and `LEARN_LANGUAGE_URL`. `test/pod.ts` reads the file and exports `pod.name`,
+  `pod.baseUrl`, `pod.dbPort`, `pod.oidcUrl`, `pod.rtlUrl`, `pod.tmdbUrl` and `pod.learnLanguageUrl`. Every helper and test builds its URLs
   from these; never write a port or the pod name into test code. The addresses change on every
   `pod_up.sh`, which prints the app's URL. Without the file the suite fails with "Start the test
   pod with scripts/pod_up.sh". `scripts/pod_down.sh` takes down only this checkout's pod
@@ -138,7 +139,7 @@ database, so they never run at the same time.
   which retries until the list settles, instead of checking cells one by one or waiting for a cell
   to disappear first. A function polled this way must not throw, because `expect.poll` fails at once
   on an exception instead of retrying.
-- **External systems** are mock containers (`mock_tmdb/`, `mock_rtl/`). Each has `POST /reset` and
+- **External systems** are mock containers (`mock_tmdb/`, `mock_rtl/`, `mock_learn_language/`). Each has `POST /reset` and
   control endpoints that switch it into a scenario, such as `POST /test-failure` or a slow answer.
   When the outgoing request itself is the behavior, the mock records requests, and a helper reads
   them back. Answers are synthetic, written in the shape of real responses. Don't copy a third

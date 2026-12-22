@@ -4,6 +4,7 @@ use tower_sec_fetch::SecFetchLayer;
 
 use crate::auth::Auth;
 use crate::db::DbPool;
+use crate::learn_language::LearnLanguage;
 use crate::nlp::Nlp;
 use crate::posters::Posters;
 use crate::storage::Storage;
@@ -18,9 +19,11 @@ mod extract;
 mod films;
 mod health;
 pub mod language_level;
+pub mod learn_language;
 pub mod nlp;
 pub mod posters;
 pub mod schema;
+mod settings;
 pub mod storage;
 pub mod tmdb;
 
@@ -31,6 +34,7 @@ pub struct AppState {
     pub auth: Auth,
     pub storage: Storage,
     pub nlp: Nlp,
+    pub learn_language: LearnLanguage,
     pub posters: Posters,
     pub tmdb: Tmdb,
 }
@@ -45,6 +49,7 @@ pub fn app(state: AppState) -> Router {
     let api = Router::new()
         .merge(films::routes())
         .merge(extension_keys::routes())
+        .merge(settings::routes())
         .layer(SecFetchLayer::default().allowing([films::CAPTURE_PATH]));
     Router::new()
         .merge(health::routes())

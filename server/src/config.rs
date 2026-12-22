@@ -21,6 +21,9 @@ pub struct Config {
     pub nlp_url: Url,
     /// TMDB's API address, so the test pod can point the server at a mock.
     pub tmdb_base_url: Url,
+    /// Learn Language's in-cluster base URL, ending in `/`. An environment
+    /// variable in every environment, like `nlp_url`.
+    pub learn_language_url: Url,
     /// TMDB's v3 API key. It never leaves the server.
     pub tmdb_api_key: String,
 }
@@ -67,6 +70,7 @@ impl Config {
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
             nlp_url: http_url("NLP_URL")?,
             tmdb_base_url: http_url("TMDB_BASE_URL")?,
+            learn_language_url: http_url("LEARN_LANGUAGE_URL")?,
             tmdb_api_key: required("TMDB_API_KEY")?,
         })
     }
@@ -89,6 +93,7 @@ impl Config {
             storage_directory: required("STORAGE_DIRECTORY")?.into(),
             nlp_url: http_url("NLP_URL")?,
             tmdb_base_url: http_url("TMDB_BASE_URL")?,
+            learn_language_url: http_url("LEARN_LANGUAGE_URL")?,
             tmdb_api_key: secret(&client, "tmdb-api-key").await?,
         })
     }
