@@ -77,7 +77,6 @@ test.describe("capturing from the extension", () => {
           "2024 · 3 min",
           "Romantik, Drama",
           "Choose Learn Language source groups in Settings",
-          "Download words",
         ],
       ]);
     const details = await openFilmDetails(page, "Der Wintergarten");
@@ -149,7 +148,6 @@ test.describe("capturing from the extension", () => {
             "2024 · 3 min",
             "Drama, Musik",
             "Choose Learn Language source groups in Settings",
-            "Download words",
           ],
         ]);
       const details = await openFilmDetails(page, "Der Wintergarten (Neufassung)");

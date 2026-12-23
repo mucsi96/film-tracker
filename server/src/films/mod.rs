@@ -1,6 +1,6 @@
 //! The film catalog: captures from the extension, the film list with search,
 //! sort and filters, the genres it can be filtered by, the posters and each
-//! film's word list. Subtitle sentences never leave this module.
+//! film's unknown words. Subtitle sentences never leave this module.
 
 mod capture;
 mod store;
@@ -29,7 +29,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/films", get(list))
         .route("/films/{id}/poster", get(poster))
-        .route("/films/{id}/words.csv", get(words))
+        .route("/films/{id}/unknown-words.csv", get(unknown_words))
         .route("/genres", get(genres))
         .route(
             CAPTURE_PATH,
@@ -88,7 +88,13 @@ async fn list(
     drop(conn);
     let known_lemmas = match source_group_ids.as_slice() {
         [] => None,
-        ids => learn_language.known_lemmas(ids, &card_type).await,
+        ids => learn_language
+            .known_lemmas(ids, &card_type)
+            .await
+            .inspect_err(
+                |error| tracing::warn!(%error, "Learn Language's known lemmas are unavailable"),
+            )
+            .ok(),
     };
     let mut conn = pool.get_owned().await?;
     let films = store::list(&mut conn, &filter, sort, known_lemmas.as_deref()).await?;
@@ -127,15 +133,35 @@ async fn poster(
     ))
 }
 
-/// A film's counted lemmas as a CSV attachment named after the film.
-async fn words(
+/// The film's counted lemmas Learn Language does not know, as a CSV
+/// attachment named after the film. They need a chosen source group.
+async fn unknown_words(
     _: ReadFilms,
+    State(learn_language): State<LearnLanguage>,
+    State(pool): State<DbPool>,
     DbConn(mut conn): DbConn,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, AppError> {
-    let (title, lemmas) = store::words(&mut conn, id)
+    let title = store::title(&mut conn, id)
         .await?
         .ok_or(AppError::NotFound)?;
+    let LearnLanguageSettings {
+        source_group_ids,
+        card_type,
+    } = settings::learn_language(&mut conn).await?;
+    if source_group_ids.is_empty() {
+        return Err(AppError::Conflict(
+            "Choose Learn Language source groups in Settings",
+        ));
+    }
+    // As in `list`, no connection is held while Learn Language answers.
+    drop(conn);
+    let known_lemmas = learn_language
+        .known_lemmas(&source_group_ids, &card_type)
+        .await
+        .map_err(AppError::unavailable)?;
+    let mut conn = pool.get_owned().await?;
+    let lemmas = store::unknown_words(&mut conn, id, &known_lemmas).await?;
     Ok((
         [
             (
@@ -178,12 +204,13 @@ const FILENAME_CHARS: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'|')
     .remove(b'~');
 
-/// Names the download `<title>.csv` (RFC 6266), with `words.csv` for clients
-/// that cannot read `filename*`.
+/// Names the download `<title> - unknown words.csv` (RFC 6266), with
+/// `unknown-words.csv` for clients that cannot read `filename*`.
 fn attachment(title: &str) -> HeaderValue {
-    let filename = utf8_percent_encode(&format!("{title}.csv"), FILENAME_CHARS).to_string();
+    let filename =
+        utf8_percent_encode(&format!("{title} - unknown words.csv"), FILENAME_CHARS).to_string();
     HeaderValue::try_from(format!(
-        "attachment; filename=\"words.csv\"; filename*=UTF-8''{filename}"
+        "attachment; filename=\"unknown-words.csv\"; filename*=UTF-8''{filename}"
     ))
     .expect("a percent-encoded file name is a valid header value")
 }
