@@ -38,14 +38,6 @@ describe("film list", () => {
     expect(body).not.toContain("Angst");
   });
 
-  test("carries each film's language level scores and CEFR level", async () => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 3900, vocabulary98: 12000 });
-
-    const [film] = await (await get("/films")).json();
-
-    expect(film).toMatchObject({ vocabulary95: 3900, vocabulary98: 12000, cefrLevel: "B1" });
-  });
-
   test("Counts in the list response", async () => {
     await setLearnLanguageSettings({ sourceGroupIds: ["german", "swiss"], cardType: "VOCABULARY" });
     await setKnownLemmas(["ich", "gehen", "haus", "sich freuen"]);
@@ -104,9 +96,11 @@ describe("film list", () => {
     expect((await get("/films?sort=rating")).status).toBe(400);
   });
 
-  // The UI offers only the levels the server knows.
-  test("rejects an unknown level as a bad request", async () => {
-    expect((await get("/films?level=D1")).status).toBe(400);
+  // An address from before the language level was removed is read by the
+  // client, which drops the sort (films.ui.test.ts).
+  test("Removed difficulty sort", async () => {
+    expect((await get("/films?sort=easiest")).status).toBe(400);
+    expect((await get("/films?sort=hardest")).status).toBe(400);
   });
 
   // The UI's year inputs only take numbers.

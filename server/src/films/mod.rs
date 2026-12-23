@@ -11,7 +11,6 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
-use serde::de::IntoDeserializer;
 use serde::{Deserialize, Deserializer};
 use uuid::Uuid;
 
@@ -20,7 +19,6 @@ use crate::auth::ReadFilms;
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
 use crate::extract::{Path, Query};
-use crate::language_level::Cefr;
 use crate::learn_language::LearnLanguage;
 use crate::posters::{self, Posters};
 use crate::settings::{self, LearnLanguageSettings};
@@ -50,9 +48,6 @@ const CAPTURE_BODY_LIMIT: usize = 5 * 1024 * 1024;
 struct ListQuery {
     q: Option<String>,
     genre: Option<String>,
-    /// An unknown level is a bad request; a blank one means all levels.
-    #[serde(default, deserialize_with = "level")]
-    level: Option<Cefr>,
     /// The earliest year, included; a blank one means no lower bound and one
     /// that is not a whole number is a bad request.
     #[serde(default, deserialize_with = "year")]
@@ -73,7 +68,6 @@ async fn list(
     Query(ListQuery {
         q,
         genre,
-        level,
         from,
         to,
         sort,
@@ -82,7 +76,6 @@ async fn list(
     let filter = store::Filter {
         text: non_blank(q),
         genre: non_blank(genre),
-        level,
         from,
         to,
     };
@@ -200,12 +193,6 @@ fn non_blank(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
-}
-
-fn level<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Cefr>, D::Error> {
-    non_blank(Option::<String>::deserialize(deserializer)?)
-        .map(|level| Cefr::deserialize(level.into_deserializer()))
-        .transpose()
 }
 
 fn year<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i32>, D::Error> {

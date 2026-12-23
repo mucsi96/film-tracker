@@ -91,7 +91,8 @@ A word written with an attached "'s" or "’s" SHALL count as the word without i
 
 - **GIVEN** the sentence "Wie geht's?"
 - **WHEN** the film is captured
-- **THEN** the counted words are "wie" and "gehen"
+- **THEN** the counted words are "wie" and "geht"
+- **AND** "es" is not counted
 
 ### Requirement: Only words on the frequency list are counted
 
