@@ -228,9 +228,46 @@ function KeyList() {
     )
   }
 
+  function confirmRevoke(key: ExtensionKey) {
+    setRevoking(key)
+    setConfirmOpen(true)
+  }
+
+  // The same keys twice: a list of entries on a narrow screen, where four
+  // columns don't fit, and a table from md up, where they line up.
   return (
     <>
-      <Table>
+      <ul aria-label="Extension keys" className="flex flex-col gap-3 md:hidden">
+        {keys.data.map((key) => (
+          <li
+            key={key.id}
+            className="flex flex-col gap-3 rounded-xl border p-4 text-sm"
+          >
+            <p className="font-medium break-words text-strong-foreground">
+              {key.name}
+            </p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <dt className="text-muted-foreground">Created</dt>
+              <dd>
+                <DateTime value={key.createdAt} />
+              </dd>
+              <dt className="text-muted-foreground">Last used</dt>
+              <dd>
+                {key.lastUsedAt ? <DateTime value={key.lastUsedAt} /> : "Never"}
+              </dd>
+            </dl>
+            <Button
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={() => confirmRevoke(key)}
+            >
+              Revoke
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <Table className="hidden md:table">
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
@@ -257,10 +294,7 @@ function KeyList() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    setRevoking(key)
-                    setConfirmOpen(true)
-                  }}
+                  onClick={() => confirmRevoke(key)}
                 >
                   Revoke
                 </Button>
