@@ -1,44 +1,16 @@
 import { navigate, useSearch } from "@/lib/location"
 import { toSearchParams } from "./api"
 
-/** The orders the film list can be shown in. */
-export const sorts = ["captured", "newest", "oldest"] as const
+/** The orders the film list can be shown in, with their names in the sort control. */
+export const sortLabels = {
+  captured: "Recently captured",
+  newest: "Newest",
+  oldest: "Oldest",
+} as const
 
-export type Sort = (typeof sorts)[number]
+export type Sort = keyof typeof sortLabels
 
-/** The columns the list can be sorted by. */
-export type SortColumn = "year"
-
-type Direction = "ascending" | "descending"
-
-/**
- * Each sortable column's sort per direction, listed in click order: the first
- * click gives the more useful one, the second reverses it.
- */
-const columnSorts: Record<SortColumn, [Direction, Sort][]> = {
-  year: [
-    ["descending", "newest"],
-    ["ascending", "oldest"],
-  ],
-}
-
-/**
- * The sort after clicking a column's header: its first order, then the
- * reverse, then back to the default. Another column's sort starts over.
- */
-export function nextSort(column: SortColumn, current: Sort): Sort {
-  const orders = columnSorts[column].map(([, sort]) => sort)
-  const index = orders.indexOf(current)
-  return index === -1 ? orders[0] : (orders[index + 1] ?? "captured")
-}
-
-/** How a column is sorted, for `aria-sort`; `undefined` when it is not. */
-export function sortDirection(
-  column: SortColumn,
-  sort: Sort
-): Direction | undefined {
-  return columnSorts[column].find(([, columnSort]) => columnSort === sort)?.[0]
-}
+const sorts = Object.keys(sortLabels) as Sort[]
 
 /**
  * The search text, genre, year range (`from` and `to`, both included) and
