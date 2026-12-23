@@ -3,7 +3,7 @@
 ## 1. Responsive skill and app shell
 
 - [x] 1.1 Install the `responsive-design` skill with `npx skills add wshobson/agents --skill responsive-design -p -y`. Add its row to the AGENTS.md skills table (UI / design), and mention it next to shadcn/ui in the `context` of `openspec/config.yaml`. Verify that `skills-lock.json` pins it, that `npx skills install` restores it on a clean checkout, and that `openspec validate --all` still passes.
-- [ ] 1.2 Drop the header's "Films" navigation and make "Film Tracker" an app link to `/`, with a header that fits 375 px (design: Header). Add the `phone` Playwright project (`grep: /@phone/`) and a small helper that asserts no sideways scrolling. Cover "App name leads to the film list" in a UI test tagged `@phone` (the name leads back from Settings, there's no "Films" link, and the page doesn't scroll sideways at 375 px). Update the settings UI test that checked the header navigation. Verify that both Playwright projects pass.
+- [x] 1.2 Drop the header's "Films" navigation and make "Film Tracker" an app link to `/`, with a header that fits 375 px (design: Header). Add the `phone` Playwright project (`grep: /@phone/`) and a small helper that asserts no sideways scrolling. Cover "App name leads to the film list" in a UI test tagged `@phone` (the name leads back from Settings, there's no "Films" link, and the page doesn't scroll sideways at 375 px). Update the settings UI test that checked the header navigation. Verify that both Playwright projects pass.
 
 ## 2. Drop the language level
 
