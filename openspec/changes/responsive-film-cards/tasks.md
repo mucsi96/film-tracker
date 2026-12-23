@@ -33,7 +33,7 @@
 
 ## 6. Settings on narrow screens
 
-- [ ] 6.1 Fit the settings navigation and the Learn Language section to 375 px: the navigation row sits above the section and scrolls on its own if needed. Verify with a `@phone` UI test for "Learn Language on a phone".
+- [x] 6.1 Fit the settings navigation and the Learn Language section to 375 px: the navigation row sits above the section and scrolls on its own if needed. Verify with a `@phone` UI test for "Learn Language on a phone".
 - [ ] 6.2 Show each extension key as a list entry (name, created, last used, "Revoke") below 768 px, keeping the table from 768 px up. Verify with a `@phone` UI test for "Extension keys on a phone" (revoking still works there), and capture screenshots of the section at both widths.
 
 ## Workflow follow-up
