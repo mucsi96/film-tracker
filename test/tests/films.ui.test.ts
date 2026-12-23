@@ -1,11 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectNoSidewaysScrolling, listedTitles, tableData } from "../app.ts";
+import { cardGroup, cardLines, expectNoSidewaysScrolling, filmCard, filmCards, listedTitles } from "../app.ts";
 import { createFilm, createGenre, deletePosterFiles, setLearnLanguageSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { makeLearnLanguageFail, setKnownLemmas } from "../learn-language.ts";
 import { rtlImage } from "../rtl.ts";
 
-const filmTable = (page: Page) => page.getByRole("table");
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
 const genreSelect = (page: Page) => page.getByRole("combobox", { name: "Genre" });
 const fromYear = (page: Page) => page.getByRole("spinbutton", { name: "From year" });
@@ -46,65 +45,100 @@ test.describe("film list", () => {
     await page.goto("/");
 
     await expect
-      .poll(() => tableData(filmTable(page)))
+      .poll(() => cardLines(page))
       .toEqual([
-        {
-          Poster: "",
-          Title: "16 Blocks",
-          Year: "2006",
-          Genres: "Action",
-          Duration: "1 h 42 min",
-          "Known words": "No words. Capture the film again to list its words.",
-          Cast: "",
-          Description: "",
-        },
-        {
-          Poster: "",
-          Title: "Dune",
-          Year: "2021",
-          Genres: "Science Fiction, Action",
-          Duration: "2 h 35 min",
-          "Known words": "No words. Capture the film again to list its words.",
-          Cast: "Timothée Chalamet, Rebecca Ferguson",
-          Description: "Paul Atreides reist nach Arrakis.",
-        },
+        ["16 Blocks", "2006 · 1 h 42 min", "Action", "No words. Capture the film again to list its words."],
+        [
+          "Dune",
+          "2021 · 2 h 35 min",
+          "Science Fiction, Action",
+          "No words. Capture the film again to list its words.",
+          "Timothée Chalamet, Rebecca Ferguson",
+          "Paul Atreides reist nach Arrakis.",
+        ],
       ]);
   });
 
-  test("shows each film's poster, or a placeholder for a film without one", async ({ page }) => {
+  test("says that the cast lookup did not finish and that capturing the film again retries it", async ({ page }) => {
+    // Saved by a capture, but the API stopped before its cast lookup finished.
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], castLookup: "pending" });
+
+    await page.goto("/");
+
+    await expect
+      .poll(() => cardGroup(filmCard(page, "16 Blocks"), "Cast"))
+      .toBe("Cast lookup did not finish. Capture the film again to retry.");
+  });
+
+  test("explains that films are added with the browser extension when there are none", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page.getByRole("heading", { name: "No films yet" })).toBeVisible();
+    await expect(page.getByText(/added with the Film Tracker browser extension/)).toBeVisible();
+  });
+});
+
+test.describe("posters", { tag: "@phone" }, () => {
+  /** Checks that the box is as wide as the card inside its border, at least 192 px, at the 1200 × 630 ratio. */
+  async function expectPosterSize(box: Locator, card: Locator): Promise<void> {
+    const cardWidth = await card.evaluate((element) => element.clientWidth);
+    const size = await box.boundingBox();
+    expect(Math.abs((size?.width ?? 0) - cardWidth)).toBeLessThanOrEqual(1);
+    expect(size?.width).toBeGreaterThanOrEqual(192);
+    expect(Math.abs((size?.height ?? 0) - ((size?.width ?? 0) * 21) / 40)).toBeLessThanOrEqual(1);
+  }
+
+  test("Poster is shown at the larger size", async ({ page }) => {
     // Any real JPEG does; the mock RTL+ serves a 40×60 one.
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlImage(100001) });
+
+    await page.goto("/");
+
+    const dune = filmCard(page, "Dune");
+    const poster = dune.getByRole("img", { name: "Poster", exact: true });
+    await expect(poster).toHaveJSProperty("naturalWidth", 40);
+    await expect(dune.getByRole("img", { name: "No poster" })).toHaveCount(0);
+    await expectPosterSize(poster, dune);
+  });
+
+  test("Placeholder matches the poster size", async ({ page }) => {
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
 
     await page.goto("/");
 
-    const dune = page.getByRole("row", { name: /Dune/ });
-    const poster = dune.getByRole("img", { name: "Poster", exact: true });
-    await expect(poster).toHaveJSProperty("naturalWidth", 40);
-    await expect(dune.getByRole("img", { name: "No poster" })).toHaveCount(0);
-    const placeholderIcon = page.getByRole("row", { name: /16 Blocks/ }).getByRole("img", { name: "No poster" });
+    const card = filmCard(page, "16 Blocks");
+    const placeholderIcon = card.getByRole("img", { name: "No poster" });
     await expect(placeholderIcon).toBeVisible();
-
-    // 192 px wide at the key art's 1200 × 630 ratio, whatever the image's own size.
     // The placeholder's accessible image is its icon; the box around it has the size.
-    for (const box of [await poster.boundingBox(), await placeholderIcon.locator("..").boundingBox()]) {
-      expect(box?.width).toBeCloseTo(192, 0);
-      expect(Math.abs((box?.height ?? 0) - 100.8)).toBeLessThanOrEqual(1);
-    }
+    await expectPosterSize(placeholderIcon.locator(".."), card);
   });
 
-  test("keeps posters 192 px wide next to long film details", async ({ page }) => {
-    // Films as RTL+ captures them: long titles, five cast members and long
-    // descriptions, all with a poster. These columns compete for the table's
-    // width, and no placeholder holds the poster column open.
+  test("shows the placeholder when a poster cannot be loaded", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlImage(100001) });
+    await deletePosterFiles();
+
+    await page.goto("/");
+
+    const dune = filmCard(page, "Dune");
+    await expect(dune.getByRole("img", { name: "No poster" })).toBeVisible();
+    await expect(dune.getByRole("img", { name: "Poster", exact: true })).toHaveCount(0);
+  });
+});
+
+test.describe("Film list fits the screen", { tag: "@phone" }, () => {
+  /** Five films as RTL+ captures them, with long German titles, five cast members and long descriptions. */
+  async function createLongFilms(): Promise<void> {
     for (const title of [
       "The Royal Nanny - Ein königlicher Geheimauftrag",
       "Christmas Love Letter - Ein Liebesbrief zu Weihnachten",
+      "Die Weihnachtsgeschichte der Familienzusammenführung",
+      "Ein Prinz zu Weihnachten - Eine königliche Hochzeit",
+      "Liebe auf den ersten Blick - Verliebt in Kopenhagen",
     ]) {
       await createFilm({
         title,
         year: 2019,
-        genres: ["Romantik"],
+        genres: ["Romantik", "Komödie", "Familie"],
         durationSeconds: 4920,
         poster: await rtlImage(100001),
         cast: ["Ashley Newbrough", "Tilky Jones", "Chanté Bowser", "Jackie Prucha", "Ben VanderMey"],
@@ -115,44 +149,49 @@ test.describe("film list", () => {
           "sondern auch die wahre Liebe zu entdecken.",
       });
     }
+  }
 
-    await page.goto("/");
+  /** The left and top edge of each card, in the listed order. */
+  async function cardPositions(page: Page): Promise<{ x: number; y: number }[]> {
+    return Promise.all(
+      (await filmCards(page).all()).map(async (card) => {
+        const box = await card.boundingBox();
+        return { x: Math.round(box?.x ?? 0), y: Math.round(box?.y ?? 0) };
+      }),
+    );
+  }
 
-    const posters = page.getByRole("img", { name: "Poster", exact: true });
-    await expect(posters).toHaveCount(2);
-    for (const poster of await posters.all()) {
-      await expect(poster).toHaveJSProperty("naturalWidth", 40);
-      expect((await poster.boundingBox())?.width).toBeCloseTo(192, 0);
-    }
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test("Phone", async ({ page }) => {
+      await createLongFilms();
+
+      await page.goto("/");
+
+      await expect(filmCards(page)).toHaveCount(5);
+      const positions = await cardPositions(page);
+      expect(new Set(positions.map(({ x }) => x)).size).toBe(1);
+      expect(new Set(positions.map(({ y }) => y)).size).toBe(5);
+      await expectNoSidewaysScrolling(page);
+    });
   });
 
-  test("shows the placeholder when a poster cannot be loaded", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlImage(100001) });
-    await deletePosterFiles();
+  test.describe("on a desktop", () => {
+    test.use({ viewport: { width: 1400, height: 900 } });
 
-    await page.goto("/");
+    test("Desktop", async ({ page }) => {
+      await createLongFilms();
 
-    const dune = page.getByRole("row", { name: /Dune/ });
-    await expect(dune.getByRole("img", { name: "No poster" })).toBeVisible();
-    await expect(dune.getByRole("img", { name: "Poster", exact: true })).toHaveCount(0);
-  });
+      await page.goto("/");
 
-  test("says that the cast lookup did not finish and that capturing the film again retries it", async ({ page }) => {
-    // Saved by a capture, but the API stopped before its cast lookup finished.
-    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], castLookup: "pending" });
-
-    await page.goto("/");
-
-    await expect
-      .poll(async () => (await tableData(filmTable(page))).map(({ Title, Cast }) => ({ Title, Cast })))
-      .toEqual([{ Title: "16 Blocks", Cast: "Cast lookup did not finish. Capture the film again to retry." }]);
-  });
-
-  test("explains that films are added with the browser extension when there are none", async ({ page }) => {
-    await page.goto("/");
-
-    await expect(page.getByRole("heading", { name: "No films yet" })).toBeVisible();
-    await expect(page.getByText(/added with the Film Tracker browser extension/)).toBeVisible();
+      await expect(filmCards(page)).toHaveCount(5);
+      const positions = await cardPositions(page);
+      const firstRow = positions.filter(({ y }) => y === positions[0].y);
+      expect(firstRow.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(firstRow.map(({ x }) => x)).size).toBe(firstRow.length);
+      await expectNoSidewaysScrolling(page);
+    });
   });
 });
 
@@ -171,7 +210,7 @@ test.describe("RTL+ links", () => {
   async function openedUrl(page: Page, link: Locator): Promise<string> {
     const [popup] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
     await popup.waitForLoadState();
-    await expect(filmTable(page)).toBeVisible();
+    await expect(filmCards(page)).not.toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe("/");
     return popup.url();
   }
@@ -181,8 +220,7 @@ test.describe("RTL+ links", () => {
 
     await page.goto("/");
     // The poster links to the same page; the title link is the one showing the title.
-    const title = page
-      .getByRole("row", { name: /Dune/ })
+    const title = filmCard(page, "Dune")
       .getByRole("link", { name: "Dune (opens RTL+ in a new tab)" })
       .filter({ hasText: "Dune" });
 
@@ -199,7 +237,7 @@ test.describe("RTL+ links", () => {
     });
 
     await page.goto("/");
-    const poster = page.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "Poster", exact: true });
+    const poster = filmCard(page, "Dune").getByRole("img", { name: "Poster", exact: true });
 
     expect(await openedUrl(page, poster)).toBe(detailPage);
   });
@@ -208,7 +246,7 @@ test.describe("RTL+ links", () => {
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], rtlUrl: playerPage });
 
     await page.goto("/");
-    const placeholder = page.getByRole("row", { name: /Dune/ }).getByRole("img", { name: "No poster" });
+    const placeholder = filmCard(page, "Dune").getByRole("img", { name: "No poster" });
 
     expect(await openedUrl(page, placeholder)).toBe(detailPage);
   });
@@ -226,7 +264,7 @@ test.describe("word list download", () => {
     await page.goto("/");
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("row", { name: /Dune/ }).getByRole("link", { name: "Download words" }).click(),
+      filmCard(page, "Dune").getByRole("link", { name: "Download words" }).click(),
     ]);
 
     expect(download.suggestedFilename()).toBe("Dune.csv");
@@ -240,14 +278,13 @@ test.describe("word list download", () => {
 
     await page.goto("/");
 
-    await expect(page.getByRole("row", { name: /Dune/ }).getByRole("link", { name: "Download words" })).toBeVisible();
-    await expect(page.getByRole("row", { name: /16 Blocks/ }).getByRole("link", { name: "Download words" })).toHaveCount(0);
+    await expect(filmCard(page, "Dune").getByRole("link", { name: "Download words" })).toBeVisible();
+    await expect(filmCard(page, "16 Blocks").getByRole("link", { name: "Download words" })).toHaveCount(0);
   });
 });
 
 test.describe("known words", () => {
-  const knownWordsOf = async (page: Page, title: string) =>
-    (await tableData(filmTable(page))).find((film) => film.Title === title)?.["Known words"];
+  const knownWordsOf = (page: Page, title: string) => cardGroup(filmCard(page, title), "Known words");
 
   /** `count` distinct lemmas, "wort1", "wort2" and so on, each once. */
   const lemmas = (count: number) =>
@@ -263,7 +300,7 @@ test.describe("known words", () => {
     await page.goto("/");
 
     await expect.poll(() => knownWordsOf(page, "Dune")).toBe("62% known\n1,245 of 2,000 words\nDownload words");
-    const meter = page.getByRole("row", { name: /Dune/ }).getByRole("meter", { name: "Known words" });
+    const meter = filmCard(page, "Dune").getByRole("meter", { name: "Known words" });
     await expect(meter).toHaveAttribute("aria-valuenow", "62");
   });
 
@@ -299,8 +336,7 @@ test.describe("known words", () => {
       .poll(() => knownWordsOf(page, "Dune"))
       .toBe("Choose Learn Language source groups in Settings\nDownload words");
     expect(await knownWordsOf(page, "16 Blocks")).toBe("No words. Capture the film again to list its words.");
-    await page
-      .getByRole("row", { name: /Dune/ })
+    await filmCard(page, "Dune")
       .getByRole("link", { name: "Choose Learn Language source groups in Settings" })
       .click();
     await expect(page).toHaveURL("/settings/learn-language");
@@ -315,7 +351,7 @@ test.describe("known words", () => {
 
     await page.goto("/");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Dune"]);
     await expect.poll(() => knownWordsOf(page, "Dune")).toBe("Known words unavailable\nDownload words");
     expect(await knownWordsOf(page, "16 Blocks")).toBe("No words. Capture the film again to list its words.");
     await expect(page.getByRole("meter", { name: "Known words" })).toHaveCount(0);
@@ -334,14 +370,14 @@ test.describe("search", () => {
     await page.goto("/");
     await searchBox(page).fill("royal");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["The Royal Nanny - Ein königlicher Geheimauftrag"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["The Royal Nanny - Ein königlicher Geheimauftrag"]);
   });
 
   test("searches once typing pauses, not on every keystroke", async ({ page }) => {
     await createFilm({ title: "The Royal Nanny", year: 2022, genres: ["Romantik"] });
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
     await page.goto("/");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "The Royal Nanny"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune", "The Royal Nanny"]);
     const searchedFor: string[] = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
@@ -350,7 +386,7 @@ test.describe("search", () => {
 
     await searchBox(page).pressSequentially("royal", { delay: 50 });
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["The Royal Nanny"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["The Royal Nanny"]);
     expect(searchedFor).toEqual(["royal"]);
     expect(new URL(page.url()).searchParams.get("q")).toBe("royal");
   });
@@ -362,7 +398,7 @@ test.describe("search", () => {
     await page.goto("/");
     await searchBox(page).fill("willis");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks"]);
   });
 
   test("finds a film by its description, ignoring case", async ({ page }) => {
@@ -372,7 +408,7 @@ test.describe("search", () => {
     await page.goto("/");
     await searchBox(page).fill("WÜSTEN");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
   });
 
   test("treats wildcard characters as plain text", async ({ page }) => {
@@ -382,7 +418,7 @@ test.describe("search", () => {
     await page.goto("/");
     await searchBox(page).fill("0%");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["100% Wolf"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["100% Wolf"]);
 
     await searchBox(page).fill("_");
 
@@ -401,7 +437,7 @@ test.describe("search", () => {
     await page.getByRole("button", { name: "Clear filters" }).click();
 
     await expect(searchBox(page)).toHaveValue("");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
   });
 });
 
@@ -420,7 +456,7 @@ test.describe("sort", () => {
 
     await expect(chosenSort(page)).toHaveText("Recently captured");
     await expect(sortSelect(page).getByRole("option")).toHaveText(["Recently captured", "Newest", "Oldest"]);
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Heidi", "Dune"]);
   });
 
   test("Newest first", async ({ page }) => {
@@ -429,7 +465,7 @@ test.describe("sort", () => {
     await page.goto("/");
     await chooseSort(page, "Newest");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune", "Heidi", "16 Blocks"]);
   });
 
   test("Oldest first", async ({ page }) => {
@@ -438,7 +474,7 @@ test.describe("sort", () => {
     await page.goto("/");
     await chooseSort(page, "Oldest");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Heidi", "Dune"]);
   });
 
   test("Back to the default order", async ({ page }) => {
@@ -448,10 +484,10 @@ test.describe("sort", () => {
 
     await page.goto("/");
     await chooseSort(page, "Oldest");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Heidi", "Dune"]);
     await chooseSort(page, "Recently captured");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Heidi", "Dune", "16 Blocks"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "Dune", "16 Blocks"]);
   });
 
   test("Address from before the language level was removed", async ({ page }) => {
@@ -459,7 +495,7 @@ test.describe("sort", () => {
 
     await page.goto("/?sort=easiest&level=B1");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Heidi", "Dune"]);
     await expect(chosenSort(page)).toHaveText("Recently captured");
   });
 
@@ -479,7 +515,7 @@ test.describe("sort", () => {
     await expect(genreSelect(page)).toHaveValue("");
     await expect(fromYear(page)).toHaveValue("");
     await expect(toYear(page)).toHaveValue("");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Heidi", "Dune"]);
     await expect(chosenSort(page)).toHaveText("Oldest");
   });
 });
@@ -498,7 +534,7 @@ test.describe("year range filter", () => {
     await fromYear(page).fill("2006");
     await toYear(page).fill("2015");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Heidi", "16 Blocks"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "16 Blocks"]);
   });
 
   test("lists the films from a year on when only that is set", async ({ page }) => {
@@ -507,7 +543,7 @@ test.describe("year range filter", () => {
     await page.goto("/");
     await fromYear(page).fill("2015");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune", "Heidi"]);
   });
 
   test("shows that no films match a range without films and clears it", async ({ page }) => {
@@ -523,7 +559,7 @@ test.describe("year range filter", () => {
 
     await expect(fromYear(page)).toHaveValue("");
     await expect(toYear(page)).toHaveValue("");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune", "Heidi", "16 Blocks"]);
   });
 
   test("combines with the genre", async ({ page }) => {
@@ -535,7 +571,7 @@ test.describe("year range filter", () => {
     await genreSelect(page).selectOption("Action");
     await fromYear(page).fill("2010");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
   });
 
   test("Reload keeps the sort and years", async ({ page }) => {
@@ -548,14 +584,14 @@ test.describe("year range filter", () => {
     await chooseSort(page, "Oldest");
     await fromYear(page).fill("2000");
     await toYear(page).fill("2010");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Bibi", "16 Blocks", "Heidi"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Bibi", "16 Blocks", "Heidi"]);
 
     await page.reload();
 
     await expect(chosenSort(page)).toHaveText("Oldest");
     await expect(fromYear(page)).toHaveValue("2000");
     await expect(toYear(page)).toHaveValue("2010");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Bibi", "16 Blocks", "Heidi"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Bibi", "16 Blocks", "Heidi"]);
   });
 });
 
@@ -590,7 +626,7 @@ test.describe("genre filter", () => {
     await page.goto("/");
     await genreSelect(page).selectOption("Action");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
   });
 
   test("combines with the search text", async ({ page }) => {
@@ -601,7 +637,7 @@ test.describe("genre filter", () => {
     await genreSelect(page).selectOption("Action");
     await searchBox(page).fill("dune");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
   });
 
   test("keeps the genre and the search after a reload", async ({ page }) => {
@@ -612,12 +648,12 @@ test.describe("genre filter", () => {
     await page.goto("/");
     await genreSelect(page).selectOption("Action");
     await searchBox(page).fill("dune");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
 
     await page.reload();
 
     await expect(genreSelect(page)).toHaveValue("Action");
     await expect(searchBox(page)).toHaveValue("dune");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
   });
 });

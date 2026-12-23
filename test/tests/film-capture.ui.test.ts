@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { tableData } from "../app.ts";
+import { cardGroup, cardLines, filmCards } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath, getTmdbId } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
 import { pod, whilePaused } from "../pod.ts";
@@ -70,18 +70,17 @@ test.describe("capturing from the extension", () => {
     await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
     await page.goto("/");
     await expect
-      .poll(() => tableData(page.getByRole("table")))
+      .poll(() => cardLines(page))
       .toEqual([
-        {
-          Poster: "",
-          Title: "Der Wintergarten",
-          Year: "2024",
-          Genres: "Romantik, Drama",
-          Duration: "3 min",
-          "Known words": "Choose Learn Language source groups in Settings\nDownload words",
-          Cast: wintergartenCast,
-          Description: "Der Wintergarten: eine ausgedachte Geschichte für die Tests.",
-        },
+        [
+          "Der Wintergarten",
+          "2024 · 3 min",
+          "Romantik, Drama",
+          "Choose Learn Language source groups in Settings",
+          "Download words",
+          wintergartenCast,
+          "Der Wintergarten: eine ausgedachte Geschichte für die Tests.",
+        ],
       ]);
     // Cues from every minute of the film, each once, though segments repeat a cue at their edges.
     expect(await getFilmSentences(await getFilmId(100001))).toEqual([
@@ -117,7 +116,7 @@ test.describe("capturing from the extension", () => {
 
       await expect(message(page)).toHaveText(`Saved “${title}” with 4 sentences, without a poster. ${noCastFound}`);
       await page.goto("/");
-      await expect(page.getByRole("row", { name: new RegExp(title) }).getByRole("img", { name: "No poster" })).toBeVisible();
+      await expect(page.getByRole("article", { name: title, exact: true }).getByRole("img", { name: "No poster" })).toBeVisible();
       expect(await getPosterFiles()).toEqual([]);
     });
   }
@@ -140,19 +139,18 @@ test.describe("capturing from the extension", () => {
       await expect(message(page)).toHaveText(`Saved “Der Wintergarten (Neufassung)” with 3 sentences. ${noCastFound}`);
       await page.goto("/");
       await expect
-        .poll(() => tableData(page.getByRole("table")))
+        .poll(() => cardLines(page))
         .toEqual([
-          {
-            Poster: "",
-            Title: "Der Wintergarten (Neufassung)",
-            Year: "2024",
-            Genres: "Drama, Musik",
-            Duration: "3 min",
-            "Known words": "Choose Learn Language source groups in Settings\nDownload words",
+          [
+            "Der Wintergarten (Neufassung)",
+            "2024 · 3 min",
+            "Drama, Musik",
+            "Choose Learn Language source groups in Settings",
+            "Download words",
             // TMDB has no movie with the new title.
-            Cast: noCastFound,
-            Description: "Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests.",
-          },
+            noCastFound,
+            "Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests.",
+          ],
         ]);
       await expect(page.getByRole("combobox", { name: "Genre" }).getByRole("option")).toHaveText([
         "All genres",
@@ -199,9 +197,9 @@ test.describe("capturing from the extension", () => {
   });
 
   test.describe("the cast lookup", () => {
-    /** The Cast column of the listed film. */
+    /** The cast shown on the listed film's card. */
     async function listedCast(page: Page): Promise<string | undefined> {
-      return (await tableData(page.getByRole("table")))[0]?.Cast;
+      return cardGroup(filmCards(page).first(), "Cast");
     }
 
     test("shows the main cast of a film matched on TMDB, top-billed first", async ({ page, extension }) => {

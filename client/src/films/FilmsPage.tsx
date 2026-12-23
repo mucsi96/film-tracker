@@ -24,14 +24,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { AppLink } from "@/components/nav-link"
 import { cn } from "@/lib/utils"
 import { useLearnLanguageSettings } from "@/settings/api"
@@ -195,7 +187,7 @@ function FilmList({
   }
 
   if (films.data.length > 0) {
-    return <FilmTable films={films.data} />
+    return <FilmGrid films={films.data} />
   }
 
   if (filters.q || filters.genre || filters.from || filters.to) {
@@ -233,59 +225,73 @@ function FilmList({
   )
 }
 
-function FilmTable({ films }: { films: Film[] }) {
+/**
+ * The films as cards in as many columns as fit: one on a phone, four on a
+ * wide screen. Each card is an `article` named by its title.
+ */
+function FilmGrid({ films }: { films: Film[] }) {
   const learnLanguage = useLearnLanguageStatus()
 
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>
-            <span className="sr-only">Poster</span>
-          </TableHead>
-          <TableHead>Title</TableHead>
-          <TableHead>Year</TableHead>
-          <TableHead>Genres</TableHead>
-          <TableHead>Duration</TableHead>
-          <TableHead>Known words</TableHead>
-          <TableHead>Cast</TableHead>
-          <TableHead>Description</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {films.map((film) => (
-          <TableRow key={film.id}>
-            <TableCell>
-              <RtlLink film={film} className="block w-fit rounded-md">
-                <Poster url={film.posterUrl} />
-              </RtlLink>
-            </TableCell>
-            <TableCell className="font-medium whitespace-normal text-strong-foreground">
-              <RtlLink
-                film={film}
-                className="rounded-sm underline-offset-4 hover:underline"
-              >
-                {film.title}
-              </RtlLink>
-            </TableCell>
-            <TableCell>{film.year}</TableCell>
-            <TableCell className="whitespace-normal">
-              {film.genres.join(", ")}
-            </TableCell>
-            <TableCell>{formatDuration(film.durationSeconds)}</TableCell>
-            <TableCell className="min-w-48 whitespace-normal">
-              <KnownWords film={film} learnLanguage={learnLanguage} />
-            </TableCell>
-            <TableCell className="min-w-40 whitespace-normal">
-              <Cast film={film} />
-            </TableCell>
-            <TableCell className="max-w-md min-w-64 whitespace-normal text-muted-foreground">
-              <p className="line-clamp-3">{film.description}</p>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <ul
+      aria-label="Films"
+      className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-6"
+    >
+      {films.map((film) => (
+        <li key={film.id} className="min-w-0">
+          <FilmCard film={film} learnLanguage={learnLanguage} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function FilmCard({
+  film,
+  learnLanguage,
+}: {
+  film: Film
+  learnLanguage: LearnLanguageStatus
+}) {
+  const titleId = `film-${film.id}-title`
+  const details = [film.year, formatDuration(film.durationSeconds)]
+    .filter(Boolean)
+    .join(" · ")
+
+  return (
+    <article
+      aria-labelledby={titleId}
+      className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-sm text-card-foreground"
+    >
+      <RtlLink film={film} className="block">
+        <Poster url={film.posterUrl} />
+      </RtlLink>
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-heading text-base font-semibold wrap-break-word text-strong-foreground">
+            <RtlLink
+              film={film}
+              className="rounded-sm underline-offset-4 hover:underline"
+            >
+              <span id={titleId}>{film.title}</span>
+            </RtlLink>
+          </h2>
+          <p className="text-muted-foreground">{details}</p>
+          <p className="text-muted-foreground">{film.genres.join(", ")}</p>
+        </div>
+        <div role="group" aria-label="Known words">
+          <KnownWords film={film} learnLanguage={learnLanguage} />
+        </div>
+        <div role="group" aria-label="Cast">
+          <Cast film={film} />
+        </div>
+        {film.description && (
+          <p className="line-clamp-3 text-muted-foreground">
+            {film.description}
+          </p>
+        )}
+      </div>
+    </article>
   )
 }
 
@@ -457,11 +463,10 @@ function DownloadWords({ film }: { film: Film }) {
 }
 
 /**
- * RTL+ posters are 1200 × 630; the placeholder takes the same space.
- * `max-w-none` lifts the base `max-width: 100%` on images, which lets a table
- * squeeze the poster column when other columns hold long text.
+ * RTL+ posters are 1200 × 630, shown across the card; the placeholder takes
+ * the same space. Cards are at least 18rem wide, so posters stay above 192 px.
  */
-const posterBox = "aspect-40/21 w-48 max-w-none rounded-md"
+const posterBox = "aspect-40/21 w-full"
 
 /** The poster, or the placeholder when there is none or it fails to load. */
 function Poster({ url }: { url: string | null }) {
