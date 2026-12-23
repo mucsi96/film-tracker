@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { tableData } from "../app.ts";
+import { expectNoSidewaysScrolling, tableData } from "../app.ts";
 import { submitCapture } from "../capture.ts";
 import { createExtensionKey, getExtensionKeyRecords } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
@@ -155,5 +155,37 @@ test.describe("using and revoking a key", () => {
       "Laptop",
     ]);
     expect((await submitCapture("laptop-key")).status).toBe(200);
+  });
+});
+
+test.describe("on a phone", { tag: "@phone" }, () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("Extension keys on a phone", async ({ page }) => {
+    await createExtensionKey({
+      name: "Chrome on the work laptop",
+      key: "work-key",
+      createdAt: "2026-11-02T08:00:00Z",
+      lastUsedAt: "2026-12-01T19:45:00Z",
+    });
+    await page.goto("/settings/extension-keys");
+
+    const entry = page
+      .getByRole("list", { name: "Extension keys" })
+      .getByRole("listitem")
+      .filter({ hasText: "Chrome on the work laptop" });
+    await expect(entry).toBeVisible();
+    await expect(entry).toContainText("Created2 Nov 2026, 09:00");
+    await expect(entry).toContainText("Last used1 Dec 2026, 20:45");
+    await expect(keyTable(page)).toBeHidden();
+    await expectNoSidewaysScrolling(page);
+
+    await entry.getByRole("button", { name: "Revoke" }).click();
+    const confirmation = page.getByRole("alertdialog", { name: "Revoke Chrome on the work laptop?" });
+    await confirmation.getByRole("button", { name: "Revoke key" }).click();
+
+    await expect(confirmation).toBeHidden();
+    await expect(page.getByRole("heading", { name: "No extension keys yet" })).toBeVisible();
+    expect((await submitCapture("work-key")).status).toBe(401);
   });
 });
