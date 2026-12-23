@@ -19,9 +19,42 @@ export async function tableData(table: Locator): Promise<Record<string, string>[
   );
 }
 
-/** The Title column of `tableData`, for tests about which films are listed. */
-export async function listedTitles(table: Locator): Promise<string[]> {
-  return (await tableData(table)).map(({ Title }) => Title);
+/** The film cards of the film list, in the listed order. */
+export function filmCards(page: Page): Locator {
+  return page.getByRole("list", { name: "Films" }).getByRole("article");
+}
+
+/** The card of the film with this title. */
+export function filmCard(page: Page, title: string): Locator {
+  return page.getByRole("list", { name: "Films" }).getByRole("article", { name: title, exact: true });
+}
+
+/**
+ * Each card's visible text, one entry per line, in the listed order. Use it
+ * with `expect.poll`, so the read retries until the list settles.
+ */
+export async function cardLines(page: Page): Promise<string[][]> {
+  return (await filmCards(page).allInnerTexts()).map(lines);
+}
+
+/** The titles of the listed films, for tests about which films are listed. */
+export async function listedTitles(page: Page): Promise<string[]> {
+  return filmCards(page).getByRole("heading").allInnerTexts();
+}
+
+/** The text of a card's group, such as "Known words" or "Cast", lines joined by "\n". */
+export async function cardGroup(card: Locator, name: string): Promise<string | undefined> {
+  const group = card.getByRole("group", { name, exact: true });
+  if ((await group.count()) === 0) return undefined;
+  return lines(await group.innerText()).join("\n");
+}
+
+/** Visible text as its non-empty lines; paragraphs in `innerText` leave blank lines between them. */
+function lines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 }
 
 /** Checks that the page fits its viewport's width, so it doesn't scroll sideways. */
