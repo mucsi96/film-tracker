@@ -164,7 +164,7 @@ pub struct Filter {
 
 /// The order of the film list. Ties keep the most recently captured first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "camelCase")]
 pub enum Sort {
     /// Most recently captured first.
     #[default]
@@ -173,6 +173,10 @@ pub enum Sort {
     Newest,
     /// Earliest year first.
     Oldest,
+    /// Highest known share first; films without a share last.
+    MostKnown,
+    /// Lowest known share first; films without a share last.
+    LeastKnown,
 }
 
 impl Sort {
@@ -183,11 +187,20 @@ impl Sort {
             Self::Captured => "ORDER BY f.captured_at DESC, f.id",
             Self::Newest => "ORDER BY f.year DESC, f.captured_at DESC, f.id",
             Self::Oldest => "ORDER BY f.year ASC, f.captured_at DESC, f.id",
+            Self::MostKnown => {
+                "ORDER BY w.known_word_count::float8 / NULLIF(w.word_count, 0) DESC NULLS LAST, \
+                 f.captured_at DESC, f.id"
+            }
+            Self::LeastKnown => {
+                "ORDER BY w.known_word_count::float8 / NULLIF(w.word_count, 0) ASC NULLS LAST, \
+                 f.captured_at DESC, f.id"
+            }
         }
     }
 }
 
 /// The sub-selects are why this is raw SQL: Diesel's DSL has no `array(...)`.
+/// The word counts are a lateral join, so the known sorts can order by them.
 /// The `ORDER BY` clause of the chosen sort follows it.
 const LIST_SQL: &str = r"
 SELECT f.id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
@@ -195,11 +208,13 @@ SELECT f.id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds, f.po
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
           WHERE fa.film_id = f.id ORDER BY fa.billing_order) AS cast,
-    (SELECT count(*) FROM film_lemmas fl WHERE fl.film_id = f.id)::int AS word_count,
-    CASE WHEN $5::text[] IS NULL THEN NULL
-         ELSE (SELECT count(*) FROM film_lemmas fl
-               WHERE fl.film_id = f.id AND fl.lemma = ANY($5))::int END AS known_word_count
+    w.word_count, w.known_word_count
 FROM films f
+CROSS JOIN LATERAL (
+    SELECT count(*)::int AS word_count,
+           CASE WHEN $5::text[] IS NULL THEN NULL
+                ELSE (count(*) FILTER (WHERE fl.lemma = ANY($5)))::int END AS known_word_count
+    FROM film_lemmas fl WHERE fl.film_id = f.id) w
 WHERE ($1::text IS NULL
        OR f.title ILIKE $1
        OR f.description ILIKE $1
