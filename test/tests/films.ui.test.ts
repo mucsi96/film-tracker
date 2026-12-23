@@ -229,6 +229,7 @@ test.describe("film details", () => {
       "Known words",
       "50% known",
       "1 of 2 words",
+      "Download unknown words",
       "Cast",
       "Bruce Willis, Mos Def",
       "Ein Polizist soll einen Zeugen 16 Blocks weit bringen.",
@@ -423,34 +424,60 @@ test.describe("details size", { tag: "@phone" }, () => {
   });
 });
 
-test.describe("word list download", () => {
-  test("Downloading the word list", async ({ page }) => {
+test.describe("Film details offer the unknown words for download", () => {
+  const downloadLink = (details: Locator) => details.getByRole("link", { name: "Download unknown words" });
+
+  test("Downloading the unknown words", async ({ page }) => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["gehen"]);
     await createFilm({
       title: "Dune",
       year: 2021,
       genres: ["Science Fiction"],
-      lemmas: { zeit: 3, ähnlich: 1, abend: 5 },
+      lemmas: { zeit: 3, ähnlich: 1, abend: 5, gehen: 2 },
     });
 
     await page.goto("/");
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      filmCard(page, "Dune").getByRole("link", { name: "Download words" }).click(),
-    ]);
+    const details = await openFilmDetails(page, "Dune");
+    const [download] = await Promise.all([page.waitForEvent("download"), downloadLink(details).click()]);
 
-    expect(download.suggestedFilename()).toBe("Dune.csv");
+    expect(download.suggestedFilename()).toBe("Dune - unknown words.csv");
     const content = await download.createReadStream().then((stream) => stream.toArray());
     expect(Buffer.concat(content).toString("utf-8")).toBe("lemma,occurrences\nabend,5\nähnlich,1\nzeit,3\n");
+    await expect(details).toBeVisible();
+  });
+
+  test("Learn Language not set up", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
+
+    await page.goto("/");
+    const details = await openFilmDetails(page, "Dune");
+
+    await expect(details.getByRole("link", { name: "Choose Learn Language source groups in Settings" })).toBeVisible();
+    await expect(downloadLink(details)).toHaveCount(0);
   });
 
   test("No lemmas, no download", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
-    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
     await page.goto("/");
+    const details = await openFilmDetails(page, "Dune");
 
-    await expect(filmCard(page, "Dune").getByRole("link", { name: "Download words" })).toBeVisible();
-    await expect(filmCard(page, "16 Blocks").getByRole("link", { name: "Download words" })).toHaveCount(0);
+    expect(await groupText(details, "Known words")).toBe("No words. Capture the film again to list its words.");
+    await expect(downloadLink(details)).toHaveCount(0);
+  });
+
+  test("offers no download while Learn Language cannot be reached", async ({ page }) => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await makeLearnLanguageFail();
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
+
+    await page.goto("/");
+    const details = await openFilmDetails(page, "Dune");
+
+    expect(await groupText(details, "Known words")).toBe("Known words unavailable");
+    await expect(downloadLink(details)).toHaveCount(0);
   });
 });
 
@@ -470,7 +497,7 @@ test.describe("known words", () => {
 
     await page.goto("/");
 
-    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("62% known\n1,245 of 2,000 words\nDownload words");
+    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("62% known\n1,245 of 2,000 words");
     const meter = filmCard(page, "Dune").getByRole("meter", { name: "Known words" });
     await expect(meter).toHaveAttribute("aria-valuenow", "62");
   });
@@ -482,7 +509,7 @@ test.describe("known words", () => {
 
     await page.goto("/");
 
-    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("99% known\n999 of 1,000 words\nDownload words");
+    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("99% known\n999 of 1,000 words");
     await expect(page.getByRole("meter", { name: "Known words" })).toHaveAttribute("aria-valuenow", "99");
   });
 
@@ -505,7 +532,7 @@ test.describe("known words", () => {
 
     await expect
       .poll(() => knownWordsOf(page, "Dune"))
-      .toBe("Choose Learn Language source groups in Settings\nDownload words");
+      .toBe("Choose Learn Language source groups in Settings");
     expect(await knownWordsOf(page, "16 Blocks")).toBe("No words. Capture the film again to list its words.");
     await filmCard(page, "Dune")
       .getByRole("link", { name: "Choose Learn Language source groups in Settings" })
@@ -523,7 +550,7 @@ test.describe("known words", () => {
     await page.goto("/");
 
     await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Dune"]);
-    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("Known words unavailable\nDownload words");
+    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("Known words unavailable");
     expect(await knownWordsOf(page, "16 Blocks")).toBe("No words. Capture the film again to list its words.");
     await expect(page.getByRole("meter", { name: "Known words" })).toHaveCount(0);
   });

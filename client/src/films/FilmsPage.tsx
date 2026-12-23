@@ -360,9 +360,7 @@ function FilmCard({
           <FilmFacts film={film} />
         </div>
         <div role="group" aria-label="Known words">
-          <KnownWords film={film} learnLanguage={learnLanguage}>
-            <DownloadWords film={film} />
-          </KnownWords>
+          <KnownWords film={film} learnLanguage={learnLanguage} />
         </div>
       </div>
     </article>
@@ -453,7 +451,11 @@ function FilmDetailsContent({
           />
         </a>
         <DetailsSection title="Known words">
-          <KnownWords film={film} learnLanguage={learnLanguage} />
+          <KnownWords film={film} learnLanguage={learnLanguage}>
+            {learnLanguage === "setUp" && film.knownWordCount !== null && (
+              <DownloadUnknownWords film={film} />
+            )}
+          </KnownWords>
         </DetailsSection>
         <DetailsSection title="Cast">
           <Cast film={film} />
@@ -530,8 +532,8 @@ function useLearnLanguageStatus(): LearnLanguageStatus {
 
 /**
  * The share of the film's lemmas Learn Language knows, as a bar with
- * "62% known" and "1,245 of 2,000 words", followed by `children` (the word
- * list download on a card). Says why the share is missing when it is.
+ * "62% known" and "1,245 of 2,000 words", followed by `children` (the
+ * unknown words download in the details). Says why the share is missing when it is.
  */
 function KnownWords({
   film,
@@ -613,20 +615,21 @@ function KnownShare({
 }
 
 /**
- * Downloads the film's stored lemmas as CSV, with the same sign-in
- * as the poster. The server's `Content-Disposition: attachment` makes it a
- * download named after the film, so the list stays open. There is no
- * `download` attribute: a click with one starts the download outside
- * Playwright's routes, so the UI tests' gateway stand-in could not sign it in.
+ * Downloads the film's stored lemmas Learn Language does not know as CSV, with
+ * the same sign-in as the poster. The server's `Content-Disposition:
+ * attachment` makes it a download named after the film, so the details stay
+ * open. There is no `download` attribute: a click with one starts the download
+ * outside Playwright's routes, so the UI tests' gateway stand-in could not sign
+ * it in.
  */
-function DownloadWords({ film }: { film: Film }) {
+function DownloadUnknownWords({ film }: { film: Film }) {
   return (
     <a
-      href={`/api/films/${film.id}/words.csv`}
-      className="relative z-10 inline-flex w-fit items-center gap-1 rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      href={`/api/films/${film.id}/unknown-words.csv`}
+      className="inline-flex w-fit items-center gap-1 rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <HugeiconsIcon icon={Download04Icon} strokeWidth={2} className="size-4" />
-      Download words
+      Download unknown words
     </a>
   )
 }

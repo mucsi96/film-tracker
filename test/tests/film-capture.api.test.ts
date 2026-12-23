@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { filmCapture, jpegBytes, submitCapture, type Cue } from "../capture.ts";
-import { createExtensionKey, getPosterFiles, getStoredCounts } from "../db.ts";
+import { createExtensionKey, getPosterFiles, getStoredCounts, setLearnLanguageSettings } from "../db.ts";
 import { pod } from "../pod.ts";
 
 // A capture through the extension, and a re-capture, are tested in
@@ -76,19 +76,23 @@ function cues(...texts: string[]): Cue[] {
   return texts.map((text, index) => ({ startMs: index * 1000, endMs: index * 1000 + 800, text }));
 }
 
-/** Captures the film through the pod's NLP and returns its word list as the owner downloads it. */
+/**
+ * Captures the film through the pod's NLP and returns its word list as the owner downloads it: its
+ * unknown words, while Learn Language knows none.
+ */
 async function captureWords(...texts: string[]): Promise<string> {
+  await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
   const captured = await submitCapture(key, filmCapture({ cues: cues(...texts) }));
   expect(captured.status).toBe(200);
   const { filmId } = (await captured.json()) as { filmId: string };
-  const response = await fetch(`${pod.baseUrl}/api/films/${filmId}/words.csv`, {
+  const response = await fetch(`${pod.baseUrl}/api/films/${filmId}/unknown-words.csv`, {
     headers: { authorization: `Bearer ${await getAccessToken()}` },
   });
   expect(response.status).toBe(200);
   return response.text();
 }
 
-// The download link is tested in films.ui.test.ts once the list offers it.
+// The download link is tested in films.ui.test.ts.
 // Here: which lemmas a capture stores, which only the word list shows.
 describe("capture lemmas", () => {
   test("Lemmas and occurrences are stored", async () => {

@@ -422,29 +422,33 @@ async fn replace_lemmas(
     Ok(())
 }
 
-/// A film's title and its counted lemmas with their occurrences, sorted
-/// alphabetically with umlauts next to their base letter; `None` when there
-/// is no such film.
-pub async fn words(
+/// A film's title; `None` when there is no such film.
+pub async fn title(
     conn: &mut AsyncPgConnection,
     film_id: uuid::Uuid,
-) -> QueryResult<Option<(String, Vec<(String, i32)>)>> {
-    let Some(title) = films::table
+) -> QueryResult<Option<String>> {
+    films::table
         .find(film_id)
         .select(films::title)
-        .first::<String>(conn)
+        .first(conn)
         .await
-        .optional()?
-    else {
-        return Ok(None);
-    };
-    let lemmas = film_lemmas::table
+        .optional()
+}
+
+/// A film's counted lemmas that are not among `known_lemmas`, with their
+/// occurrences, sorted alphabetically with umlauts next to their base letter.
+pub async fn unknown_words(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+    known_lemmas: &[String],
+) -> QueryResult<Vec<(String, i32)>> {
+    film_lemmas::table
         .filter(film_lemmas::film_id.eq(film_id))
+        .filter(film_lemmas::lemma.ne_all(known_lemmas))
         .select((film_lemmas::lemma, film_lemmas::occurrences))
         .order(diesel::dsl::sql::<Text>(r#"lemma COLLATE "und-x-icu""#))
         .load(conn)
-        .await?;
-    Ok(Some((title, lemmas)))
+        .await
 }
 
 /// Records a finished lookup: a match replaces the film's TMDB id and cast,

@@ -29,7 +29,7 @@
 
 ## 5. Unknown words
 
-- [ ] 5.1 Server: replace `GET /api/films/{id}/words.csv` with `/api/films/{id}/unknown-words.csv` (design: Unknown words endpoint): 409 without a source group, 503 when Learn Language fails, and the `<title> - unknown words.csv` file name. Client: the details offer "Download unknown words", or the Settings link while Learn Language is not set up, and nothing for a film without lemmas or a share. The card drops "Download words". Verify that the "Unknown words download as CSV", "Unknown words need known words" and "Word list requires the owner's sign-in" scenarios pass as API tests, and that the "Film details offer the unknown words for download" scenarios pass as UI tests.
+- [x] 5.1 Server: replace `GET /api/films/{id}/words.csv` with `/api/films/{id}/unknown-words.csv` (design: Unknown words endpoint): 409 without a source group, 503 when Learn Language fails, and the `<title> - unknown words.csv` file name. Client: the details offer "Download unknown words", or the Settings link while Learn Language is not set up, and nothing for a film without lemmas or a share. The card drops "Download words". Verify that the "Unknown words download as CSV", "Unknown words need known words" and "Word list requires the owner's sign-in" scenarios pass as API tests, and that the "Film details offer the unknown words for download" scenarios pass as UI tests.
 
 ## 6. Settings on narrow screens
 

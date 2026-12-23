@@ -170,17 +170,22 @@ describe("poster", () => {
   });
 });
 
-// The list offers the download (films.ui.test.ts). Here: the file itself.
-describe("word list", () => {
-  test("Sorted word list", async () => {
+// The details offer the download (films.ui.test.ts). Here: the file itself
+// and the refusals, which the UI never requests.
+describe("unknown words", () => {
+  const setUpLearnLanguage = () => setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+
+  test("Sorted unknown words", async () => {
+    await setUpLearnLanguage();
+    await setKnownLemmas(["gehen"]);
     const { id } = await createFilm({
       title: "Dune",
       year: 2021,
       genres: ["Science Fiction"],
-      lemmas: { zeit: 3, ähnlich: 1, abend: 5 },
+      lemmas: { zeit: 3, ähnlich: 1, abend: 5, gehen: 2 },
     });
 
-    const response = await get(`/films/${id}/words.csv`);
+    const response = await get(`/films/${id}/unknown-words.csv`);
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
@@ -188,23 +193,35 @@ describe("word list", () => {
   });
 
   test("is an attachment named after the film", async () => {
+    await setUpLearnLanguage();
     const { id } = await createFilm({ title: "Die Fälscher: Teil 1", year: 2007, genres: ["Drama"] });
 
-    const response = await get(`/films/${id}/words.csv`);
+    const response = await get(`/films/${id}/unknown-words.csv`);
 
     expect(response.headers.get("content-disposition")).toBe(
-      `attachment; filename="words.csv"; filename*=UTF-8''Die%20F%C3%A4lscher%3A%20Teil%201.csv`,
+      `attachment; filename="unknown-words.csv"; filename*=UTF-8''Die%20F%C3%A4lscher%3A%20Teil%201%20-%20unknown%20words.csv`,
     );
   });
 
+  test("Every word known", async () => {
+    await setUpLearnLanguage();
+    await setKnownLemmas(["zeit", "abend"]);
+    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3, abend: 5 } });
+
+    expect(await (await get(`/films/${id}/unknown-words.csv`)).text()).toBe("lemma,occurrences\n");
+  });
+
   test("Film without lemmas", async () => {
+    await setUpLearnLanguage();
     const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
-    expect(await (await get(`/films/${id}/words.csv`)).text()).toBe("lemma,occurrences\n");
+    expect(await (await get(`/films/${id}/unknown-words.csv`)).text()).toBe("lemma,occurrences\n");
   });
 
   test("Unknown film", async () => {
-    const response = await get("/films/00000000-0000-4000-8000-000000000000/words.csv");
+    await setUpLearnLanguage();
+
+    const response = await get("/films/00000000-0000-4000-8000-000000000000/unknown-words.csv");
 
     expect({ status: response.status, body: await response.json() }).toEqual({
       status: 404,
@@ -212,11 +229,37 @@ describe("word list", () => {
     });
   });
 
+  test("No source group chosen", async () => {
+    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
+
+    const response = await get(`/films/${id}/unknown-words.csv`);
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 409,
+      body: { error: "Choose Learn Language source groups in Settings" },
+    });
+    expect(await lastKnownLemmasQuery()).toBeNull();
+  });
+
+  test("Learn Language cannot be reached", async () => {
+    await setUpLearnLanguage();
+    await makeLearnLanguageFail();
+    const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
+
+    const response = await get(`/films/${id}/unknown-words.csv`);
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 503,
+      body: { error: "Service unavailable" },
+    });
+  });
+
   test("Request with an extension key is rejected", async () => {
+    await setUpLearnLanguage();
     await createExtensionKey({ name: "Windows Chrome", key: "valid-key", createdAt: "2026-12-10T09:30:00Z" });
     const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
 
-    expect((await get(`/films/${id}/words.csv`, "Bearer valid-key")).status).toBe(401);
+    expect((await get(`/films/${id}/unknown-words.csv`, "Bearer valid-key")).status).toBe(401);
   });
 });
 

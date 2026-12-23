@@ -47,13 +47,13 @@ impl LearnLanguage {
     }
 
     /// The lowercase lemmas the owner knows: the known words and the words of
-    /// the cards of `card_type` in the sources of `source_group_ids`. `None`
-    /// when Learn Language failed or did not answer in time, which is logged.
+    /// the cards of `card_type` in the sources of `source_group_ids`. An error
+    /// when Learn Language failed or did not answer in time.
     pub async fn known_lemmas(
         &self,
         source_group_ids: &[String],
         card_type: &str,
-    ) -> Option<Vec<String>> {
+    ) -> Result<Vec<String>, reqwest::Error> {
         #[derive(Deserialize)]
         struct Response {
             lemmas: Vec<String>,
@@ -63,22 +63,15 @@ impl LearnLanguage {
         url.query_pairs_mut()
             .extend_pairs(source_group_ids.iter().map(|id| ("groupId", id)))
             .append_pair("cardType", card_type);
-        let response: Result<Response, reqwest::Error> = async {
-            self.http
-                .get(url)
-                .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await
-        }
-        .await;
-        response
-            .inspect_err(
-                |error| tracing::warn!(%error, "Learn Language's known lemmas are unavailable"),
-            )
-            .ok()
-            .map(|response| response.lemmas)
+        let response: Response = self
+            .http
+            .get(url)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(response.lemmas)
     }
 
     /// The source groups and card types the owner can choose from.
