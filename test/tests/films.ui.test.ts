@@ -1,5 +1,15 @@
 import type { Locator, Page } from "@playwright/test";
-import { cardGroup, cardLines, expectNoSidewaysScrolling, filmCard, filmCards, listedTitles } from "../app.ts";
+import {
+  cardLines,
+  expectNoSidewaysScrolling,
+  filmCard,
+  filmCards,
+  filmDetails,
+  groupText,
+  listedTitles,
+  openFilmDetails,
+  textLines,
+} from "../app.ts";
 import { createFilm, createGenre, deletePosterFiles, setLearnLanguageSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { makeLearnLanguageFail, setKnownLemmas } from "../learn-language.ts";
@@ -48,26 +58,25 @@ test.describe("film list", () => {
       .poll(() => cardLines(page))
       .toEqual([
         ["16 Blocks", "2006 · 1 h 42 min", "Action", "No words. Capture the film again to list its words."],
-        [
-          "Dune",
-          "2021 · 2 h 35 min",
-          "Science Fiction, Action",
-          "No words. Capture the film again to list its words.",
-          "Timothée Chalamet, Rebecca Ferguson",
-          "Paul Atreides reist nach Arrakis.",
-        ],
+        ["Dune", "2021 · 2 h 35 min", "Science Fiction, Action", "No words. Capture the film again to list its words."],
       ]);
   });
 
-  test("says that the cast lookup did not finish and that capturing the film again retries it", async ({ page }) => {
-    // Saved by a capture, but the API stopped before its cast lookup finished.
-    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], castLookup: "pending" });
+  test("Cast and description are left to the details", async ({ page }) => {
+    await createFilm({
+      title: "16 Blocks",
+      year: 2006,
+      genres: ["Action"],
+      cast: ["Bruce Willis"],
+      description: "Ein Polizist soll einen Zeugen 16 Blocks weit bringen.",
+    });
 
     await page.goto("/");
 
-    await expect
-      .poll(() => cardGroup(filmCard(page, "16 Blocks"), "Cast"))
-      .toBe("Cast lookup did not finish. Capture the film again to retry.");
+    const card = filmCard(page, "16 Blocks");
+    await expect(card).toBeVisible();
+    await expect(card).not.toContainText("Bruce Willis");
+    await expect(card).not.toContainText("Ein Polizist");
   });
 
   test("explains that films are added with the browser extension when there are none", async ({ page }) => {
@@ -195,10 +204,159 @@ test.describe("Film list fits the screen", { tag: "@phone" }, () => {
   });
 });
 
-test.describe("RTL+ links", () => {
-  const playerPage = "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002";
-  const detailPage = "https://plus.rtl.de/video-tv/filme/dune-p_1001";
+test.describe("film details", () => {
+  test("Opening a film", async ({ page }) => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["zeit"]);
+    await createFilm({
+      title: "16 Blocks",
+      year: 2006,
+      genres: ["Action"],
+      durationSeconds: 6120,
+      cast: ["Bruce Willis", "Mos Def"],
+      description: "Ein Polizist soll einen Zeugen 16 Blocks weit bringen.",
+      lemmas: { zeit: 3, abend: 5 },
+    });
 
+    await page.goto("/");
+    const details = await openFilmDetails(page, "16 Blocks");
+
+    expect(await textLines(details)).toEqual([
+      "16 Blocks",
+      "2006 · 1 h 42 min",
+      "Action",
+      "Open on RTL+",
+      "Known words",
+      "50% known",
+      "1 of 2 words",
+      "Cast",
+      "Bruce Willis, Mos Def",
+      "Ein Polizist soll einen Zeugen 16 Blocks weit bringen.",
+      "Close",
+    ]);
+    await expect(details.getByRole("meter", { name: "Known words" })).toHaveAttribute("aria-valuenow", "50");
+    await expect(details.getByRole("img", { name: "No poster" })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get("film")).not.toBeNull();
+  });
+
+  test("opens from the poster", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], poster: await rtlImage(100001) });
+
+    await page.goto("/");
+    const card = filmCard(page, "Dune");
+    const poster = card.getByRole("img", { name: "Poster", exact: true });
+    await expect(poster).toHaveJSProperty("naturalWidth", 40);
+    // The title's link covers the whole card, so a click on the poster lands on it.
+    const box = await poster.boundingBox();
+    await page.mouse.click((box?.x ?? 0) + 20, (box?.y ?? 0) + 20);
+
+    await expect(filmDetails(page, "Dune")).toBeVisible();
+  });
+
+  test("Film whose cast was not found", async ({ page }) => {
+    await createFilm({ title: "Im Nebel", year: 2020, genres: ["Drama"], castLookup: "not_found" });
+
+    await page.goto("/");
+    const details = await openFilmDetails(page, "Im Nebel");
+
+    expect(await groupText(details, "Cast")).toBe("No cast found on TMDB.");
+  });
+
+  test("says that the cast lookup did not finish and that capturing the film again retries it", async ({ page }) => {
+    // Saved by a capture, but the API stopped before its cast lookup finished.
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], castLookup: "pending" });
+
+    await page.goto("/");
+    const details = await openFilmDetails(page, "16 Blocks");
+
+    expect(await groupText(details, "Cast")).toBe("Cast lookup did not finish. Capture the film again to retry.");
+  });
+
+  for (const how of ["the close button", "Escape"]) {
+    test(`Closing the details with ${how}`, async ({ page }) => {
+      await createFilm({ title: "Dune", year: 2021, genres: ["Action"] });
+      await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+      await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+
+      await page.goto("/");
+      await chooseSort(page, "Oldest");
+      await genreSelect(page).selectOption("Action");
+      await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Dune"]);
+      const details = await openFilmDetails(page, "16 Blocks");
+
+      if (how === "Escape") {
+        await page.keyboard.press("Escape");
+      } else {
+        await details.getByRole("button", { name: "Close" }).click();
+      }
+
+      await expect(details).toBeHidden();
+      await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Dune"]);
+      await expect(chosenSort(page)).toHaveText("Oldest");
+      await expect(genreSelect(page)).toHaveValue("Action");
+      expect(new URL(page.url()).searchParams.get("film")).toBeNull();
+    });
+  }
+});
+
+test.describe("Open film is kept in the URL", () => {
+  test("Back closes the details", async ({ page }) => {
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+
+    await page.goto("/");
+    const details = await openFilmDetails(page, "16 Blocks");
+
+    await page.goBack();
+
+    await expect(details).toBeHidden();
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks"]);
+    await expect(page).toHaveURL("/");
+  });
+
+  test("Reload keeps the details open", async ({ page }) => {
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], cast: ["Bruce Willis"] });
+
+    await page.goto("/");
+    await openFilmDetails(page, "16 Blocks");
+
+    await page.reload();
+
+    const details = filmDetails(page, "16 Blocks");
+    await expect(details).toBeVisible();
+    expect(await groupText(details, "Cast")).toBe("Bruce Willis");
+
+    // Closing still leads back to the list's own entry.
+    await details.getByRole("button", { name: "Close" }).click();
+    await expect(details).toBeHidden();
+    await expect(page).toHaveURL("/");
+  });
+
+  test("A shared link opens the details, and closing them stays on the list", async ({ page }) => {
+    const { id } = await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+
+    await page.goto(`/?sort=oldest&film=${id}`);
+    const details = filmDetails(page, "16 Blocks");
+    await expect(details).toBeVisible();
+
+    await details.getByRole("button", { name: "Close" }).click();
+
+    await expect(details).toBeHidden();
+    await expect(page).toHaveURL("/?sort=oldest");
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks"]);
+  });
+
+  test("Film that is not listed", async ({ page }) => {
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+
+    await page.goto("/?film=00000000-0000-0000-0000-000000000000");
+
+    await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks"]);
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
+test.describe("Film details open the film's RTL+ detail page", () => {
   // No test reaches the real RTL+: every page there is answered with an empty one.
   test.beforeEach(async ({ context }) => {
     await context.route("https://plus.rtl.de/**", (route) =>
@@ -206,49 +364,62 @@ test.describe("RTL+ links", () => {
     );
   });
 
-  /** Clicks the link and returns the URL of the tab it opened, checking that the list stays open. */
-  async function openedUrl(page: Page, link: Locator): Promise<string> {
-    const [popup] = await Promise.all([page.context().waitForEvent("page"), link.click()]);
-    await popup.waitForLoadState();
-    await expect(filmCards(page)).not.toHaveCount(0);
-    expect(new URL(page.url()).pathname).toBe("/");
-    return popup.url();
-  }
-
-  test("clicking the title opens the film's RTL+ detail page in a new tab", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], rtlUrl: playerPage });
-
-    await page.goto("/");
-    // The poster links to the same page; the title link is the one showing the title.
-    const title = filmCard(page, "Dune")
-      .getByRole("link", { name: "Dune (opens RTL+ in a new tab)" })
-      .filter({ hasText: "Dune" });
-
-    expect(await openedUrl(page, title)).toBe(detailPage);
-  });
-
-  test("clicking the poster opens the film's RTL+ detail page in a new tab", async ({ page }) => {
+  // Films are stored with the player page they were captured from, so this
+  // also covers films captured before detail URLs.
+  test("Opening RTL+", async ({ page }) => {
     await createFilm({
       title: "Dune",
       year: 2021,
       genres: ["Science Fiction"],
-      rtlUrl: playerPage,
-      poster: await rtlImage(100001),
+      rtlUrl: "https://plus.rtl.de/video-tv/filme/dune-p_1001/video/dune-c_2002",
     });
 
     await page.goto("/");
-    const poster = filmCard(page, "Dune").getByRole("img", { name: "Poster", exact: true });
+    const details = await openFilmDetails(page, "Dune");
+    const [popup] = await Promise.all([
+      page.context().waitForEvent("page"),
+      details.getByRole("link", { name: "Open on RTL+ (opens in a new tab)" }).click(),
+    ]);
+    await popup.waitForLoadState();
 
-    expect(await openedUrl(page, poster)).toBe(detailPage);
+    expect(popup.url()).toBe("https://plus.rtl.de/video-tv/filme/dune-p_1001");
+    await expect(details).toBeVisible();
+  });
+});
+
+test.describe("details size", { tag: "@phone" }, () => {
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test("Details on a phone", async ({ page }) => {
+      await createFilm({
+        title: "Christmas Love Letter - Ein Liebesbrief zu Weihnachten",
+        year: 2019,
+        genres: ["Romantik", "Komödie", "Familie"],
+        cast: ["Ashley Newbrough", "Tilky Jones", "Chanté Bowser", "Jackie Prucha", "Ben VanderMey"],
+        description: "Die Beziehungsberaterin Amalie Hess erhält einen ununterschriebenen Liebesbrief.",
+      });
+
+      await page.goto("/");
+      const details = await openFilmDetails(page, "Christmas Love Letter - Ein Liebesbrief zu Weihnachten");
+
+      await expect.poll(() => details.boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 812 });
+      await expectNoSidewaysScrolling(page);
+    });
   });
 
-  test("clicking the placeholder of a film without a poster opens its RTL+ detail page", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], rtlUrl: playerPage });
+  test.describe("on a desktop", () => {
+    test.use({ viewport: { width: 1400, height: 900 } });
 
-    await page.goto("/");
-    const placeholder = filmCard(page, "Dune").getByRole("img", { name: "No poster" });
+    test("Details beside the list on a wider screen", async ({ page }) => {
+      await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
 
-    expect(await openedUrl(page, placeholder)).toBe(detailPage);
+      await page.goto("/");
+      const details = await openFilmDetails(page, "Dune");
+
+      // 30rem wide, along the right edge, at full height.
+      await expect.poll(() => details.boundingBox()).toEqual({ x: 920, y: 0, width: 480, height: 900 });
+    });
   });
 });
 
@@ -284,7 +455,7 @@ test.describe("word list download", () => {
 });
 
 test.describe("known words", () => {
-  const knownWordsOf = (page: Page, title: string) => cardGroup(filmCard(page, title), "Known words");
+  const knownWordsOf = (page: Page, title: string) => groupText(filmCard(page, title), "Known words");
 
   /** `count` distinct lemmas, "wort1", "wort2" and so on, each once. */
   const lemmas = (count: number) =>

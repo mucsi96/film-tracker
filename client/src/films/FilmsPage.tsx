@@ -1,6 +1,7 @@
 import {
   useEffect,
   useEffectEvent,
+  useId,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -8,11 +9,12 @@ import {
 import {
   Download04Icon,
   Film01Icon,
+  LinkSquare02Icon,
   Search01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Empty,
   EmptyContent,
@@ -23,6 +25,12 @@ import {
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
 import { Spinner } from "@/components/ui/spinner"
 import { AppLink } from "@/components/nav-link"
 import { cn } from "@/lib/utils"
@@ -30,9 +38,13 @@ import { useLearnLanguageSettings } from "@/settings/api"
 import { useFilms, useGenres, type Film } from "./api"
 import {
   clearFilters,
+  closeFilm,
+  dropOpenFilm,
+  filmLink,
   knownSorts,
   sortLabels,
   useFilmFilters,
+  useOpenFilmId,
   type FilmFilters,
   type Sort,
 } from "./filters"
@@ -178,7 +190,48 @@ function FilmList({
   onClear: () => void
 }) {
   const films = useFilms(filters)
+  const openFilmId = useOpenFilmId()
+  const learnLanguage = useLearnLanguageStatus()
+  const openFilm = films.data?.find(({ id }) => id === openFilmId)
 
+  // An address naming a film that is not listed shows just the list.
+  const notListed =
+    openFilmId !== "" &&
+    films.isSuccess &&
+    !films.isPlaceholderData &&
+    openFilm === undefined
+  useEffect(() => {
+    if (notListed) dropOpenFilm(filters)
+  }, [notListed, filters])
+
+  return (
+    <>
+      <FilmListContent
+        films={films}
+        filters={filters}
+        learnLanguage={learnLanguage}
+        onClear={onClear}
+      />
+      <FilmDetails
+        film={openFilm}
+        learnLanguage={learnLanguage}
+        onClose={() => closeFilm(filters)}
+      />
+    </>
+  )
+}
+
+function FilmListContent({
+  films,
+  filters,
+  learnLanguage,
+  onClear,
+}: {
+  films: ReturnType<typeof useFilms>
+  filters: FilmFilters
+  learnLanguage: LearnLanguageStatus
+  onClear: () => void
+}) {
   if (films.isPending) {
     return (
       <div className="flex justify-center p-12">
@@ -197,7 +250,13 @@ function FilmList({
   }
 
   if (films.data.length > 0) {
-    return <FilmGrid films={films.data} />
+    return (
+      <FilmGrid
+        films={films.data}
+        filters={filters}
+        learnLanguage={learnLanguage}
+      />
+    )
   }
 
   if (filters.q || filters.genre || filters.from || filters.to) {
@@ -239,9 +298,15 @@ function FilmList({
  * The films as cards in as many columns as fit: one on a phone, four on a
  * wide screen. Each card is an `article` named by its title.
  */
-function FilmGrid({ films }: { films: Film[] }) {
-  const learnLanguage = useLearnLanguageStatus()
-
+function FilmGrid({
+  films,
+  filters,
+  learnLanguage,
+}: {
+  films: Film[]
+  filters: FilmFilters
+  learnLanguage: LearnLanguageStatus
+}) {
   return (
     <ul
       aria-label="Films"
@@ -249,88 +314,180 @@ function FilmGrid({ films }: { films: Film[] }) {
     >
       {films.map((film) => (
         <li key={film.id} className="min-w-0">
-          <FilmCard film={film} learnLanguage={learnLanguage} />
+          <FilmCard
+            film={film}
+            filters={filters}
+            learnLanguage={learnLanguage}
+          />
         </li>
       ))}
     </ul>
   )
 }
 
+/**
+ * The title links to the film's details. Its link stretches over the whole
+ * card, so the poster opens them too; the links inside the card sit above it.
+ */
 function FilmCard({
+  film,
+  filters,
+  learnLanguage,
+}: {
+  film: Film
+  filters: FilmFilters
+  learnLanguage: LearnLanguageStatus
+}) {
+  const titleId = `film-${film.id}-title`
+
+  return (
+    <article
+      aria-labelledby={titleId}
+      className="relative flex h-full flex-col overflow-hidden rounded-xl border bg-card text-sm text-card-foreground"
+    >
+      <Poster url={film.posterUrl} />
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="font-heading text-base font-semibold wrap-break-word text-strong-foreground">
+            <AppLink
+              {...filmLink(filters, film.id)}
+              id={titleId}
+              className="underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] hover:underline focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+            >
+              {film.title}
+            </AppLink>
+          </h2>
+          <FilmFacts film={film} />
+        </div>
+        <div role="group" aria-label="Known words">
+          <KnownWords film={film} learnLanguage={learnLanguage}>
+            <DownloadWords film={film} />
+          </KnownWords>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+/** "2021 · 2 h 35 min" and the genres. */
+function FilmFacts({ film }: { film: Film }) {
+  const details = [film.year, formatDuration(film.durationSeconds)]
+    .filter(Boolean)
+    .join(" · ")
+
+  return (
+    <>
+      <p className="text-muted-foreground">{details}</p>
+      <p className="text-muted-foreground">{film.genres.join(", ")}</p>
+    </>
+  )
+}
+
+/**
+ * The open film's details: full screen on a phone, a side panel beside the
+ * list from 768 px up. While they close, they keep showing the film they had.
+ */
+function FilmDetails({
+  film,
+  learnLanguage,
+  onClose,
+}: {
+  film: Film | undefined
+  learnLanguage: LearnLanguageStatus
+  onClose: () => void
+}) {
+  const [shown, setShown] = useState(film)
+  if (film !== undefined && film !== shown) {
+    setShown(film)
+  }
+
+  return (
+    <Sheet
+      open={film !== undefined}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <SheetContent className="data-[side=right]:w-full data-[side=right]:border-l-0 data-[side=right]:sm:max-w-none data-[side=right]:md:w-[30rem] data-[side=right]:md:border-l">
+        {shown && (
+          <FilmDetailsContent film={shown} learnLanguage={learnLanguage} />
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function FilmDetailsContent({
   film,
   learnLanguage,
 }: {
   film: Film
   learnLanguage: LearnLanguageStatus
 }) {
-  const titleId = `film-${film.id}-title`
-  const details = [film.year, formatDuration(film.durationSeconds)]
-    .filter(Boolean)
-    .join(" · ")
-
   return (
-    <article
-      aria-labelledby={titleId}
-      className="flex h-full flex-col overflow-hidden rounded-xl border bg-card text-sm text-card-foreground"
-    >
-      <RtlLink film={film} className="block">
-        <Poster url={film.posterUrl} />
-      </RtlLink>
-      <div className="flex flex-1 flex-col gap-3 p-4">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <SheetHeader className="pr-14">
+        <SheetTitle className="text-lg font-semibold wrap-break-word text-strong-foreground">
+          {film.title}
+        </SheetTitle>
+      </SheetHeader>
+      <div className="flex flex-col gap-5 px-6 pb-6">
+        <div className="overflow-hidden rounded-lg">
+          <Poster url={film.posterUrl} />
+        </div>
         <div className="flex flex-col gap-1">
-          <h2 className="font-heading text-base font-semibold wrap-break-word text-strong-foreground">
-            <RtlLink
-              film={film}
-              className="rounded-sm underline-offset-4 hover:underline"
-            >
-              <span id={titleId}>{film.title}</span>
-            </RtlLink>
-          </h2>
-          <p className="text-muted-foreground">{details}</p>
-          <p className="text-muted-foreground">{film.genres.join(", ")}</p>
+          <FilmFacts film={film} />
         </div>
-        <div role="group" aria-label="Known words">
+        <a
+          href={film.rtlUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open on RTL+ (opens in a new tab)"
+          className={cn(buttonVariants({ variant: "outline" }), "w-fit")}
+        >
+          Open on RTL+
+          <HugeiconsIcon
+            icon={LinkSquare02Icon}
+            strokeWidth={2}
+            data-icon="inline-end"
+          />
+        </a>
+        <DetailsSection title="Known words">
           <KnownWords film={film} learnLanguage={learnLanguage} />
-        </div>
-        <div role="group" aria-label="Cast">
+        </DetailsSection>
+        <DetailsSection title="Cast">
           <Cast film={film} />
-        </div>
+        </DetailsSection>
         {film.description && (
-          <p className="line-clamp-3 text-muted-foreground">
-            {film.description}
-          </p>
+          <p className="text-foreground">{film.description}</p>
         )}
       </div>
-    </article>
+    </div>
   )
 }
 
-/**
- * A link to the film's RTL+ detail page, in a new tab. Only its accessible
- * name says that it opens a new tab; the page shows just its content.
- */
-function RtlLink({
-  film,
-  className,
+/** A titled part of the details; the title names its group. */
+function DetailsSection({
+  title,
   children,
 }: {
-  film: Film
-  className?: string
+  title: string
   children: ReactNode
 }) {
+  const titleId = useId()
+
   return (
-    <a
-      href={film.rtlUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`${film.title} (opens RTL+ in a new tab)`}
-      className={cn(
-        "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-        className
-      )}
-    >
-      {children}
-    </a>
+    <div className="flex flex-col gap-1.5">
+      <h3
+        id={titleId}
+        className="font-heading text-sm font-semibold text-strong-foreground"
+      >
+        {title}
+      </h3>
+      <div role="group" aria-labelledby={titleId}>
+        {children}
+      </div>
+    </div>
   )
 }
 
@@ -373,15 +530,17 @@ function useLearnLanguageStatus(): LearnLanguageStatus {
 
 /**
  * The share of the film's lemmas Learn Language knows, as a bar with
- * "62% known" and "1,245 of 2,000 words", and the word list download. Says
- * why the share is missing when it is.
+ * "62% known" and "1,245 of 2,000 words", followed by `children` (the word
+ * list download on a card). Says why the share is missing when it is.
  */
 function KnownWords({
   film,
   learnLanguage,
+  children,
 }: {
   film: Film
   learnLanguage: LearnLanguageStatus
+  children?: ReactNode
 }) {
   if (film.wordCount === null) {
     return (
@@ -398,7 +557,7 @@ function KnownWords({
         knownWordCount={film.knownWordCount}
         learnLanguage={learnLanguage}
       />
-      <DownloadWords film={film} />
+      {children}
     </div>
   )
 }
@@ -419,7 +578,7 @@ function KnownShare({
     return (
       <AppLink
         href="/settings/learn-language"
-        className="w-fit rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="relative z-10 w-fit rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         Choose Learn Language source groups in Settings
       </AppLink>
@@ -464,7 +623,7 @@ function DownloadWords({ film }: { film: Film }) {
   return (
     <a
       href={`/api/films/${film.id}/words.csv`}
-      className="inline-flex items-center gap-1 rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="relative z-10 inline-flex w-fit items-center gap-1 rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <HugeiconsIcon icon={Download04Icon} strokeWidth={2} className="size-4" />
       Download words
