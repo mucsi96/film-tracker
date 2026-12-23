@@ -12,12 +12,18 @@ export function useSearch(): string {
   return useSyncExternalStore(subscribe, () => window.location.search)
 }
 
-/** Goes to `url` without a reload. `replace` changes the current history entry instead of adding one. */
-export function navigate(url: string, { replace = false } = {}): void {
+/**
+ * Goes to `url` without a reload. `replace` changes the current history entry
+ * instead of adding one; `state` is kept with an added entry.
+ */
+export function navigate(
+  url: string,
+  { replace = false, state = null }: { replace?: boolean; state?: unknown } = {}
+): void {
   if (replace) {
     window.history.replaceState(window.history.state, "", url)
   } else {
-    window.history.pushState(null, "", url)
+    window.history.pushState(state, "", url)
   }
   listeners.forEach((listener) => listener())
 }

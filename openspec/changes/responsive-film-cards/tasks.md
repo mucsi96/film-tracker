@@ -25,7 +25,7 @@
 
 ## 4. Film details
 
-- [ ] 4.1 Add the shadcn `sheet` and the film details panel: full screen below 768 px and a side panel from 768 px up (design: One responsive Sheet). The title link and poster on a card open it, and `film=<id>` is pushed to the URL. The panel shows the poster, title, year, duration, genres, cast with lookup notes, description, the known-words share and "Open on RTL+". The card's title and poster stop linking to RTL+, and the card drops its cast and description. Rewrite the RTL+ and cast-note UI tests against the panel. Add UI tests for "Film details open from the list", "Open film is kept in the URL" (Back, reload, film that is not listed) and "Film details open the film's RTL+ detail page", plus a `@phone` test for "Details on a phone". Verify that both Playwright projects pass, and capture screenshots of the list and the open panel at both widths.
+- [x] 4.1 Add the shadcn `sheet` and the film details panel: full screen below 768 px and a side panel from 768 px up (design: One responsive Sheet). The title link and poster on a card open it, and `film=<id>` is pushed to the URL. The panel shows the poster, title, year, duration, genres, cast with lookup notes, description, the known-words share and "Open on RTL+". The card's title and poster stop linking to RTL+, and the card drops its cast and description. Rewrite the RTL+ and cast-note UI tests against the panel. Add UI tests for "Film details open from the list", "Open film is kept in the URL" (Back, reload, film that is not listed) and "Film details open the film's RTL+ detail page", plus a `@phone` test for "Details on a phone". Verify that both Playwright projects pass, and capture screenshots of the list and the open panel at both widths.
 
 ## 5. Unknown words
 

@@ -37,7 +37,7 @@ export function clearFilters({ sort }: FilmFilters): FilmFilters {
 /**
  * The filters live in the page URL, so a reload or a shared link shows the
  * same list. Changing them replaces the history entry instead of adding one
- * per keystroke.
+ * per keystroke, and keeps the open film.
  */
 export function useFilmFilters(): [
   FilmFilters,
@@ -63,8 +63,59 @@ function toSort(value: string | null): Sort {
 }
 
 function setFilters(filters: FilmFilters): void {
-  const query = toSearchParams(filters).toString()
-  navigate(`${window.location.pathname}${query ? `?${query}` : ""}`, {
+  navigate(pageUrl(filters, openFilmId(window.location.search)), {
     replace: true,
   })
+}
+
+/** The film whose details are open, named in the page URL; "" when none is. */
+export function useOpenFilmId(): string {
+  return openFilmId(useSearch())
+}
+
+function openFilmId(search: string): string {
+  return new URLSearchParams(search).get("film") ?? ""
+}
+
+/**
+ * The history state of an entry added by opening a film's details, so that
+ * closing them goes back to the list's entry instead of adding another.
+ */
+const openedFilmState = { openedFilm: true }
+
+/**
+ * Where a link opens the film's details: the list's address naming the film,
+ * as a new history entry, so Back closes the details.
+ */
+export function filmLink(
+  filters: FilmFilters,
+  filmId: string
+): { href: string; state: unknown } {
+  return { href: pageUrl(filters, filmId), state: openedFilmState }
+}
+
+/**
+ * Closes the open film's details. Goes back when the app added their history
+ * entry, and otherwise, after a shared link, drops the film from the address.
+ */
+export function closeFilm(filters: FilmFilters): void {
+  const state: unknown = window.history.state
+  if (typeof state === "object" && state !== null && "openedFilm" in state) {
+    window.history.back()
+  } else {
+    dropOpenFilm(filters)
+  }
+}
+
+/** Takes the film out of the address, in place of the current history entry. */
+export function dropOpenFilm(filters: FilmFilters): void {
+  navigate(pageUrl(filters, ""), { replace: true })
+}
+
+/** The list's address with these filters and, unless "", this film open. */
+function pageUrl(filters: FilmFilters, filmId: string): string {
+  const params = toSearchParams(filters)
+  if (filmId) params.set("film", filmId)
+  const query = params.toString()
+  return `${window.location.pathname}${query ? `?${query}` : ""}`
 }

@@ -2,12 +2,16 @@ import type { ComponentProps, MouseEvent } from "react"
 import { cn } from "cn"
 import { navigate } from "@/lib/location"
 
-/** A link to a page of the app, followed without a reload. */
+/**
+ * A link to a page of the app, followed without a reload. `state` is kept
+ * with the history entry it adds.
+ */
 export function AppLink({
   href,
+  state,
   onClick,
   ...props
-}: ComponentProps<"a"> & { href: string }) {
+}: ComponentProps<"a"> & { href: string; state?: unknown }) {
   function followInApp(event: MouseEvent<HTMLAnchorElement>) {
     onClick?.(event)
     // Let the browser handle new tabs and windows.
@@ -21,7 +25,7 @@ export function AppLink({
       return
     }
     event.preventDefault()
-    navigate(href)
+    navigate(href, { state })
   }
 
   return <a {...props} href={href} onClick={followInApp} />

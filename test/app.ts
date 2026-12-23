@@ -37,14 +37,35 @@ export async function cardLines(page: Page): Promise<string[][]> {
   return (await filmCards(page).allInnerTexts()).map(lines);
 }
 
+/** The visible text of a card or of the details, one entry per line. */
+export async function textLines(container: Locator): Promise<string[]> {
+  return lines(await container.innerText());
+}
+
 /** The titles of the listed films, for tests about which films are listed. */
 export async function listedTitles(page: Page): Promise<string[]> {
   return filmCards(page).getByRole("heading").allInnerTexts();
 }
 
-/** The text of a card's group, such as "Known words" or "Cast", lines joined by "\n". */
-export async function cardGroup(card: Locator, name: string): Promise<string | undefined> {
-  const group = card.getByRole("group", { name, exact: true });
+/** The details of the film with this title, while they are open. */
+export function filmDetails(page: Page, title: string): Locator {
+  return page.getByRole("dialog", { name: title, exact: true });
+}
+
+/** Opens the film's details with the title link on its card, and returns them. */
+export async function openFilmDetails(page: Page, title: string): Promise<Locator> {
+  await filmCard(page, title).getByRole("link", { name: title, exact: true }).click();
+  const details = filmDetails(page, title);
+  await expect(details).toBeVisible();
+  return details;
+}
+
+/**
+ * The text of a group in a card or in the details, such as "Known words" or
+ * "Cast", lines joined by "\n"; `undefined` when there is no such group.
+ */
+export async function groupText(container: Locator, name: string): Promise<string | undefined> {
+  const group = container.getByRole("group", { name, exact: true });
   if ((await group.count()) === 0) return undefined;
   return lines(await group.innerText()).join("\n");
 }

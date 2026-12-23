@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { cardGroup, cardLines, filmCards } from "../app.ts";
+import { cardLines, groupText, openFilmDetails } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath, getTmdbId } from "../db.ts";
 import { expect, test, type Extension } from "../extension.ts";
 import { pod, whilePaused } from "../pod.ts";
@@ -78,10 +78,13 @@ test.describe("capturing from the extension", () => {
           "Romantik, Drama",
           "Choose Learn Language source groups in Settings",
           "Download words",
-          wintergartenCast,
-          "Der Wintergarten: eine ausgedachte Geschichte für die Tests.",
         ],
       ]);
+    const details = await openFilmDetails(page, "Der Wintergarten");
+    expect(await groupText(details, "Cast")).toBe(wintergartenCast);
+    await expect(details.getByText("Der Wintergarten: eine ausgedachte Geschichte für die Tests.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(details).toBeHidden();
     // Cues from every minute of the film, each once, though segments repeat a cue at their edges.
     expect(await getFilmSentences(await getFilmId(100001))).toEqual([
       { startMs: 5000, endMs: 8000, text: "Hast du die Rosen im Wintergarten gegossen?" },
@@ -147,11 +150,17 @@ test.describe("capturing from the extension", () => {
             "Drama, Musik",
             "Choose Learn Language source groups in Settings",
             "Download words",
-            // TMDB has no movie with the new title.
-            noCastFound,
-            "Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests.",
           ],
         ]);
+      const details = await openFilmDetails(page, "Der Wintergarten (Neufassung)");
+      // TMDB has no movie with the new title.
+      expect(await groupText(details, "Cast")).toBe(noCastFound);
+      await expect(
+        details.getByText("Der Wintergarten (Neufassung): eine ausgedachte Geschichte für die Tests."),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(details).toBeHidden();
+    await expect(details).toBeHidden();
       await expect(page.getByRole("combobox", { name: "Genre" }).getByRole("option")).toHaveText([
         "All genres",
         "Drama",
@@ -197,9 +206,9 @@ test.describe("capturing from the extension", () => {
   });
 
   test.describe("the cast lookup", () => {
-    /** The cast shown on the listed film's card. */
-    async function listedCast(page: Page): Promise<string | undefined> {
-      return cardGroup(filmCards(page).first(), "Cast");
+    /** The cast shown in the details of the film with this title. */
+    async function shownCast(page: Page, title: string): Promise<string | undefined> {
+      return groupText(await openFilmDetails(page, title), "Cast");
     }
 
     test("shows the main cast of a film matched on TMDB, top-billed first", async ({ page, extension }) => {
@@ -209,7 +218,7 @@ test.describe("capturing from the extension", () => {
 
       await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
       await page.goto("/");
-      await expect.poll(() => listedCast(page)).toBe(wintergartenCast);
+      expect(await shownCast(page, "Der Wintergarten")).toBe(wintergartenCast);
       expect(await getTmdbId(100001)).toBe(900001);
     });
 
@@ -220,7 +229,7 @@ test.describe("capturing from the extension", () => {
 
       await expect(message(page)).toHaveText(`Saved “Im Nebel” with 4 sentences. ${noCastFound}`);
       await page.goto("/");
-      await expect.poll(() => listedCast(page)).toBe(noCastFound);
+      expect(await shownCast(page, "Im Nebel")).toBe(noCastFound);
     });
 
     test("says that the lookup failed when TMDB does not answer within 10 seconds", async ({ page, extension }) => {
@@ -236,7 +245,7 @@ test.describe("capturing from the extension", () => {
         { timeout: 30_000 },
       );
       await page.goto("/");
-      await expect.poll(() => listedCast(page)).toBe("Cast lookup failed. Capture the film again to retry.");
+      expect(await shownCast(page, "Der Wintergarten")).toBe("Cast lookup failed. Capture the film again to retry.");
     });
 
     test("shows the cast and no lookup message once a re-capture finds it", async ({ page, extension }) => {
@@ -253,7 +262,7 @@ test.describe("capturing from the extension", () => {
 
       await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
       await page.goto("/");
-      await expect.poll(() => listedCast(page)).toBe(wintergartenCast);
+      expect(await shownCast(page, "Der Wintergarten")).toBe(wintergartenCast);
     });
   });
 
