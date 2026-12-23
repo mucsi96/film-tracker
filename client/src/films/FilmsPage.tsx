@@ -38,7 +38,7 @@ import {
 import { AppLink } from "@/components/nav-link"
 import { cn } from "@/lib/utils"
 import { useLearnLanguageSettings } from "@/settings/api"
-import { cefrLevels, useFilms, useGenres, type Film } from "./api"
+import { useFilms, useGenres, type Film } from "./api"
 import {
   clearFilters,
   nextSort,
@@ -98,20 +98,6 @@ function Toolbar({
         {genres.data?.map((genre) => (
           <NativeSelectOption key={genre} value={genre}>
             {genre}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      <NativeSelect
-        aria-label="Language level"
-        value={filters.level}
-        onChange={(event) =>
-          onChange({ ...filters, level: event.target.value })
-        }
-      >
-        <NativeSelectOption value="">All levels</NativeSelectOption>
-        {cefrLevels.map((level) => (
-          <NativeSelectOption key={level} value={level}>
-            {level}
           </NativeSelectOption>
         ))}
       </NativeSelect>
@@ -206,13 +192,7 @@ function FilmList({
     return <FilmTable films={films.data} sort={filters.sort} onSort={onSort} />
   }
 
-  if (
-    filters.q ||
-    filters.genre ||
-    filters.level ||
-    filters.from ||
-    filters.to
-  ) {
+  if (filters.q || filters.genre || filters.from || filters.to) {
     return (
       <Empty>
         <EmptyHeader>
@@ -276,7 +256,6 @@ function FilmTable({
           {sortableHead("year", "Year")}
           <TableHead>Genres</TableHead>
           <TableHead>Duration</TableHead>
-          {sortableHead("level", "Language level")}
           <TableHead>Known words</TableHead>
           <TableHead>Cast</TableHead>
           <TableHead>Description</TableHead>
@@ -303,9 +282,6 @@ function FilmTable({
               {film.genres.join(", ")}
             </TableCell>
             <TableCell>{formatDuration(film.durationSeconds)}</TableCell>
-            <TableCell className="min-w-40 whitespace-normal">
-              <LanguageLevel film={film} />
-            </TableCell>
             <TableCell className="min-w-48 whitespace-normal">
               <KnownWords film={film} learnLanguage={learnLanguage} />
             </TableCell>
@@ -408,31 +384,6 @@ function Cast({ film }: { film: Film }) {
 }
 
 /**
- * "B1 · 95% at 3,179 words · 98% at 11,202 words", or why a film has no
- * level. The level is the server's; this only formats it.
- */
-function LanguageLevel({ film }: { film: Film }) {
-  if (
-    film.cefrLevel === null ||
-    film.vocabulary95 === null ||
-    film.vocabulary98 === null
-  ) {
-    return (
-      <p className="text-muted-foreground">
-        Not scored. Capture the film again to score it.
-      </p>
-    )
-  }
-  const words = (count: number) => `${count.toLocaleString("en-US")} words`
-  return (
-    <p>
-      {film.cefrLevel} · 95% at {words(film.vocabulary95)} · 98% at{" "}
-      {words(film.vocabulary98)}
-    </p>
-  )
-}
-
-/**
  * Whether the list's known word counts can be trusted. A `null` count means
  * "not set up" while no source group is chosen, and "unavailable" otherwise.
  */
@@ -529,7 +480,7 @@ function KnownShare({
 }
 
 /**
- * Downloads the lemmas the film was scored from as CSV, with the same sign-in
+ * Downloads the film's stored lemmas as CSV, with the same sign-in
  * as the poster. The server's `Content-Disposition: attachment` makes it a
  * download named after the film, so the list stays open. There is no
  * `download` attribute: a click with one starts the download outside

@@ -2,9 +2,6 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import type { FilmFilters } from "./filters"
 
-/** The CEFR levels, easiest first. */
-export const cefrLevels = ["A1", "A2", "B1", "B2", "C1", "C2"] as const
-
 /** A film as the list shows it: metadata only, never subtitles. */
 export type Film = {
   id: string
@@ -21,15 +18,7 @@ export type Film = {
   rtlUrl: string
   /** Changes whenever the poster does; `null` when the film has none. */
   posterUrl: string | null
-  /**
-   * The ranks a viewer must know up to, to know 95% and 98% of the film's
-   * words; `null` when the film is not scored.
-   */
-  vocabulary95: number | null
-  vocabulary98: number | null
-  /** Derived from `vocabulary95`; `null` when the film is not scored. */
-  cefrLevel: (typeof cefrLevels)[number] | null
-  /** The number of distinct lemmas the film was scored from; `null` when none are stored. */
+  /** The number of distinct lemmas stored for the film; `null` when none are. */
   wordCount: number | null
   /**
    * How many of those lemmas Learn Language knows; `null` without lemmas,
@@ -59,7 +48,6 @@ export function useGenres() {
 export function toSearchParams({
   q,
   genre,
-  level,
   from,
   to,
   sort,
@@ -67,7 +55,6 @@ export function toSearchParams({
   return new URLSearchParams([
     ...(q ? [["q", q]] : []),
     ...(genre ? [["genre", genre]] : []),
-    ...(level ? [["level", level]] : []),
     ...(from ? [["from", from]] : []),
     ...(to ? [["to", to]] : []),
     ...(sort !== "captured" ? [["sort", sort]] : []),
