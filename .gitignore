@@ -10,6 +10,7 @@
 /.agents/skills/playwright-core
 /.agents/skills/playwright-trace
 /.agents/skills/react-query
+/.agents/skills/responsive-design
 /.agents/skills/rust-axum
 /.agents/skills/rust-best-practices
 /.agents/skills/rust-diesel
