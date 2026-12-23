@@ -455,7 +455,13 @@ test.describe("sort", () => {
     await page.goto("/");
 
     await expect(chosenSort(page)).toHaveText("Recently captured");
-    await expect(sortSelect(page).getByRole("option")).toHaveText(["Recently captured", "Newest", "Oldest"]);
+    await expect(sortSelect(page).getByRole("option")).toHaveText([
+      "Recently captured",
+      "Newest",
+      "Oldest",
+      "Most known",
+      "Least known",
+    ]);
     await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Heidi", "Dune"]);
   });
 
@@ -488,6 +494,62 @@ test.describe("sort", () => {
     await chooseSort(page, "Recently captured");
 
     await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "Dune", "16 Blocks"]);
+  });
+
+  test.describe("by known share", () => {
+    // 30% and 62% known, and one film without lemmas; captured so that the
+    // default order differs from both known orders.
+    async function createFilmsWithShares(): Promise<void> {
+      await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+      const words = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}${i}`);
+      const lemmas = (...lists: string[][]) => Object.fromEntries(lists.flat().map((lemma) => [lemma, 1]));
+      await setKnownLemmas(words("known", 62));
+      await createFilm({
+        title: "16 Blocks",
+        year: 2006,
+        genres: ["Action"],
+        lemmas: lemmas(words("known", 62), words("unknown", 38)),
+      });
+      await createFilm({
+        title: "Dune",
+        year: 2021,
+        genres: ["Science Fiction"],
+        lemmas: lemmas(words("known", 30), words("unknown", 70)),
+      });
+      await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+    }
+
+    test("Most known first", async ({ page }) => {
+      await createFilmsWithShares();
+
+      await page.goto("/");
+      await chooseSort(page, "Most known");
+
+      await expect.poll(() => listedTitles(page)).toEqual(["16 Blocks", "Dune", "Heidi"]);
+      await expect(filmCard(page, "Dune")).toContainText("30% known");
+    });
+
+    test("Least known first", async ({ page }) => {
+      await createFilmsWithShares();
+
+      await page.goto("/");
+      await chooseSort(page, "Least known");
+
+      await expect.poll(() => listedTitles(page)).toEqual(["Dune", "16 Blocks", "Heidi"]);
+    });
+
+    test("Known sorts need Learn Language", async ({ page }) => {
+      await createFilms();
+
+      await page.goto("/");
+
+      await expect(sortSelect(page).getByRole("option", { disabled: true })).toHaveText([
+        "Most known",
+        "Least known",
+      ]);
+      await chooseSort(page, "Newest");
+      await expect.poll(() => listedTitles(page)).toEqual(["Dune", "Heidi", "16 Blocks"]);
+    });
   });
 
   test("Address from before the language level was removed", async ({ page }) => {

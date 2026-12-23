@@ -30,6 +30,7 @@ import { useLearnLanguageSettings } from "@/settings/api"
 import { useFilms, useGenres, type Film } from "./api"
 import {
   clearFilters,
+  knownSorts,
   sortLabels,
   useFilmFilters,
   type FilmFilters,
@@ -61,6 +62,7 @@ function Toolbar({
   onChange: (filters: FilmFilters) => void
 }) {
   const genres = useGenres()
+  const learnLanguage = useLearnLanguageStatus()
 
   return (
     <div role="search" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
@@ -111,11 +113,19 @@ function Toolbar({
           onChange({ ...filters, sort: event.target.value as Sort })
         }
       >
-        {Object.entries(sortLabels).map(([sort, label]) => (
-          <NativeSelectOption key={sort} value={sort}>
-            {label}
-          </NativeSelectOption>
-        ))}
+        {(Object.entries(sortLabels) as [Sort, string][]).map(
+          ([sort, label]) => (
+            <NativeSelectOption
+              key={sort}
+              value={sort}
+              disabled={
+                learnLanguage === "notSetUp" && knownSorts.includes(sort)
+              }
+            >
+              {label}
+            </NativeSelectOption>
+          )
+        )}
       </NativeSelect>
     </div>
   )

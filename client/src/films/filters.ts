@@ -6,7 +6,12 @@ export const sortLabels = {
   captured: "Recently captured",
   newest: "Newest",
   oldest: "Oldest",
+  mostKnown: "Most known",
+  leastKnown: "Least known",
 } as const
+
+/** The sorts by known share, which need Learn Language source groups. */
+export const knownSorts: readonly Sort[] = ["mostKnown", "leastKnown"]
 
 export type Sort = keyof typeof sortLabels
 

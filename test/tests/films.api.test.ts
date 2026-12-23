@@ -103,6 +103,39 @@ describe("film list", () => {
     expect((await get("/films?sort=hardest")).status).toBe(400);
   });
 
+  // Both show "33% known" in the UI, so only the API tells their order apart.
+  test("The share is compared exactly", async () => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { wort0: 1, sand: 1, wurm: 1 } });
+    await createFilm({
+      title: "Heidi",
+      year: 2015,
+      genres: ["Familie"],
+      lemmas: Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`wort${i}`, 1])),
+    });
+    await setKnownLemmas(Array.from({ length: 33 }, (_, i) => `wort${i}`));
+
+    const films = await (await get("/films?sort=mostKnown")).json();
+
+    expect(films).toMatchObject([
+      { title: "Dune", wordCount: 3, knownWordCount: 1 },
+      { title: "Heidi", wordCount: 100, knownWordCount: 33 },
+    ]);
+  });
+
+  // The UI cannot tell this order from the default when the share is missing.
+  test.each(["mostKnown", "leastKnown"])("Learn Language cannot be reached, sorted %s", async (sort) => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await makeLearnLanguageFail();
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { ich: 1, gehen: 1 } });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], lemmas: { ich: 1 } });
+
+    const films: { title: string }[] = await (await get(`/films?sort=${sort}`)).json();
+
+    expect(films.map(({ title }) => title)).toEqual(["16 Blocks", "Heidi", "Dune"]);
+  });
+
   // The UI's year inputs only take numbers.
   test("rejects a year that is not a number as a bad request", async () => {
     expect((await get("/films?from=twenty")).status).toBe(400);
