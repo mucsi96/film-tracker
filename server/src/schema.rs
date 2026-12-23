@@ -66,8 +66,6 @@ pub mod film_tracker {
             tmdb_id -> Nullable<Int4>,
             captured_at -> Timestamptz,
             cast_lookup -> Text,
-            vocabulary_95 -> Nullable<Int4>,
-            vocabulary_98 -> Nullable<Int4>,
         }
     }
 
@@ -89,14 +87,12 @@ pub mod film_tracker {
     diesel::table! {
         film_tracker.word_forms (form) {
             form -> Text,
-            rank -> Int4,
         }
     }
 
     diesel::table! {
         film_tracker.word_frequencies (lemma) {
             lemma -> Text,
-            rank -> Int4,
         }
     }
 

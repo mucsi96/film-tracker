@@ -3,11 +3,11 @@
 //! list on its first start and stores its lemmas in `word_frequencies` and
 //! its word forms in `word_forms`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{Cursor, Read};
 use std::time::Duration;
 
-use diesel::{ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult};
+use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, QueryResult};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use sha2::{Digest, Sha256};
 
@@ -27,26 +27,12 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 /// Rows per `INSERT`, well below PostgreSQL's 65,535 bind parameters.
 const BATCH_SIZE: usize = 5_000;
 
-#[derive(Debug, PartialEq, Eq, Insertable)]
-#[diesel(table_name = word_frequencies)]
-struct WordFrequency {
-    lemma: String,
-    rank: i32,
-}
-
-#[derive(Debug, PartialEq, Eq, Insertable)]
-#[diesel(table_name = word_forms)]
-struct WordForm {
-    form: String,
-    rank: i32,
-}
-
-/// The list as it is stored: one row per lowercased lemma and per lowercased
-/// word form, each with its best rank.
+/// The list as it is stored: its lowercased lemmas and its lowercased word
+/// forms, each once and in order.
 #[derive(Debug)]
 struct WordList {
-    lemmas: Vec<WordFrequency>,
-    forms: Vec<WordForm>,
+    lemmas: Vec<String>,
+    forms: Vec<String>,
 }
 
 /// Stores the list when `word_frequencies` or `word_forms` is empty, and
@@ -80,15 +66,20 @@ pub async fn load(pool: &DbPool) -> Result<(), AppError> {
 
     conn.transaction(async |conn| {
         for batch in list.lemmas.chunks(BATCH_SIZE) {
+            let rows: Vec<_> = batch
+                .iter()
+                .map(|lemma| word_frequencies::lemma.eq(lemma))
+                .collect();
             diesel::insert_into(word_frequencies::table)
-                .values(batch)
+                .values(rows)
                 .on_conflict_do_nothing()
                 .execute(conn)
                 .await?;
         }
         for batch in list.forms.chunks(BATCH_SIZE) {
+            let rows: Vec<_> = batch.iter().map(|form| word_forms::form.eq(form)).collect();
             diesel::insert_into(word_forms::table)
-                .values(batch)
+                .values(rows)
                 .on_conflict_do_nothing()
                 .execute(conn)
                 .await?;
@@ -183,12 +174,10 @@ fn german_list(release: &[u8]) -> Result<String, String> {
     Ok(csv)
 }
 
-/// One row per lowercased lemma with its best rank, as wordhoard numbers it:
-/// a lemma listed with several parts of speech keeps the smallest rank. Each
-/// lowercased word form likewise takes the best rank of the lemmas listing
-/// it. The file has no quoted fields. `lemma` and `frequency_rank` are its
-/// first and fourth columns, and `forms` is its eighth: `form:tag` entries
-/// separated by `;`.
+/// The lowercased lemmas and word forms of the list, each once: a lemma is
+/// listed once per part of speech, and a form by every lemma it belongs to.
+/// The file has no quoted fields. `lemma` is its first column and `forms` its
+/// eighth: `form:tag` entries separated by `;`.
 fn parse(csv: &str) -> Result<WordList, String> {
     let mut lines = csv.lines();
     if !lines
@@ -197,41 +186,28 @@ fn parse(csv: &str) -> Result<WordList, String> {
     {
         return Err("wordhoard list lacks its expected header".into());
     }
-    let mut lemmas: HashMap<String, i32> = HashMap::new();
-    let mut forms: HashMap<String, i32> = HashMap::new();
+    let mut lemmas = BTreeSet::new();
+    let mut forms = BTreeSet::new();
     for line in lines {
         let fields: Vec<&str> = line.split(',').collect();
         let lemma = fields.first().filter(|lemma| !lemma.is_empty());
-        let rank = fields.get(3).and_then(|rank| rank.parse::<i32>().ok());
-        let (Some(lemma), Some(rank), Some(entries)) = (lemma, rank, fields.get(7)) else {
+        let (Some(lemma), Some(entries)) = (lemma, fields.get(7)) else {
             return Err(format!("malformed wordhoard line {line:?}"));
         };
-        keep_best(&mut lemmas, lemma, rank);
+        lemmas.insert(lemma.to_lowercase());
         for entry in entries.split(';').filter(|_| !entries.is_empty()) {
             match entry.split_once(':') {
                 Some((form, tag)) if !form.is_empty() && !tag.contains(':') => {
-                    keep_best(&mut forms, form, rank);
+                    forms.insert(form.to_lowercase());
                 }
                 _ => return Err(format!("malformed wordhoard form {entry:?} in {line:?}")),
             }
         }
     }
     Ok(WordList {
-        lemmas: lemmas
-            .into_iter()
-            .map(|(lemma, rank)| WordFrequency { lemma, rank })
-            .collect(),
-        forms: forms
-            .into_iter()
-            .map(|(form, rank)| WordForm { form, rank })
-            .collect(),
+        lemmas: lemmas.into_iter().collect(),
+        forms: forms.into_iter().collect(),
     })
-}
-
-fn keep_best(best: &mut HashMap<String, i32>, word: &str, rank: i32) {
-    best.entry(word.to_lowercase())
-        .and_modify(|best| *best = (*best).min(rank))
-        .or_insert(rank);
 }
 
 #[cfg(test)]
@@ -241,30 +217,8 @@ mod tests {
     const HEADER: &str =
         "lemma,pos,gender,frequency_rank,frequency_count,cefr_estimate,notes,forms";
 
-    fn lemmas(csv: &str) -> Vec<(String, i32)> {
-        let mut lemmas: Vec<_> = parse(csv)
-            .unwrap()
-            .lemmas
-            .into_iter()
-            .map(|word| (word.lemma, word.rank))
-            .collect();
-        lemmas.sort();
-        lemmas
-    }
-
-    fn forms(csv: &str) -> Vec<(String, i32)> {
-        let mut forms: Vec<_> = parse(csv)
-            .unwrap()
-            .forms
-            .into_iter()
-            .map(|word| (word.form, word.rank))
-            .collect();
-        forms.sort();
-        forms
-    }
-
     #[test]
-    fn keeps_the_best_rank_of_a_lemma_with_several_parts_of_speech() {
+    fn stores_a_lemma_with_several_parts_of_speech_once() {
         let csv = format!(
             "{HEADER}\r\n\
              anfangen,VERB,,472,28674,A1,cefr:anchor,anfängt:pres.3sg;anfing:surface\r\n\
@@ -272,55 +226,50 @@ mod tests {
              königreich,NOUN,das,2959,4210,B1,,königreichs:surface\r\n"
         );
 
-        assert_eq!(
-            lemmas(&csv),
-            [("anfangen".into(), 472), ("königreich".into(), 2_959)]
-        );
+        assert_eq!(parse(&csv).unwrap().lemmas, ["anfangen", "königreich"]);
     }
 
     #[test]
     fn lowercases_lemmas() {
         let csv = format!("{HEADER}\nHaus,NOUN,das,90,1,A1,,\nhaus,VERB,,9000,1,C1,,\n");
 
-        assert_eq!(lemmas(&csv), [("haus".into(), 90)]);
+        assert_eq!(parse(&csv).unwrap().lemmas, ["haus"]);
     }
 
     #[test]
     fn rejects_a_malformed_list() {
         assert!(parse("ich,PRON,,1\n").is_err());
-        assert!(parse(&format!("{HEADER}\nich,PRON,,eins,1,A1,,\n")).is_err());
+        assert!(parse(&format!("{HEADER}\n,PRON,,1,1,A1,,\n")).is_err());
         assert!(parse(&format!("{HEADER}\nich\n")).is_err());
         assert!(parse(&format!("{HEADER}\nich,PRON,,1,1,A1,\n")).is_err());
     }
 
     #[test]
-    fn a_form_takes_the_best_rank_of_the_lemmas_listing_it() {
+    fn stores_a_form_listed_by_several_lemmas_once() {
         let csv = format!(
             "{HEADER}\n\
              denken,VERB,,77,1,A1,,denkt:pres.3sg;gedacht:part.perf\n\
              gedenken,VERB,,5147,1,B2,,gedenkt:pres.3sg;gedacht:part.perf\n"
         );
 
-        assert_eq!(
-            forms(&csv),
-            [
-                ("denkt".into(), 77),
-                ("gedacht".into(), 77),
-                ("gedenkt".into(), 5_147)
-            ]
-        );
+        assert_eq!(parse(&csv).unwrap().forms, ["denkt", "gedacht", "gedenkt"]);
     }
 
     #[test]
     fn lowercases_forms() {
         let csv = format!("{HEADER}\nwintergarten,NOUN,der,28317,1,C2,,Wintergarten:surface\n");
 
-        assert_eq!(forms(&csv), [("wintergarten".into(), 28_317)]);
+        assert_eq!(parse(&csv).unwrap().forms, ["wintergarten"]);
     }
 
     #[test]
     fn a_lemma_without_forms_has_none() {
-        assert_eq!(forms(&format!("{HEADER}\nich,PRON,,1,1,A1,,\n")), []);
+        assert!(
+            parse(&format!("{HEADER}\nich,PRON,,1,1,A1,,\n"))
+                .unwrap()
+                .forms
+                .is_empty()
+        );
     }
 
     #[test]
