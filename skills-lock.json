@@ -78,6 +78,13 @@
       "source": "umxr/react-query-skills",
       "sourceType": "github"
     },
+    "responsive-design": {
+      "commit": "1f81e6c0ec110edb0886e731aefe325604aac4a7",
+      "computedHash": "3ff2c1acd7067b5fbd30dc370364054f7d470d26e288cf3d454fed457478cdc0",
+      "skillPath": "plugins/ui-design/skills/responsive-design/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
     "rust-axum": {
       "commit": "e7116252c6685920781fbc337318665fff9fe2dc",
       "computedHash": "133df1c7bb33144f3a3f2144e90f301311fbe3d8dcd0ed5aa0c21480b011f534",
