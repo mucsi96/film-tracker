@@ -10,8 +10,9 @@ const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" }
 const genreSelect = (page: Page) => page.getByRole("combobox", { name: "Genre" });
 const fromYear = (page: Page) => page.getByRole("spinbutton", { name: "From year" });
 const toYear = (page: Page) => page.getByRole("spinbutton", { name: "To year" });
-const columnHeader = (page: Page, name: string) => filmTable(page).getByRole("columnheader", { name });
-const sortButton = (page: Page, name: string) => columnHeader(page, name).getByRole("button", { name });
+const sortSelect = (page: Page) => page.getByRole("combobox", { name: "Sort" });
+const chosenSort = (page: Page) => sortSelect(page).getByRole("option", { selected: true });
+const chooseSort = (page: Page, label: string) => sortSelect(page).selectOption({ label });
 
 test.describe("header", { tag: "@phone" }, () => {
   test("App name leads to the film list", async ({ page }) => {
@@ -412,55 +413,45 @@ test.describe("sort", () => {
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
   }
 
-  test("lists the newest films first", async ({ page }) => {
+  test("Default sort", async ({ page }) => {
     await createFilms();
 
     await page.goto("/");
-    await sortButton(page, "Year").click();
+
+    await expect(chosenSort(page)).toHaveText("Recently captured");
+    await expect(sortSelect(page).getByRole("option")).toHaveText(["Recently captured", "Newest", "Oldest"]);
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+  });
+
+  test("Newest first", async ({ page }) => {
+    await createFilms();
+
+    await page.goto("/");
+    await chooseSort(page, "Newest");
 
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
   });
 
-  test("lists the oldest films first", async ({ page }) => {
+  test("Oldest first", async ({ page }) => {
     await createFilms();
 
     await page.goto("/");
-    await sortButton(page, "Year").click();
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
-    await sortButton(page, "Year").click();
+    await chooseSort(page, "Oldest");
 
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
   });
 
-  test("goes back to the most recently captured first on the third click", async ({ page }) => {
+  test("Back to the default order", async ({ page }) => {
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
     await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
 
     await page.goto("/");
-    await sortButton(page, "Year").click();
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
-    await sortButton(page, "Year").click();
+    await chooseSort(page, "Oldest");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
-    await sortButton(page, "Year").click();
+    await chooseSort(page, "Recently captured");
 
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Heidi", "Dune", "16 Blocks"]);
-    await expect(columnHeader(page, "Year")).not.toHaveAttribute("aria-sort");
-  });
-
-  test("keeps the sort after a reload", async ({ page }) => {
-    await createFilms();
-
-    await page.goto("/");
-    await sortButton(page, "Year").click();
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
-    await sortButton(page, "Year").click();
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
-
-    await page.reload();
-
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "ascending");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
   });
 
   test("Address from before the language level was removed", async ({ page }) => {
@@ -469,17 +460,14 @@ test.describe("sort", () => {
     await page.goto("/?sort=easiest&level=B1");
 
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
-    await expect(columnHeader(page, "Year")).not.toHaveAttribute("aria-sort");
+    await expect(chosenSort(page)).toHaveText("Recently captured");
   });
 
   test("clearing the filters empties them and keeps the sort", async ({ page }) => {
     await createFilms();
 
     await page.goto("/");
-    await sortButton(page, "Year").click();
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
-    await sortButton(page, "Year").click();
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "ascending");
+    await chooseSort(page, "Oldest");
     await genreSelect(page).selectOption("Action");
     await fromYear(page).fill("2000");
     await searchBox(page).fill("zzz");
@@ -492,7 +480,7 @@ test.describe("sort", () => {
     await expect(fromYear(page)).toHaveValue("");
     await expect(toYear(page)).toHaveValue("");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "ascending");
+    await expect(chosenSort(page)).toHaveText("Oldest");
   });
 });
 
@@ -550,23 +538,21 @@ test.describe("year range filter", () => {
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
   });
 
-  test("keeps the sort and the years after a reload", async ({ page }) => {
+  test("Reload keeps the sort and years", async ({ page }) => {
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
     await createFilm({ title: "Heidi", year: 2008, genres: ["Familie"] });
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
     await createFilm({ title: "Bibi", year: 2004, genres: ["Familie"] });
 
     await page.goto("/");
-    await sortButton(page, "Year").click();
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
-    await sortButton(page, "Year").click();
+    await chooseSort(page, "Oldest");
     await fromYear(page).fill("2000");
     await toYear(page).fill("2010");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Bibi", "16 Blocks", "Heidi"]);
 
     await page.reload();
 
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "ascending");
+    await expect(chosenSort(page)).toHaveText("Oldest");
     await expect(fromYear(page)).toHaveValue("2000");
     await expect(toYear(page)).toHaveValue("2010");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Bibi", "16 Blocks", "Heidi"]);

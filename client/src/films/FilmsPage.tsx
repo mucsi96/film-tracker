@@ -6,9 +6,6 @@ import {
   type ReactNode,
 } from "react"
 import {
-  ArrowDown01Icon,
-  ArrowUp01Icon,
-  ArrowUpDownIcon,
   Download04Icon,
   Film01Icon,
   Search01Icon,
@@ -41,12 +38,10 @@ import { useLearnLanguageSettings } from "@/settings/api"
 import { useFilms, useGenres, type Film } from "./api"
 import {
   clearFilters,
-  nextSort,
-  sortDirection,
+  sortLabels,
   useFilmFilters,
   type FilmFilters,
   type Sort,
-  type SortColumn,
 } from "./filters"
 
 export function FilmsPage() {
@@ -60,7 +55,6 @@ export function FilmsPage() {
       <Toolbar filters={filters} onChange={setFilters} />
       <FilmList
         filters={filters}
-        onSort={(sort) => setFilters({ ...filters, sort })}
         onClear={() => setFilters(clearFilters(filters))}
       />
     </div>
@@ -77,18 +71,18 @@ function Toolbar({
   const genres = useGenres()
 
   return (
-    <div role="search" className="flex flex-wrap gap-3">
+    <div role="search" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
       <DebouncedInput
         type="search"
         aria-label="Search"
         placeholder="Search title, cast or description"
-        className="max-w-md flex-1"
+        className="sm:max-w-md sm:min-w-64 sm:flex-1"
         value={filters.q}
         onChange={(q) => onChange({ ...filters, q })}
       />
       <NativeSelect
         aria-label="Genre"
-        className="min-w-48"
+        className="w-full sm:w-auto sm:min-w-48"
         value={filters.genre}
         onChange={(event) =>
           onChange({ ...filters, genre: event.target.value })
@@ -105,7 +99,7 @@ function Toolbar({
         type="number"
         aria-label="From year"
         placeholder="From year"
-        className="w-32"
+        className="sm:w-32"
         value={filters.from}
         onChange={(from) => onChange({ ...filters, from })}
       />
@@ -113,10 +107,24 @@ function Toolbar({
         type="number"
         aria-label="To year"
         placeholder="To year"
-        className="w-32"
+        className="sm:w-32"
         value={filters.to}
         onChange={(to) => onChange({ ...filters, to })}
       />
+      <NativeSelect
+        aria-label="Sort"
+        className="w-full sm:w-auto sm:min-w-48"
+        value={filters.sort}
+        onChange={(event) =>
+          onChange({ ...filters, sort: event.target.value as Sort })
+        }
+      >
+        {Object.entries(sortLabels).map(([sort, label]) => (
+          <NativeSelectOption key={sort} value={sort}>
+            {label}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
     </div>
   )
 }
@@ -162,11 +170,9 @@ function DebouncedInput({
 
 function FilmList({
   filters,
-  onSort,
   onClear,
 }: {
   filters: FilmFilters
-  onSort: (sort: Sort) => void
   onClear: () => void
 }) {
   const films = useFilms(filters)
@@ -189,7 +195,7 @@ function FilmList({
   }
 
   if (films.data.length > 0) {
-    return <FilmTable films={films.data} sort={filters.sort} onSort={onSort} />
+    return <FilmTable films={films.data} />
   }
 
   if (filters.q || filters.genre || filters.from || filters.to) {
@@ -227,23 +233,8 @@ function FilmList({
   )
 }
 
-function FilmTable({
-  films,
-  sort,
-  onSort,
-}: {
-  films: Film[]
-  sort: Sort
-  onSort: (sort: Sort) => void
-}) {
+function FilmTable({ films }: { films: Film[] }) {
   const learnLanguage = useLearnLanguageStatus()
-  const sortableHead = (column: SortColumn, label: string) => (
-    <SortableHead
-      label={label}
-      direction={sortDirection(column, sort)}
-      onClick={() => onSort(nextSort(column, sort))}
-    />
-  )
 
   return (
     <Table>
@@ -253,7 +244,7 @@ function FilmTable({
             <span className="sr-only">Poster</span>
           </TableHead>
           <TableHead>Title</TableHead>
-          {sortableHead("year", "Year")}
+          <TableHead>Year</TableHead>
           <TableHead>Genres</TableHead>
           <TableHead>Duration</TableHead>
           <TableHead>Known words</TableHead>
@@ -295,39 +286,6 @@ function FilmTable({
         ))}
       </TableBody>
     </Table>
-  )
-}
-
-const directionIcons = {
-  ascending: ArrowUp01Icon,
-  descending: ArrowDown01Icon,
-}
-
-/**
- * A column header that sorts the list when clicked. The sorted one carries
- * `aria-sort` and an arrow for its direction; the others a muted sort icon.
- */
-function SortableHead({
-  label,
-  direction,
-  onClick,
-}: {
-  label: string
-  direction: "ascending" | "descending" | undefined
-  onClick: () => void
-}) {
-  return (
-    <TableHead aria-sort={direction}>
-      <Button variant="ghost" size="sm" className="-ml-3" onClick={onClick}>
-        {label}
-        <HugeiconsIcon
-          icon={direction ? directionIcons[direction] : ArrowUpDownIcon}
-          strokeWidth={2}
-          data-icon="inline-end"
-          className={cn(!direction && "text-muted-foreground")}
-        />
-      </Button>
-    </TableHead>
   )
 }
 
