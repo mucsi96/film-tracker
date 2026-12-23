@@ -2,18 +2,12 @@ import { navigate, useSearch } from "@/lib/location"
 import { toSearchParams } from "./api"
 
 /** The orders the film list can be shown in. */
-export const sorts = [
-  "captured",
-  "easiest",
-  "hardest",
-  "newest",
-  "oldest",
-] as const
+export const sorts = ["captured", "newest", "oldest"] as const
 
 export type Sort = (typeof sorts)[number]
 
 /** The columns the list can be sorted by. */
-export type SortColumn = "year" | "level"
+export type SortColumn = "year"
 
 type Direction = "ascending" | "descending"
 
@@ -25,10 +19,6 @@ const columnSorts: Record<SortColumn, [Direction, Sort][]> = {
   year: [
     ["descending", "newest"],
     ["ascending", "oldest"],
-  ],
-  level: [
-    ["ascending", "easiest"],
-    ["descending", "hardest"],
   ],
 }
 
@@ -51,14 +41,12 @@ export function sortDirection(
 }
 
 /**
- * The search text, genre, CEFR level, year range (`from` and `to`, both
- * included) and sort of the film list. Empty means not set; `captured` is the
- * default sort.
+ * The search text, genre, year range (`from` and `to`, both included) and
+ * sort of the film list. Empty means not set; `captured` is the default sort.
  */
 export type FilmFilters = {
   q: string
   genre: string
-  level: string
   from: string
   to: string
   sort: Sort
@@ -66,7 +54,7 @@ export type FilmFilters = {
 
 /** The filters emptied, keeping the sort. */
 export function clearFilters({ sort }: FilmFilters): FilmFilters {
-  return { q: "", genre: "", level: "", from: "", to: "", sort }
+  return { q: "", genre: "", from: "", to: "", sort }
 }
 
 /**
@@ -82,7 +70,6 @@ export function useFilmFilters(): [
   const filters = {
     q: params.get("q") ?? "",
     genre: params.get("genre") ?? "",
-    level: params.get("level") ?? "",
     from: params.get("from") ?? "",
     to: params.get("to") ?? "",
     sort: toSort(params.get("sort")),
@@ -90,7 +77,10 @@ export function useFilmFilters(): [
   return [filters, setFilters]
 }
 
-/** An unknown sort in a hand-written URL falls back to the default. */
+/**
+ * An unknown sort in a hand-written URL, or one of the removed difficulty
+ * sorts in an old link, falls back to the default.
+ */
 function toSort(value: string | null): Sort {
   return sorts.find((sort) => sort === value) ?? "captured"
 }

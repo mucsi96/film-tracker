@@ -8,7 +8,6 @@ import { rtlImage } from "../rtl.ts";
 const filmTable = (page: Page) => page.getByRole("table");
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
 const genreSelect = (page: Page) => page.getByRole("combobox", { name: "Genre" });
-const levelSelect = (page: Page) => page.getByRole("combobox", { name: "Language level" });
 const fromYear = (page: Page) => page.getByRole("spinbutton", { name: "From year" });
 const toYear = (page: Page) => page.getByRole("spinbutton", { name: "To year" });
 const columnHeader = (page: Page, name: string) => filmTable(page).getByRole("columnheader", { name });
@@ -40,8 +39,6 @@ test.describe("film list", () => {
       cast: ["Timothée Chalamet", "Rebecca Ferguson"],
       description: "Paul Atreides reist nach Arrakis.",
       durationSeconds: 9300,
-      vocabulary95: 3179,
-      vocabulary98: 11202,
     });
     await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], durationSeconds: 6120 });
 
@@ -56,7 +53,6 @@ test.describe("film list", () => {
           Year: "2006",
           Genres: "Action",
           Duration: "1 h 42 min",
-          "Language level": "Not scored. Capture the film again to score it.",
           "Known words": "No words. Capture the film again to list its words.",
           Cast: "",
           Description: "",
@@ -67,7 +63,6 @@ test.describe("film list", () => {
           Year: "2021",
           Genres: "Science Fiction, Action",
           Duration: "2 h 35 min",
-          "Language level": "B1 · 95% at 3,179 words · 98% at 11,202 words",
           "Known words": "No words. Capture the film again to list its words.",
           Cast: "Timothée Chalamet, Rebecca Ferguson",
           Description: "Paul Atreides reist nach Arrakis.",
@@ -411,35 +406,14 @@ test.describe("search", () => {
 
 test.describe("sort", () => {
   // Captured in this order, so the default order is the reverse.
-  async function createScoredFilms(): Promise<void> {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 3179, vocabulary98: 11202 });
+  async function createFilms(): Promise<void> {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
     await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
-    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], vocabulary95: 2100, vocabulary98: 7400 });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
   }
 
-  test("lists the easiest films first and unscored films last", async ({ page }) => {
-    await createScoredFilms();
-
-    await page.goto("/");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
-    await sortButton(page, "Language level").click();
-
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Dune", "Heidi"]);
-  });
-
-  test("lists the hardest films first and unscored films last", async ({ page }) => {
-    await createScoredFilms();
-
-    await page.goto("/");
-    await sortButton(page, "Language level").click();
-    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
-    await sortButton(page, "Language level").click();
-
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
-  });
-
   test("lists the newest films first", async ({ page }) => {
-    await createScoredFilms();
+    await createFilms();
 
     await page.goto("/");
     await sortButton(page, "Year").click();
@@ -448,7 +422,7 @@ test.describe("sort", () => {
   });
 
   test("lists the oldest films first", async ({ page }) => {
-    await createScoredFilms();
+    await createFilms();
 
     await page.goto("/");
     await sortButton(page, "Year").click();
@@ -474,118 +448,47 @@ test.describe("sort", () => {
     await expect(columnHeader(page, "Year")).not.toHaveAttribute("aria-sort");
   });
 
-  test("shows the direction on the sorted column only", async ({ page }) => {
-    await createScoredFilms();
-
-    await page.goto("/");
-    await sortButton(page, "Language level").click();
-
-    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
-    await expect(columnHeader(page, "Year")).not.toHaveAttribute("aria-sort");
-    await expect(sortButton(page, "Year")).toBeVisible();
-  });
-
-  test("starts a newly clicked column at its first order", async ({ page }) => {
-    await createScoredFilms();
-
-    await page.goto("/");
-    await sortButton(page, "Language level").click();
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Dune", "Heidi"]);
-    await sortButton(page, "Year").click();
-
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
-    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
-    await expect(columnHeader(page, "Language level")).not.toHaveAttribute("aria-sort");
-  });
-
   test("keeps the sort after a reload", async ({ page }) => {
-    await createScoredFilms();
+    await createFilms();
 
     await page.goto("/");
-    await sortButton(page, "Language level").click();
-    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
-    await sortButton(page, "Language level").click();
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
+    await sortButton(page, "Year").click();
+    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
+    await sortButton(page, "Year").click();
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
 
     await page.reload();
 
-    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "descending");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "16 Blocks", "Heidi"]);
-  });
-});
-
-test.describe("language level filter", () => {
-  // Dune is B1, 16 Blocks A2 and Heidi unscored.
-  async function createLeveledFilms(): Promise<void> {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 3179, vocabulary98: 11202 });
-    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], vocabulary95: 2100, vocabulary98: 7400 });
-    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
-  }
-
-  test("offers every level", async ({ page }) => {
-    await page.goto("/");
-
-    await expect(levelSelect(page).getByRole("option")).toHaveText([
-      "All levels",
-      "A1",
-      "A2",
-      "B1",
-      "B2",
-      "C1",
-      "C2",
-    ]);
+    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "ascending");
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
   });
 
-  test("lists only the films of the chosen level, without unscored ones", async ({ page }) => {
-    await createLeveledFilms();
+  test("Address from before the language level was removed", async ({ page }) => {
+    await createFilms();
 
-    await page.goto("/");
-    await levelSelect(page).selectOption("B1");
+    await page.goto("/?sort=easiest&level=B1");
 
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
-  });
-
-  test("lists a film whose score is on its level's upper edge", async ({ page }) => {
-    // A2 goes up to 2,610 inclusive; 2,611 is B1.
-    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"], vocabulary95: 2610, vocabulary98: 8000 });
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 2611, vocabulary98: 8000 });
-
-    await page.goto("/");
-    await levelSelect(page).selectOption("A2");
-
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Heidi"]);
-  });
-
-  test("lists every film again for all levels, unscored ones included", async ({ page }) => {
-    await createLeveledFilms();
-
-    await page.goto("/");
-    await levelSelect(page).selectOption("B1");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
-    await levelSelect(page).selectOption("All levels");
-
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Heidi", "16 Blocks", "Dune"]);
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
+    await expect(columnHeader(page, "Year")).not.toHaveAttribute("aria-sort");
   });
 
   test("clearing the filters empties them and keeps the sort", async ({ page }) => {
-    await createLeveledFilms();
+    await createFilms();
 
     await page.goto("/");
     await sortButton(page, "Year").click();
     await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
     await sortButton(page, "Year").click();
     await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "ascending");
-    await levelSelect(page).selectOption("C2");
+    await genreSelect(page).selectOption("Action");
+    await fromYear(page).fill("2000");
     await searchBox(page).fill("zzz");
-    // The search applies once typing pauses; C2 alone already matches no film.
-    await expect(page).toHaveURL(/q=zzz/);
     await expect(page.getByRole("heading", { name: "No films match" })).toBeVisible();
 
     await page.getByRole("button", { name: "Clear filters" }).click();
 
     await expect(searchBox(page)).toHaveValue("");
     await expect(genreSelect(page)).toHaveValue("");
-    await expect(levelSelect(page)).toHaveValue("");
     await expect(fromYear(page)).toHaveValue("");
     await expect(toYear(page)).toHaveValue("");
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Heidi", "Dune"]);
@@ -635,40 +538,38 @@ test.describe("year range filter", () => {
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune", "Heidi", "16 Blocks"]);
   });
 
-  test("combines with the level and the genre", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Action"], vocabulary95: 3179, vocabulary98: 11202 });
-    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], vocabulary95: 3000, vocabulary98: 10000 });
-    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"], vocabulary95: 2900, vocabulary98: 9000 });
+  test("combines with the genre", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Action"] });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
 
     await page.goto("/");
     await genreSelect(page).selectOption("Action");
-    await levelSelect(page).selectOption("B1");
     await fromYear(page).fill("2010");
 
     await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Dune"]);
   });
 
-  test("keeps the sort, the level and the years after a reload", async ({ page }) => {
-    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], vocabulary95: 3179, vocabulary98: 11202 });
-    await createFilm({ title: "Heidi", year: 2008, genres: ["Familie"], vocabulary95: 3400, vocabulary98: 11000 });
-    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], vocabulary95: 2900, vocabulary98: 9000 });
-    await createFilm({ title: "Bibi", year: 2004, genres: ["Familie"], vocabulary95: 3000, vocabulary98: 9500 });
+  test("keeps the sort and the years after a reload", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+    await createFilm({ title: "Heidi", year: 2008, genres: ["Familie"] });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"] });
+    await createFilm({ title: "Bibi", year: 2004, genres: ["Familie"] });
 
     await page.goto("/");
-    await sortButton(page, "Language level").click();
-    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
-    await levelSelect(page).selectOption("B1");
+    await sortButton(page, "Year").click();
+    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "descending");
+    await sortButton(page, "Year").click();
     await fromYear(page).fill("2000");
     await toYear(page).fill("2010");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Bibi", "Heidi"]);
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Bibi", "16 Blocks", "Heidi"]);
 
     await page.reload();
 
-    await expect(columnHeader(page, "Language level")).toHaveAttribute("aria-sort", "ascending");
-    await expect(levelSelect(page)).toHaveValue("B1");
+    await expect(columnHeader(page, "Year")).toHaveAttribute("aria-sort", "ascending");
     await expect(fromYear(page)).toHaveValue("2000");
     await expect(toYear(page)).toHaveValue("2010");
-    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["16 Blocks", "Bibi", "Heidi"]);
+    await expect.poll(() => listedTitles(filmTable(page))).toEqual(["Bibi", "16 Blocks", "Heidi"]);
   });
 });
 
