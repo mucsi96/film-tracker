@@ -13,7 +13,6 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::{Deserialize, Serialize};
 
 use super::capture::{Capture, SentenceRow};
-use crate::language_level::{Cefr, Score, cefr_level};
 use crate::posters;
 use crate::schema::film_tracker::{
     actors, film_actors, film_genres, film_lemmas, film_sentences, films, genres,
@@ -28,8 +27,6 @@ pub struct Film {
     row: FilmListRow,
     /// Where the web app loads the poster from; a new poster gets a new URL.
     poster_url: Option<String>,
-    /// Derived from the 95% score; `None` for an unscored film.
-    cefr_level: Option<Cefr>,
     /// The film's RTL+ detail page, derived from the player page it was captured from.
     rtl_url: String,
     /// The number of distinct stored lemmas; `None` for a film without any.
@@ -65,11 +62,6 @@ struct FilmListRow {
     poster_path: Option<String>,
     #[diesel(sql_type = Text)]
     cast_lookup: CastLookup,
-    /// The film's lexical coverage scores; both `None` for an unscored film.
-    #[diesel(sql_type = Nullable<Integer>)]
-    vocabulary_95: Option<i32>,
-    #[diesel(sql_type = Nullable<Integer>)]
-    vocabulary_98: Option<i32>,
     #[diesel(sql_type = Integer)]
     #[serde(skip)]
     word_count: i32,
@@ -121,14 +113,12 @@ impl From<FilmListRow> for Film {
             .poster_path
             .as_deref()
             .map(|path| format!("/api/films/{}/poster?v={}", row.id, posters::version(path)));
-        let cefr_level = row.vocabulary_95.map(cefr_level);
         let rtl_url = detail_url(&row.rtl_url);
         let word_count = Some(row.word_count).filter(|&count| count > 0);
         let known_word_count = row.known_word_count.filter(|_| word_count.is_some());
         Self {
             row,
             poster_url,
-            cefr_level,
             rtl_url,
             word_count,
             known_word_count,
@@ -166,8 +156,6 @@ pub struct Filter {
     pub text: Option<String>,
     /// An exact genre name.
     pub genre: Option<String>,
-    /// Only films of this level, so no unscored ones.
-    pub level: Option<Cefr>,
     /// The earliest year, included.
     pub from: Option<i32>,
     /// The latest year, included.
@@ -181,10 +169,6 @@ pub enum Sort {
     /// Most recently captured first.
     #[default]
     Captured,
-    /// Lowest 95% score first; unscored films last.
-    Easiest,
-    /// Highest 95% score first; unscored films last.
-    Hardest,
     /// Latest year first.
     Newest,
     /// Earliest year first.
@@ -197,8 +181,6 @@ impl Sort {
     fn order_by(self) -> &'static str {
         match self {
             Self::Captured => "ORDER BY f.captured_at DESC, f.id",
-            Self::Easiest => "ORDER BY f.vocabulary_95 ASC NULLS LAST, f.captured_at DESC, f.id",
-            Self::Hardest => "ORDER BY f.vocabulary_95 DESC NULLS LAST, f.captured_at DESC, f.id",
             Self::Newest => "ORDER BY f.year DESC, f.captured_at DESC, f.id",
             Self::Oldest => "ORDER BY f.year ASC, f.captured_at DESC, f.id",
         }
@@ -209,15 +191,14 @@ impl Sort {
 /// The `ORDER BY` clause of the chosen sort follows it.
 const LIST_SQL: &str = r"
 SELECT f.id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
-    f.vocabulary_95, f.vocabulary_98,
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
           WHERE fa.film_id = f.id ORDER BY fa.billing_order) AS cast,
     (SELECT count(*) FROM film_lemmas fl WHERE fl.film_id = f.id)::int AS word_count,
-    CASE WHEN $7::text[] IS NULL THEN NULL
+    CASE WHEN $5::text[] IS NULL THEN NULL
          ELSE (SELECT count(*) FROM film_lemmas fl
-               WHERE fl.film_id = f.id AND fl.lemma = ANY($7))::int END AS known_word_count
+               WHERE fl.film_id = f.id AND fl.lemma = ANY($5))::int END AS known_word_count
 FROM films f
 WHERE ($1::text IS NULL
        OR f.title ILIKE $1
@@ -227,10 +208,8 @@ WHERE ($1::text IS NULL
   AND ($2::text IS NULL
        OR EXISTS (SELECT 1 FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
                   WHERE fg.film_id = f.id AND g.name = $2))
-  AND ($3::int IS NULL OR f.vocabulary_95 > $3)
-  AND ($4::int IS NULL OR f.vocabulary_95 <= $4)
-  AND ($5::int IS NULL OR f.year >= $5)
-  AND ($6::int IS NULL OR f.year <= $6)
+  AND ($3::int IS NULL OR f.year >= $3)
+  AND ($4::int IS NULL OR f.year <= $4)
 ";
 
 /// The films matching `filter`, each with how many of its lemmas are among
@@ -241,16 +220,9 @@ pub async fn list(
     sort: Sort,
     known_lemmas: Option<&[String]>,
 ) -> QueryResult<Vec<Film>> {
-    // A level always has a lower edge, which also drops unscored films.
-    let (lower_edge, upper_edge) = filter
-        .level
-        .map(Cefr::vocabulary_95_range)
-        .map_or((None, None), |(lower, upper)| (Some(lower), upper));
     let rows: Vec<FilmListRow> = diesel::sql_query(format!("{LIST_SQL}{}", sort.order_by()))
         .bind::<Nullable<Text>, _>(filter.text.as_deref().map(contains_pattern))
         .bind::<Nullable<Text>, _>(filter.genre.as_deref())
-        .bind::<Nullable<Integer>, _>(lower_edge)
-        .bind::<Nullable<Integer>, _>(upper_edge)
         .bind::<Nullable<Integer>, _>(filter.from)
         .bind::<Nullable<Integer>, _>(filter.to)
         .bind::<Nullable<Array<Text>>, _>(known_lemmas)
@@ -305,9 +277,6 @@ struct FilmRow<'a> {
     duration_seconds: Option<i32>,
     /// A capture starts a new lookup, which runs after the commit.
     cast_lookup: &'static str,
-    /// `None` for a capture with no counted words, clearing an earlier score.
-    vocabulary_95: Option<i32>,
-    vocabulary_98: Option<i32>,
 }
 
 #[derive(Insertable)]
@@ -332,14 +301,14 @@ pub struct Saved {
 }
 
 /// Saves a capture in one transaction: the film is inserted, or updated when
-/// its program id was captured before, and its score, counted lemmas, genres
-/// and sentences replace the stored ones. A new poster path replaces the stored one; without
+/// its program id was captured before, and its counted lemmas, genres and
+/// sentences replace the stored ones. A new poster path replaces the stored one; without
 /// one, the stored poster is kept.
 pub async fn save(
     conn: &mut AsyncPgConnection,
     capture: &Capture,
     sentences: &[SentenceRow],
-    score: &Score,
+    lemmas: &BTreeMap<String, i32>,
     poster_path: Option<&str>,
 ) -> QueryResult<Saved> {
     conn.transaction(async |conn| {
@@ -362,8 +331,6 @@ pub async fn save(
             year: capture.year,
             duration_seconds: capture.duration_seconds,
             cast_lookup: CastLookup::Pending.as_db(),
-            vocabulary_95: score.coverage.map(|coverage| coverage.vocabulary_95),
-            vocabulary_98: score.coverage.map(|coverage| coverage.vocabulary_98),
         };
         let film_id: uuid::Uuid = diesel::insert_into(films::table)
             .values(&film)
@@ -382,7 +349,7 @@ pub async fn save(
         }
 
         replace_genres(conn, film_id, &capture.genres).await?;
-        replace_lemmas(conn, film_id, &score.lemmas).await?;
+        replace_lemmas(conn, film_id, lemmas).await?;
 
         diesel::delete(film_sentences::table.filter(film_sentences::film_id.eq(film_id)))
             .execute(conn)

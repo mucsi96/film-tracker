@@ -1,7 +1,7 @@
 //! Capture ingest: the extension submits a film's metadata, its poster image
 //! and German subtitle cues; the cues become sentences through the NLP
-//! service, which also gives their lemmas to score the film's language level.
-//! The film, its score and counted lemmas, its genres, its sentences and its
+//! service, which also gives their lemmas. The words on the frequency list
+//! count. The film, its counted lemmas, its genres, its sentences and its
 //! poster replace what an earlier capture stored. Its main cast is then looked
 //! up on TMDB.
 
@@ -15,7 +15,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
-use crate::language_level::{self, Word};
+use crate::frequency_list::{self, Word};
 use crate::nlp::{self, Nlp};
 use crate::posters::{Poster, PosterPayload, Posters};
 use crate::tmdb::Tmdb;
@@ -108,7 +108,7 @@ pub async fn capture(
         .flat_map(|sentence| sentence.lemmas.iter().zip(&sentence.forms))
         .map(|(lemma, form)| Word { lemma, form })
         .collect();
-    let score = language_level::score(&mut conn, &words).await?;
+    let lemmas = frequency_list::counted_lemmas(&mut conn, &words).await?;
     let rows = sentence_rows(&capture.cues, sentences)?;
     let poster = match capture.poster.take() {
         Some(poster) => posters
@@ -122,7 +122,7 @@ pub async fn capture(
     };
 
     let poster_path = poster.as_ref().map(|poster| poster.path.as_str());
-    let saved = match store::save(&mut conn, &capture, &rows, &score, poster_path).await {
+    let saved = match store::save(&mut conn, &capture, &rows, &lemmas, poster_path).await {
         Ok(saved) => saved,
         Err(error) => {
             if let Some(poster) = poster {

@@ -97,7 +97,7 @@ describe("capture lemmas", () => {
     );
   });
 
-  test("Words that are not scored are not stored", async () => {
+  test("Words that are not counted are not stored", async () => {
     expect(await captureWords("Hahnbert kommt.", "Anna kommt um 8 Uhr!")).toBe(
       "lemma,occurrences\nkommen,2\nuhr,1\num,1\n",
     );
@@ -107,5 +107,54 @@ describe("capture lemmas", () => {
     await captureWords("Das Königreich ist groß.");
 
     expect(await captureWords("Wir gehen.")).toBe("lemma,occurrences\ngehen,1\nwir,1\n");
+  });
+});
+
+/** The counted lemmas of a capture, as the word list shows them. */
+async function countedWords(...texts: string[]): Promise<string[]> {
+  const csv = await captureWords(...texts);
+  return csv
+    .trimEnd()
+    .split("\n")
+    .slice(1)
+    .map((row) => row.split(",")[0]);
+}
+
+describe("counted words", () => {
+  test("Inflected forms count as their lemma", async () => {
+    expect(await countedWords("Wir gingen nach Hause.")).toEqual(["gehen", "haus", "nach", "wir"]);
+  });
+
+  test("Separable verb is rejoined", async () => {
+    expect(await countedWords("Er fängt gerade an.")).toEqual(["anfangen", "er", "gerade"]);
+  });
+
+  test("Names, numbers and punctuation do not count", async () => {
+    expect(await countedWords("Anna kommt um 8 Uhr!")).toEqual(["kommen", "uhr", "um"]);
+  });
+
+  test("Repeated words count every time", async () => {
+    expect(await captureWords("Wir gehen.", "Wir gehen.")).toBe("lemma,occurrences\ngehen,2\nwir,2\n");
+  });
+
+  test("Fillers and exclamations", async () => {
+    expect(await countedWords("Äh, hm, ich weiß nicht.")).toEqual(["ich", "nicht", "wissen"]);
+  });
+
+  test("Contracted verb", async () => {
+    expect(await countedWords("Wie geht's?")).toEqual(["geht", "wie"]);
+  });
+
+  test("Listed lemma", async () => {
+    expect(await countedWords("Das Königreich.")).toContain("königreich");
+  });
+
+  // spaCy lemmatizes "hast" as "hast", which the list lacks; it lists "hast" as a form of "haben".
+  test("Wrong lemma, listed word form", async () => {
+    expect(await countedWords("Hast du die Rosen im Wintergarten gegossen?")).toContain("hast");
+  });
+
+  test("Name the language processing did not recognize", async () => {
+    expect(await countedWords("Hahnbert kommt.", "Wir gehen.")).toEqual(["gehen", "kommen", "wir"]);
   });
 });
