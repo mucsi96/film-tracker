@@ -59,7 +59,6 @@ test.describe("settings page", () => {
 
     await expect(extensionKeysHeading(page)).toBeVisible();
     await expect(page.getByRole("heading", { name: "No extension keys yet" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveText(["Films"]);
 
     await page.reload();
 

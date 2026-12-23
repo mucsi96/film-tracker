@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { listedTitles, tableData } from "../app.ts";
+import { expectNoSidewaysScrolling, listedTitles, tableData } from "../app.ts";
 import { createFilm, createGenre, deletePosterFiles, setLearnLanguageSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { makeLearnLanguageFail, setKnownLemmas } from "../learn-language.ts";
@@ -13,6 +13,23 @@ const fromYear = (page: Page) => page.getByRole("spinbutton", { name: "From year
 const toYear = (page: Page) => page.getByRole("spinbutton", { name: "To year" });
 const columnHeader = (page: Page, name: string) => filmTable(page).getByRole("columnheader", { name });
 const sortButton = (page: Page, name: string) => columnHeader(page, name).getByRole("button", { name });
+
+test.describe("header", { tag: "@phone" }, () => {
+  test("App name leads to the film list", async ({ page }) => {
+    await page.goto("/settings/extension-keys");
+    const header = page.getByRole("banner");
+
+    await expect(header.getByRole("link")).toHaveText(["Film Tracker"]);
+    await expectNoSidewaysScrolling(page);
+
+    await header.getByRole("link", { name: "Film Tracker" }).click();
+
+    await expect(page.getByRole("heading", { name: "Films", level: 1 })).toBeVisible();
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("link", { name: "Films", exact: true })).toHaveCount(0);
+    await expectNoSidewaysScrolling(page);
+  });
+});
 
 test.describe("film list", () => {
   test("lists captured films, most recently captured first", async ({ page }) => {

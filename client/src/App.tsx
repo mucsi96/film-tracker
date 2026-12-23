@@ -1,5 +1,5 @@
 import { useLayoutEffect, type ReactNode } from "react"
-import { NavLink } from "@/components/nav-link"
+import { AppLink, NavLink } from "@/components/nav-link"
 import {
   Empty,
   EmptyContent,
@@ -10,9 +10,6 @@ import { FilmsPage } from "@/films/FilmsPage"
 import { navigate, usePathname } from "@/lib/location"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { SettingsPage, settingsSections } from "@/settings/SettingsPage"
-
-/** The pages in the header navigation. */
-const mainPages = [{ path: "/", title: "Films" }]
 
 /** Addresses that lead to another, without a history entry of their own. */
 const redirects: Record<string, string> = {
@@ -26,24 +23,14 @@ export function App() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <header className="flex flex-wrap items-center gap-x-8 gap-y-2 border-b px-6 py-4">
-        <span className="font-heading text-lg font-semibold text-strong-foreground">
+      <header className="flex items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
+        <AppLink
+          href="/"
+          className="rounded-lg font-heading text-lg font-semibold text-strong-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
           Film Tracker
-        </span>
-        <nav aria-label="Main">
-          <ul className="flex gap-1">
-            {mainPages.map(({ path, title }) => (
-              <li key={path}>
-                <NavLink href={path} current={path === pathname}>
-                  {title}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="ml-auto">
-          <ProfileMenu />
-        </div>
+        </AppLink>
+        <ProfileMenu />
       </header>
       <main className="mx-auto w-full max-w-7xl p-6">{page(pathname)}</main>
     </div>

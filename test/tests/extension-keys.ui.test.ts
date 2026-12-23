@@ -27,7 +27,7 @@ test.describe("extension keys page", () => {
     await expect(page.getByRole("heading", { name: "Extension keys", level: 1 })).toBeVisible();
     await expect(page).toHaveURL("/settings/extension-keys");
 
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Films" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "Film Tracker" }).click();
 
     await expect(page.getByRole("heading", { name: "Films", level: 1 })).toBeVisible();
   });
