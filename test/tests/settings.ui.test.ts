@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { expectNoSidewaysScrolling } from "../app.ts";
 import { getLearnLanguageSettings, setLearnLanguageSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { makeLearnLanguageFail } from "../learn-language.ts";
@@ -132,6 +133,26 @@ test.describe("Learn Language section", () => {
 
       await expect(page.getByRole("alert")).toHaveText("Your change was not saved. Try again.", untilGivenUp);
       await expect(sourceGroup(page, "German")).not.toBeChecked();
+    });
+  });
+
+  test.describe("on a phone", { tag: "@phone" }, () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test("Learn Language on a phone", async ({ page }) => {
+      await page.goto("/settings/learn-language");
+      await expect(sourceGroup(page, "German")).toBeVisible();
+
+      const navigation = await settingsNavigation(page).boundingBox();
+      const heading = await learnLanguageHeading(page).boundingBox();
+      expect((navigation?.y ?? 0) + (navigation?.height ?? 0)).toBeLessThanOrEqual(heading?.y ?? 0);
+
+      await sourceGroup(page, "German").click();
+      await expect(sourceGroup(page, "German")).toBeChecked();
+      await sourceGroup(page, "Swiss German").click();
+      await expect(sourceGroup(page, "Swiss German")).toBeChecked();
+      await expect.poll(getLearnLanguageSettings).toEqual({ sourceGroupIds: ["german", "swiss"], cardType: "VOCABULARY" });
+      await expectNoSidewaysScrolling(page);
     });
   });
 
