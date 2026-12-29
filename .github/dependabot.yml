@@ -42,6 +42,7 @@ updates:
       - /test/mock_rtl
       - /test/mock_tmdb
       - /test/mock_learn_language
+      - /test/mock_openai
     patterns: ["*"]
     multi-ecosystem-group: all-dependencies
   - package-ecosystem: docker

@@ -5,6 +5,7 @@ use tower_sec_fetch::SecFetchLayer;
 use crate::auth::Auth;
 use crate::db::DbPool;
 use crate::learn_language::LearnLanguage;
+use crate::lemmas::Lemmas;
 use crate::nlp::Nlp;
 use crate::posters::Posters;
 use crate::storage::Storage;
@@ -19,6 +20,7 @@ mod extract;
 mod films;
 mod health;
 pub mod learn_language;
+pub mod lemmas;
 pub mod nlp;
 pub mod posters;
 pub mod schema;
@@ -33,6 +35,7 @@ pub struct AppState {
     pub auth: Auth,
     pub storage: Storage,
     pub nlp: Nlp,
+    pub lemmas: Lemmas,
     pub learn_language: LearnLanguage,
     pub posters: Posters,
     pub tmdb: Tmdb,

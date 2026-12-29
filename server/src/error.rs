@@ -32,6 +32,9 @@ pub enum AppError {
     /// The NLP service failed or did not answer in time, so a capture has no sentences.
     #[error("splitting subtitles into sentences failed: {0}")]
     SentencesUnavailable(Source),
+    /// OpenAI failed or did not answer in time, so a capture has no words.
+    #[error("counting the words of the subtitles failed: {0}")]
+    WordsUnavailable(Source),
     #[error("internal error: {0}")]
     Internal(Source),
 }
@@ -110,6 +113,13 @@ impl IntoResponse for AppError {
                 (
                     StatusCode::SERVICE_UNAVAILABLE,
                     "The subtitles could not be split into sentences",
+                )
+            }
+            Self::WordsUnavailable(_) => {
+                tracing::warn!(error = %self);
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The words of the subtitles could not be counted",
                 )
             }
             Self::Internal(_) => {

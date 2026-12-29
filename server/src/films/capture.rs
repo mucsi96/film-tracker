@@ -1,6 +1,6 @@
 //! Capture ingest: the extension submits a film's metadata, its poster image
 //! and German subtitle cues; the cues become sentences through the NLP
-//! service, which also gives the lemmas of the words that count. The film, its
+//! service, and the sentences' words become lemmas through OpenAI. The film, its
 //! counted lemmas, its genres, its sentences and its poster replace what an
 //! earlier capture stored. Its main cast is then looked up on TMDB.
 
@@ -16,6 +16,7 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
+use crate::lemmas::Lemmas;
 use crate::nlp::{self, Nlp};
 use crate::posters::{Poster, PosterPayload, Posters};
 use crate::tmdb::Tmdb;
@@ -84,14 +85,15 @@ pub struct Captured {
     cast_lookup: CastLookup,
 }
 
-/// The extension key is checked before the body is read. The NLP call comes
-/// before the transaction, so a failure there saves nothing. The poster file
+/// The extension key is checked before the body is read. The NLP and
+/// OpenAI calls come before the transaction, so a failure there saves nothing. The poster file
 /// is written before the transaction and the one it replaced is removed after
 /// the commit, so the stored path always names a complete file. The cast is
 /// looked up after the commit, so a TMDB problem never loses the capture.
 pub async fn capture(
     _: ExtensionKeyHolder,
     State(nlp): State<Nlp>,
+    State(lemmas): State<Lemmas>,
     State(posters): State<Posters>,
     State(tmdb): State<Tmdb>,
     DbConn(mut conn): DbConn,
@@ -103,8 +105,13 @@ pub async fn capture(
         .sentences(&cue_texts)
         .await
         .map_err(|error| AppError::SentencesUnavailable(error.into()))?;
-    let lemmas = lemma_occurrences(&sentences);
     let rows = sentence_rows(&capture.cues, sentences)?;
+    let sentence_texts: Vec<&str> = rows.iter().map(|row| row.text.as_str()).collect();
+    let lemmas = lemmas
+        .of_sentences(&sentence_texts)
+        .await
+        .map_err(|error| AppError::WordsUnavailable(error.into()))?;
+    let occurrences = lemma_occurrences(lemmas);
     let poster = match capture.poster.take() {
         Some(poster) => posters
             .save(capture.program_id, poster)
@@ -117,7 +124,7 @@ pub async fn capture(
     };
 
     let poster_path = poster.as_ref().map(|poster| poster.path.as_str());
-    let saved = match store::save(&mut conn, &capture, &rows, &lemmas, poster_path).await {
+    let saved = match store::save(&mut conn, &capture, &rows, &occurrences, poster_path).await {
         Ok(saved) => saved,
         Err(error) => {
             if let Some(poster) = poster {
@@ -237,14 +244,14 @@ fn check_cues(cues: &[Cue]) -> Result<(), &'static str> {
 }
 
 /// Each lemma of the sentences with how many times it is counted.
-fn lemma_occurrences(sentences: &[nlp::Sentence]) -> BTreeMap<String, i32> {
-    sentences.iter().flat_map(|sentence| &sentence.lemmas).fold(
-        BTreeMap::new(),
-        |mut occurrences, lemma| {
-            *occurrences.entry(lemma.clone()).or_insert(0) += 1;
+fn lemma_occurrences(sentences: Vec<Vec<String>>) -> BTreeMap<String, i32> {
+    sentences
+        .into_iter()
+        .flatten()
+        .fold(BTreeMap::new(), |mut occurrences, lemma| {
+            *occurrences.entry(lemma).or_insert(0) += 1;
             occurrences
-        },
-    )
+        })
 }
 
 /// A sentence starts with its first cue and ends with its last.
