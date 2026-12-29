@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
 
 use diesel::deserialize::{self, FromSql, FromSqlRow};
-use diesel::dsl::{exists, now};
+use diesel::dsl::{count_star, exists, now, sum};
+use diesel::expression::SqlLiteral;
 use diesel::pg::{Pg, PgValue};
 use diesel::sql_types::{Array, BigInt, Integer, Nullable, Text, Uuid};
 use diesel::upsert::excluded;
 use diesel::{
-    AsChangeset, ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult,
-    QueryableByName,
+    AsChangeset, ExpressionMethods, Insertable, NullableExpressionMethods, OptionalExtension,
+    QueryDsl, QueryResult, Queryable, QueryableByName,
 };
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use serde::{Deserialize, Serialize};
@@ -462,7 +463,7 @@ pub async fn title(
 }
 
 /// A film's counted lemmas that are not among `known_lemmas`, with their
-/// occurrences, sorted alphabetically with umlauts next to their base letter.
+/// occurrences, sorted alphabetically.
 pub async fn unknown_words(
     conn: &mut AsyncPgConnection,
     film_id: uuid::Uuid,
@@ -472,9 +473,42 @@ pub async fn unknown_words(
         .filter(film_lemmas::film_id.eq(film_id))
         .filter(film_lemmas::lemma.ne_all(known_lemmas))
         .select((film_lemmas::lemma, film_lemmas::occurrences))
-        .order(diesel::dsl::sql::<Text>(r#"lemma COLLATE "und-x-icu""#))
+        .order(alphabetically())
         .load(conn)
         .await
+}
+
+/// A lemma with its occurrences summed over all films.
+#[derive(Queryable, Serialize)]
+pub struct RecommendedWord {
+    lemma: String,
+    occurrences: i64,
+}
+
+/// How many words are recommended at most.
+const RECOMMENDED_WORDS: i64 = 50;
+
+/// The lemmas not among `known_lemmas` that occur most often across all films.
+/// Ties go to the lemma in more films, then alphabetically.
+pub async fn recommended_words(
+    conn: &mut AsyncPgConnection,
+    known_lemmas: &[String],
+) -> QueryResult<Vec<RecommendedWord>> {
+    // Never null: every group has at least one row.
+    let occurrences = sum(film_lemmas::occurrences).assume_not_null();
+    film_lemmas::table
+        .filter(film_lemmas::lemma.ne_all(known_lemmas))
+        .group_by(film_lemmas::lemma)
+        .select((film_lemmas::lemma, occurrences))
+        .order((occurrences.desc(), count_star().desc(), alphabetically()))
+        .limit(RECOMMENDED_WORDS)
+        .load(conn)
+        .await
+}
+
+/// Orders lemmas with umlauts next to their base letter.
+fn alphabetically() -> SqlLiteral<Text> {
+    diesel::dsl::sql(r#"lemma COLLATE "und-x-icu""#)
 }
 
 /// Records a finished lookup: a match replaces the film's TMDB id and cast,

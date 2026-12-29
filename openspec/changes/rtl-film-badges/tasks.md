@@ -70,7 +70,7 @@
 
 ## 4. Words to learn
 
-- [ ] 4.1 `GET /api/recommended-words`: the query, and a helper for the settings check and the Learn Language call
+- [x] 4.1 `GET /api/recommended-words`: the query, and a helper for the settings check and the Learn Language call
   shared with `unknown_words`. Verify with API tests in a new `test/tests/recommended-words.api.test.ts` for
   "Occurrences are summed over the films", "Known words are left out", "Same number of occurrences", "More than 50
   unknown words", "No source group chosen", "Learn Language cannot be reached" and "Request with an extension key is
