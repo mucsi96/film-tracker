@@ -59,7 +59,7 @@
   into the ignored Rust test, together with those new in the `film-words` spec, and run it once against the real model. Time
   the calls once with long documentary sentences against the 20 s budget. Describe
   in the README what is sent to OpenAI, and how to run that test.
-- [ ] 3.5 The NLP service only splits sentences: remove `lemmas.py`, its tests, HanTa and the `lemmas` of the answer, and
+- [x] 3.5 The NLP service only splits sentences: remove `lemmas.py`, its tests, HanTa and the `lemmas` of the answer, and
   HanTa from the README. Measure the image's memory again and update the numbers and limits in `scripts/deploy.sh`. The
   sentence tests and the capture tests still pass.
 - [ ] 3.6 Change production through `~/p07/scripts/postgres_shell.sh`, after 3.4 is deployed and with the owner's go-ahead

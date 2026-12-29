@@ -99,7 +99,3 @@ OPENAI_API_KEY=... cargo test the_model_gives_the_words_of_the_spec -- --ignored
 Film Tracker is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is meant only
 for personal, non-commercial learning, with your own RTL+ subscription. Film Tracker is not affiliated
 with or endorsed by RTL+, and using RTL+ stays subject to RTL+'s own terms of use.
-
-The NLP service finds the dictionary forms of subtitle words with [HanTa](https://github.com/wartaal/HanTa),
-the Hanover Tagger by Christian Wartena, licensed under the
-[LGPL-3.0-or-later](https://www.gnu.org/licenses/lgpl-3.0.html). It is installed unmodified from PyPI.
