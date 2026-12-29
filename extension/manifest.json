@@ -17,6 +17,10 @@
       "js": ["watcher.js"],
       "run_at": "document_start",
       "world": "MAIN"
+    },
+    {
+      "matches": ["https://plus.rtl.de/*"],
+      "js": ["badges.js"]
     }
   ],
   "options_page": "options.html",

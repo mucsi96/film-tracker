@@ -55,6 +55,18 @@ lost or leaks, revoke it under **Settings** > **Extension keys** and configure a
 Series episodes are refused, and so is a video whose page doesn't say it is a film or a film without
 German subtitles.
 
+### See which films are saved
+
+On RTL+ pages, every film saved in Film Tracker has a green badge in the top left corner of its image:
+on posters, on wide cards such as "continue watching", in the "Top 10" and on the large header of its
+own page. The badge shows how many of the film's words you know, such as "62%", the same number as in
+Film Tracker. It says "Saved" when that number is not available: Learn Language is not set up or does
+not answer, or the film has no words.
+
+A film without a badge is not saved. If no film has one, the extension may have no valid key or cannot
+reach Film Tracker: RTL+ then shows no message, but capturing a film tells you why. Films captured, or
+words learned, since a page was loaded show up when you reload it.
+
 ### Update
 
 Download the zip of the newer `extension-<N>` release, replace the contents of the folder with it,

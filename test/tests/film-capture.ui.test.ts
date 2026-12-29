@@ -1,8 +1,8 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { cardLines, groupText, openFilmDetails } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath, getTmdbId } from "../db.ts";
-import { expect, test, type Extension } from "../extension.ts";
-import { pod, whilePaused } from "../pod.ts";
+import { configure, expect, test, type Extension } from "../extension.ts";
+import { whilePaused } from "../pod.ts";
 import { changeRtlFilm, rtlImage, rtlSegmentRequests } from "../rtl.ts";
 import { makeTmdbFail, makeTmdbSlow, resetTmdb } from "../tmdb.ts";
 
@@ -30,15 +30,6 @@ const noCastFound = "No cast found on TMDB.";
 const message = (page: Page) => page.getByRole("status");
 const error = (page: Page) => page.getByRole("alert");
 const optionsHeading = (page: Page) => page.getByRole("heading", { name: "Film Tracker options" });
-
-/** Enters the API address and the key on the extension's options page. */
-async function configure(page: Page, extension: Extension, extensionKey: string): Promise<void> {
-  await page.goto(extension.optionsUrl);
-  await page.getByRole("textbox", { name: "API address" }).fill(pod.baseUrl);
-  await page.getByLabel("Extension key").fill(extensionKey);
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Saved.");
-}
 
 /** Opens a player page and waits until the film plays, which loads its stream manifest. */
 async function play(page: Page, player: string): Promise<void> {

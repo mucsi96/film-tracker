@@ -1,7 +1,7 @@
 // The `test` every extension test imports: the `fixtures.ts` test, in a
 // Chromium that has the built extension loaded and reaches RTL+ and its image
 // host through the mock in the pod. The app's pages are signed in as usual.
-import { chromium, type Page } from "@playwright/test";
+import { chromium, expect, type Page } from "@playwright/test";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,4 +85,13 @@ type ChromeForTests = {
   action: { onClicked: { dispatch(tab: unknown): void } };
 };
 
-export { expect } from "@playwright/test";
+/** Enters the API address and the key on the extension's options page. */
+export async function configure(page: Page, extension: Extension, extensionKey: string): Promise<void> {
+  await page.goto(extension.optionsUrl);
+  await page.getByRole("textbox", { name: "API address" }).fill(pod.baseUrl);
+  await page.getByLabel("Extension key").fill(extensionKey);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+}
+
+export { expect };

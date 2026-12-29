@@ -349,6 +349,109 @@ function escapeAttribute(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 }
 
+const film = (programId: number) => current(videos.find((video) => video.programId === programId)!);
+const picture = (video: Video, alt = "") => `<picture><img src="${imageUrl(keyArtId(video))}" alt="${alt}"></picture>`;
+
+// The shapes RTL+ shows a film in. Its generated class names are of no use to the extension, so only
+// the elements matter: where the picture is, and where the link.
+
+/** A poster: the link is around the picture. */
+const posterCard = (video: Video) =>
+  `<article class="poster" aria-label="${video.title}"><a href="${programPath(video)}" aria-label="${video.title}">${picture(video)}</a></article>`;
+
+/** A "Top 10" poster, which starts right of its rank and below the card's corner. */
+const topCard = (video: Video, rank: number) =>
+  `<article class="top" aria-label="${video.title}"><a href="${programPath(video)}" aria-label="${video.title}"><b>${rank}</b><div>${picture(video)}</div></a></article>`;
+
+/** A wide "continue watching" card: the link leads to the player and lies beside the picture. */
+const wideCard = (video: Video) =>
+  `<article class="wide" aria-label="${video.title}"><div>${picture(video)}</div><div><a href="${playerPath(video)}">${video.title}</a></div></article>`;
+
+/** The large header: no article, a picture of the title over the key art, and the link among the buttons. */
+const largeHeader = (video: Video) =>
+  `<section class="header" aria-label="${video.title}"><div><div>${picture(video, video.title)}</div></div>
+   <div><a href="${playerPath(video)}">Jetzt ansehen</a> <button type="button">Merken</button></div></section>`;
+
+const row = (title: string, cards: string[]) =>
+  `<section aria-label="${title}"><h2>${title}</h2><div class="row">${cards.join("")}</div></section>`;
+
+/** The text links at the bottom of a page, all in one block without a picture. */
+const textLinks = (programIds: number[]) =>
+  `<footer><nav aria-label="Beliebte Filme">${programIds
+    .map(film)
+    .map((video) => `<a href="${programPath(video)}">${video.title}</a>`)
+    .join(" ")}</nav></footer>`;
+
+const FOOTER_FILMS = [100001, 100007, 100010];
+
+const overviewStyle = `<style>
+  body { margin: 0; padding: 24px 40px; background: #0b0f1a; color: #fff; font: 16px/1.5 sans-serif; }
+  a { color: inherit; } h2 { font-size: 20px; margin: 24px 0 12px; } footer { margin-top: 32px; }
+  .row { display: flex; gap: 16px; } article, .header { position: relative; }
+  img { display: block; width: 100%; height: 100%; object-fit: cover; } picture { display: block; height: 100%; }
+  .poster { width: 160px; height: 240px; } .poster a { display: block; height: 100%; }
+  .wide { width: 320px; } .wide > div:first-child { height: 180px; }
+  .top { width: 220px; height: 240px; } .top b { position: absolute; left: 0; bottom: 0; font-size: 96px; line-height: 1; }
+  .top a { display: block; padding: 24px 0 0 56px; } .top a > div { width: 162px; height: 216px; }
+  .header { height: 320px; padding: 24px; box-sizing: border-box; background: linear-gradient(90deg, #14213d, #3d5a80);
+    display: flex; flex-direction: column; justify-content: end; gap: 16px; }
+  .header picture { width: 240px; height: 120px; }
+</style>`;
+
+/** The pages with film cards, by path. The app moves between them without a reload. */
+function overviewPages(): Record<string, string> {
+  return {
+    "/": `<h1>Startseite</h1><a href="/filme" data-app-link>Alle Filme</a>
+      ${row("Weiterschauen", [100011, 100004].map(film).map(wideCard))}
+      ${row("Neu im Programm", [100001, 100010, 100005].map(film).map(posterCard))}
+      <button type="button" data-add>Mehr laden</button> <button type="button" data-change>Weiterblättern</button>
+      ${row("Top 10", [100001, 100003].map(film).map((video, index) => topCard(video, index + 1)))}
+      ${textLinks(FOOTER_FILMS)}`,
+    "/filme": `<h1>Filme</h1><a href="/" data-app-link>Zur Startseite</a>
+      ${largeHeader(film(100003))}
+      ${row("Drama", [100006, 100010].map(film).map(posterCard))}
+      ${textLinks(FOOTER_FILMS)}`,
+  };
+}
+
+/**
+ * An overview page, such as the start page. "Mehr laden" adds a card to the posters, and
+ * "Weiterblättern" turns the first poster into another film by changing the card's own elements, as
+ * React does.
+ */
+function overviewPage(path: string): string {
+  const next = film(100010);
+  const script = `<script>
+    const pages = ${scriptJson(overviewPages())};
+    const main = document.querySelector("main");
+    const show = () => { main.innerHTML = pages[location.pathname]; };
+    addEventListener("popstate", show);
+    main.addEventListener("click", ({ target }) => {
+      const posters = main.querySelector('[aria-label="Neu im Programm"] .row');
+      if (target.matches("[data-add]")) posters.insertAdjacentHTML("beforeend", ${scriptJson(posterCard(film(100006)))});
+      if (target.matches("[data-change]")) {
+        const card = posters.querySelector("article");
+        const link = card.querySelector("a");
+        card.setAttribute("aria-label", ${scriptJson(next.title)});
+        link.setAttribute("aria-label", ${scriptJson(next.title)});
+        link.setAttribute("href", ${scriptJson(programPath(next))});
+        card.querySelector("img").setAttribute("src", ${scriptJson(imageUrl(keyArtId(next)))});
+      }
+    });
+    main.addEventListener("click", (event) => {
+      const link = event.target.closest("[data-app-link]");
+      if (!link) return;
+      event.preventDefault();
+      history.pushState(null, "", link.getAttribute("href"));
+      show();
+    });
+  </script>`;
+  return page("RTL+", overviewStyle, `<main>${overviewPages()[path]}</main>${script}`);
+}
+
+/** JSON that can stand in a script element, whatever markup it holds. */
+const scriptJson = (value: unknown) => JSON.stringify(value).replaceAll("<", "\\u003c");
+
 /**
  * A program page. The app renders it in the browser from the state embedded in a script, so the
  * line under the title is only in that state. Sent without an RTL+ session, its `og:image` is the
@@ -361,7 +464,11 @@ function programPage(video: Video, signedIn: boolean): string {
   const state = { __reduxState: JSON.stringify(reduxState), __tanstackQueryState: { queries: [] } };
   const script = `<script>\n(function (root) {\nroot.__dehydratedState = ${JSON.stringify(state)};\n}(this));\n</script>`;
   const image = `<meta property="og:image" content="${imageUrl(signedIn ? LOGO_ID : keyArtId(video))}">`;
-  return page(video.title, image + script, `<main><h1>${video.title}</h1></main>`);
+  return page(
+    video.title,
+    image + script + overviewStyle,
+    `<main><h1>${video.title}</h1>${largeHeader(video)}${textLinks(FOOTER_FILMS)}</main>`,
+  );
 }
 
 function page(title: string, head: string, body: string): string {
@@ -390,7 +497,7 @@ const server = createServer(async (request, response) => {
   }
 
   requests.push(pathname);
-  if (pathname === "/") return send(response, 200, "text/html", page("RTL+", "", "<h1>Startseite</h1>"));
+  if (pathname === "/" || pathname === "/filme") return send(response, 200, "text/html", overviewPage(pathname));
   for (const video of videos.map(current)) {
     if (pathname === playerPath(video)) return send(response, 200, "text/html", playerPage(video));
     if (pathname === programPath(video)) {

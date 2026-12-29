@@ -1,0 +1,28 @@
+// The saved films' known shares, which the badges show. The content script asks the service worker
+// for them with a message, so the key and the request stay out of RTL+ pages.
+import { loadSettings } from "../options/settings.ts";
+
+/** A saved film as `GET /api/extension/films` lists it; the counts are null when they are not available. */
+export type FilmShare = { programId: number; wordCount: number | null; knownWordCount: number | null };
+
+/** The message a content script sends the service worker to get every saved film's share, or null. */
+export const SHARES_REQUEST = "film-shares";
+
+/**
+ * Every saved film's share, for the service worker. Null when the extension is not configured or the
+ * request fails: RTL+ then looks as without the extension.
+ */
+export async function loadShares(): Promise<FilmShare[] | null> {
+  try {
+    const settings = await loadSettings();
+    if (!settings) return null;
+    const response = await fetch(`${settings.apiOrigin}/api/extension/films`, {
+      headers: { authorization: `Bearer ${settings.key}` },
+    });
+    if (!response.ok) throw new Error(`Film Tracker answered ${response.status}`);
+    return (await response.json()) as FilmShare[];
+  } catch (error) {
+    console.warn("Could not load the saved films for the badges", error);
+    return null;
+  }
+}

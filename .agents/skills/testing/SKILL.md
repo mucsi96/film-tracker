@@ -154,8 +154,8 @@ database, so they never run at the same time.
   manifest already grants the host access the toolbar click (`activeTab`) and the options page's
   permission prompt would give. `extension.clickAction(page)` fires `chrome.action.onClicked` with
   that tab, as a click does. Configure the extension through its options page, like the owner. The
-  gateway stand-in in `signIn` leaves `POST /api/extension/films` alone, as the gateway does, so
-  the extension's own key reaches the server.
+  gateway stand-in in `signIn` leaves `POST` and `GET /api/extension/films` alone, as the gateway
+  does, so the extension's own key reaches the server.
 - **Locators:** follow the `playwright-core` skill's `locator-strategy.md` (decision flowchart) and
   `locators.md`. In short: `getByRole` with the accessible `name` for everything with a role
   (buttons, links, headings, form fields, rows, cells, images, dialogs, options), then `getByLabel`,
