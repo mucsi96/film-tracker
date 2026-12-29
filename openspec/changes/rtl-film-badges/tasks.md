@@ -75,7 +75,7 @@
   "Occurrences are summed over the films", "Known words are left out", "Same number of occurrences", "More than 50
   unknown words", "No source group chosen", "Learn Language cannot be reached" and "Request with an extension key is
   rejected". The unknown words tests still pass.
-- [ ] 4.2 "Words to learn" page at `/words-to-learn` with its link on the film list, and
+- [x] 4.2 "Words to learn" page at `/words-to-learn` with its link on the film list, and
   `useLearnLanguageStatus` moved to `settings/api.ts`. Verify with UI tests in a new
   `test/tests/words-to-learn.ui.test.ts` for "Opening the page", "A word was learned", "Learn Language not set
   up", "Learn Language does not answer", "Nothing to recommend" and "Phone", finding the table and its cells by

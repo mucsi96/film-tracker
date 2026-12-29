@@ -23,6 +23,20 @@ export function useLearnLanguageSettings() {
   })
 }
 
+/**
+ * Whether known words can be asked for. Known words missing while `setUp`
+ * mean Learn Language could not be asked.
+ */
+export type LearnLanguageStatus = "loading" | "notSetUp" | "setUp"
+
+export function useLearnLanguageStatus(): LearnLanguageStatus {
+  const settings = useLearnLanguageSettings()
+  if (settings.isPending) return "loading"
+  // Settings that cannot be read leave it to the API's answers.
+  if (settings.isError) return "setUp"
+  return settings.data.sourceGroupIds.length > 0 ? "setUp" : "notSetUp"
+}
+
 export function useWordSources() {
   return useQuery({
     queryKey: ["learn-language", "word-sources"],
