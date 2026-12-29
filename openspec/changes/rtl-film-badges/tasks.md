@@ -35,7 +35,7 @@
 
 ## 3. Dictionary forms without a word list
 
-- [ ] 3.1 The NLP service gives dictionary forms: add HanTa, and the rules for lemmas and names from design.md in
+- [x] 3.1 The NLP service gives dictionary forms: add HanTa, and the rules for lemmas and names from design.md in
   `nlp/lemmas.py`, test-first in `nlp/tests/test_lemmas.py`, with a test per rule and the names "Hahnbert", "Eder" and
   "Sherlock". Verify with capture API tests for every scenario of "Spoken forms count as their dictionary form", and
   update "Contracted verb" and "Wrong lemma, listed word form" to the new lemmas. The other capture tests still pass.
