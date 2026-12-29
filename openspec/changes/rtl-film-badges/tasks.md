@@ -9,7 +9,7 @@
   "Counts for a saved film" (comparing the whole body, so no other field slips in), "Learn Language
   fails", and "No valid extension key" (missing, revoked and the owner's token, each 401). The existing
   film list tests still pass.
-- [ ] 1.2 Gateway exemption in the `p07` repository: add `GET` `/api/extension/films` to `excluded_routes`
+- [x] 1.2 Gateway exemption in the `p07` repository: add `GET` `/api/extension/films` to `excluded_routes`
   in `film_tracker.tf`, in its own pull request there, applied with the owner's go-ahead. This
   repository's pull request only ticks the box and links it. Verify in production, after 1.1 is deployed:
   the `GET` without a key answers the API's own 401 (`{"error":"Unauthorized"}`), and `GET /api/films`
