@@ -33,8 +33,8 @@ For the words:
 - Many stored lemmas are wrong. spaCy's German models are trained on news, which has few second persons and
   commands, so their lemmatizer leaves "hast", "bist" and "nimm" as they are. Such forms are frequent and
   never match a known word.
-- The part of speech from the same model is mostly right: "hast" and "nimm" are tagged as verbs.
-- The word list gives each lemma's part of speech, rank and forms. The server stores only bare lemmas and forms.
+- The wordhoard list was added to rank words by frequency. The ranks are gone. Today the list only filters out names
+  and typos, and its word forms are stored so that wrong lemmas such as "hast" pass that filter.
 
 ## Goals / Non-Goals
 ## Goals / Non-Goals
@@ -53,7 +53,7 @@ For the words:
   rejected key.
 - Live updates in other open tabs, or when known words change. A reload picks them up.
 - Caching the shares in the extension.
-- Training or replacing the language model.
+- Training a language model, or replacing spaCy, which still splits sentences and finds separated particles.
 - Translations, articles, example sentences, or adding a word to Learn Language from the page.
 - Filters, paging or a CSV download of the words to learn.
 
@@ -161,61 +161,75 @@ casts to the extension key for three numbers.
 method `GET`. The API still checks the extension key itself. This ships before the extension release that
 uses it. Without the entry, the gateway answers the extension 401, and no badges are shown.
 
-### The model tags the word, the word list gives its dictionary form
+### HanTa gives the dictionary form, spaCy the sentence
 
-The NLP service returns, for each counted word, the model's lemma, the written form, the part of speech (`AUX` as
-`VERB`) and the separated particle, if any. The service no longer joins the particle itself. A pure function in
-`frequency_list.rs` picks the dictionary form from the list's entries, in this order:
+The NLP service adds HanTa (Hanover Tagger), a trained tagger and lemmatizer that works from the parts of a word, so
+it also handles forms and compounds it has never seen. Each sentence is parsed by spaCy as today, and its tokens are
+tagged by HanTa. `lemmas.py` then decides per token:
 
-1. The model's lemma, if it differs from the written form and the list has it with that part of speech, unless
-   the best candidate of step 2 ranks more than 10 times higher ("weißen" at 1,395 against "wissen" at 40).
-2. The best ranked lemma of that part of speech that has the written form, or is written like it.
-3. The model's lemma, if the list has it with any part of speech.
-4. The best ranked lemma of any part of speech that has the written form.
-5. Otherwise the word is not counted.
+- **Lemma**: HanTa's for verbs and nouns, and for any word HanTa tags as a finite verb or a command. spaCy's for all
+  other words, where it is better with pronouns and articles. A separated particle is joined in front, as today.
+- **Names**: a word is a name, and not counted, when spaCy tags it as a proper noun, unless HanTa tags it as a finite
+  verb or a command ("Brauchst", "Frag"). It is also a name when HanTa tags it as one and spaCy does not see a verb
+  ("Hahnbert").
+- Numbers, punctuation, interjections and the contracted "es" are left out as today.
 
-With a particle, particle and result are joined ("aus" + "sehen"). If the list lacks the joined verb, the result
-alone counts.
+The service returns only `lemmas` per sentence. The server counts them and looks nothing up.
 
-Measured on 65 short film-style sentences with 103 hand-checked words. They were written for this plan and lean
-towards commands and second persons, so real films should do better on every row:
+Measured on 202 hand-checked words in 105 short film-style sentences written for this plan. The first set leans
+towards commands and second persons, the second is everyday dialogue:
 
-| Option | Correct | Memory |
+| Option | First set (103) | Second set (99) |
 | --- | --- | --- |
-| Today (`de_core_news_md`, model's lemma) | 61 | about 570 MB |
-| `de_core_news_lg`, model's lemma | 60 | about 1.1 GB |
-| `de_dep_news_trf`, model's lemma | 60 | about 2.5 GB |
-| **`de_core_news_md` with the rule above** | **90** | about 570 MB |
-| `de_core_news_lg`, part of speech and list | 84 | about 1.1 GB |
-| `de_dep_news_trf`, part of speech and list | 95 | about 2.5 GB |
+| Today: spaCy `md` | 61 | 83 |
+| Stanza | 82 | 95 |
+| simplemma (dictionary lookup) | 87 | 98 |
+| HanTa for every word | 94 | 99 |
+| **HanTa and spaCy as above** | **95** | **98** |
 
-The last two rows used an earlier variant of the rule that scored 89 with `md`.
+HanTa for every word scores the same in total, but gives worse lemmas for pronouns and articles ("mir" as "sich",
+"jeden" as "jed"), which this test did not score. In 20 more sentences with names, none was counted. HanTa adds about
+0.3 s per 1,000 sentences.
 
-*Alternative:* a larger model. Rejected: no model fixes the lemmas alone, and the transformer adds 5 words for
-over four times the memory and almost 20 times the parsing time.
+*Alternative:* spaCy's larger models. Rejected: their own lemmas are no better (60 of 103), at two to four times the
+memory.
 
-*Alternative:* correct by the word list alone, without the part of speech. Rejected: it scored 87 and turns nouns
-into verbs ("Heirat" into "heiraten").
+*Alternative:* Stanza. Rejected: less accurate here, slower, and it needs PyTorch (about 700 MB).
 
-*Alternative:* correct when reading. Rejected: the part of speech is known only when the sentence is parsed.
+*Alternative:* the word list with the part of speech. Rejected by the owner, and less accurate (90 of 103).
 
-### One table for the word list
+### The word list is removed from the code and its history
 
-`word_list (form, pos, lemma, rank)`, with the first three as primary key, holds about 149,000 rows: every form
-with each lemma it belongs to, and each lemma as a form of itself. The migration only adds the table, and the API
-fills it at startup when it is empty, as it does today. A capture reads the rows for its distinct forms and lemmas
-in one query. The old tables stay until the recount is done, so the previous version keeps working during the
-rollout, and are then dropped.
+`frequency_list.rs`, its call at startup and the `zip` dependency are deleted. The migrations
+`create_word_frequencies` and `create_word_forms` are deleted, and so are the two `ALTER TABLE` lines for them in
+`drop_scores_and_ranks`. A new database, such as the test pod's, then never has the tables. In production those
+migrations are already applied, and Diesel runs only migrations it has not recorded, so the API changes nothing
+there at startup.
 
-### Recount of saved films: a one-off operation, no committed code
+*Alternative:* a new migration that drops the tables. Rejected by the owner: it would run in the API at startup.
 
-As with the first backfill, the agent runs a throwaway program with the owner's go-ahead, through port forwards to
-PostgreSQL and the NLP service. It is built against the server crate, so it uses the same function as a capture.
-For each film it sends the stored sentences to the NLP service and replaces the film's `film_lemmas` in one
-transaction. It first runs without writing and reports each film's word count and known share before and after.
-A rerun gives the same result.
+### Production is changed through p07's PostgreSQL script
 
-*Alternative:* recount at startup. Rejected, as the owner did for the first backfill.
+No code for this is committed. With the owner's go-ahead, after the new NLP service and server are deployed, the agent:
+
+1. Reads each film's id, `captured_at` and sentence texts through
+   `~/p07/scripts/postgres_shell.sh film-tracker`, which runs SQL from its standard input.
+2. Sends the sentences of each film to the released NLP image, run locally with Podman, and counts the lemmas.
+3. Writes one SQL file. In one transaction it replaces the `film_lemmas` of each film whose `captured_at` is unchanged,
+   so a film captured in the meantime keeps its newer words. It ends with a summary per film: words before and after.
+4. Runs the file with `ROLLBACK` at the end and shows the owner the summary and the most frequent new lemmas.
+5. After the owner agrees, runs it with `COMMIT`.
+6. Drops the tables, also through the script:
+
+```sql
+BEGIN;
+DROP TABLE word_frequencies, word_forms;
+DELETE FROM __diesel_schema_migrations
+WHERE version IN ('202612201008190000', '202612201500000000');
+COMMIT;
+```
+
+The files hold subtitles. They stay in a private temporary folder, are never committed, and are deleted at the end.
 
 ### Words to learn: one query over the stored lemmas
 
@@ -268,18 +282,19 @@ lowercase, as in the CSV download.
   seen] → The step's screenshots cover the mock only, so the owner checks the start page, a "continue
   watching" card and a program page after installing the release (task 2.1).
 - [A slow Learn Language delays the badges by up to its 2 s timeout] → They then say "Saved".
-- [Some words stay wrong: a command the model takes for a noun ("Halt die Klappe!" counts "halt"), and "gefallen",
-  which the list knows as a verb only as a form of "fallen"] → Accepted: far fewer than today. The unknown words
-  download shows them.
-- ["% known" of saved films changes at the recount] → Intended. The dry run shows each change first.
-- [The server and the NLP service change together, and a capture between the two deployments can fail] → Nothing is
-  saved then, and capturing the film again works.
+- [Some words stay wrong: commands read as nouns ("Halt die Klappe!" counts "halt"), "gefallen" as a participle, and
+  "Essen" the meal, which is taken for the city] → Accepted: far fewer than today. The unknown words download shows them.
+- [Without the list, a name both models miss, a typo or dialect counts as a word, and a name said often could reach the
+  top 50] → None did in the test. The check before the commit in production looks at the most frequent lemmas.
+- [Compounds the list lacked now count, which can lower "% known"] → Intended: they are words of the film. The summary
+  shows the change first.
+- [HanTa has one maintainer] → It is pure Python, pinned, and works offline. It is used only in `lemmas.py`.
 - [Basic words such as "ich" lead the list while Learn Language does not know them] → That is correct by the
   definition of known. Marking them known in Learn Language removes them.
 - [One film that repeats a word can push it up] → Accepted, as the ranking is by occurrences. It evens out
   with more films.
-- [If GitHub is down, the new version does not start until the word list downloads] → The previous version keeps
-  running.
+- [After the tables are dropped, the server version from before task 3.2 cannot run] → They are dropped last, once the
+  new version has run in production.
 
 ## Migration Plan
 
@@ -287,10 +302,9 @@ lowercase, as in the CSV download.
 2. Add and apply the gateway exemption in `p07` (task 1.2).
 3. Release the extension (group 2). The owner updates it as usual and reloads open RTL+ tabs. Chrome asks
    for no new permission.
-4. Deploy the dictionary forms (task 3.1), then recount the saved films (task 3.2), then drop the old word list
-   tables (task 3.3). This does not depend on steps 1 to 3.
+4. Deploy the new lemmas (task 3.1) and the server without the word list (task 3.2). Then recount the saved films and
+   drop the tables through p07's script (task 3.3). This does not depend on steps 1 to 3.
 5. Deploy the words to learn (group 4) after the recount.
 
-Rollback: install the previous extension release. The read and the gateway entry can stay. Until task 3.3 the
-previous server version works with the added table, together with the previous NLP service. The recounted lemmas can
-stay.
+Rollback: install the previous extension release. The read and the gateway entry can stay. The previous server can be
+deployed again until the tables are dropped in task 3.3. The recounted lemmas can stay.

@@ -33,21 +33,23 @@
   capture": open an unsaved film from the mock start page inside the app, capture it, go back, and see its
   badge.
 
-## 3. Dictionary forms
+## 3. Dictionary forms without a word list
 
-- [ ] 3.1 Captures store dictionary forms. The NLP service returns each word's part of speech and separated particle
-  (its unit tests cover both). A migration adds `word_list`, and the startup load fills it. Add the function that
-  picks the dictionary form, test-first, with a unit test per step of the rule in design.md and for the particle
-  with and without a listed joined verb. `resetState` in `test/db.ts` keeps `word_list`. Verify with capture API
-  tests for every scenario of "Spoken forms count as their dictionary form" and for the changed "Contracted verb"
-  and "Wrong lemma, listed word form". The other capture tests still pass. Update the README's paragraph on
-  the word list.
-- [ ] 3.2 Recount saved films in production: after 3.1 is deployed, and with the owner's go-ahead in that session,
-  run the throwaway program from design.md, first without writing. Try it on the test pod before, with the film of
-  "Earlier film". The pull request only ticks the box and gives, per film, the word count and known share before and
-  after, without subtitle text. Verify in production that no film has "hast", "bist" or "nimm" among its lemmas.
-- [ ] 3.3 Drop `word_frequencies` and `word_forms` with a migration and remove what still names them. Verify that the
-  capture tests pass and that the API starts on an empty database and on one from 3.1.
+- [ ] 3.1 The NLP service gives dictionary forms: add HanTa, and the rules for lemmas and names from design.md in
+  `nlp/lemmas.py`, test-first in `nlp/tests/test_lemmas.py`, with a test per rule and the names "Hahnbert", "Eder" and
+  "Sherlock". Verify with capture API tests for every scenario of "Spoken forms count as their dictionary form", and
+  update "Contracted verb" and "Wrong lemma, listed word form" to the new lemmas. The other capture tests still pass.
+  Check the memory of the image against the limits in `scripts/deploy.sh`. Name HanTa and its license in the README.
+- [ ] 3.2 The server works without the word list: remove `frequency_list.rs`, its call at startup, `zip`, the written
+  forms in the NLP answer, the two migrations and their lines in `drop_scores_and_ranks`, and the tables from
+  `schema.rs` and `test/db.ts`. Remove the test "Wrong lemma, listed word form" and the README's paragraph on
+  wordhoard. Verify that the capture tests pass on a new test pod, that its database has neither table, and that the
+  server also starts on a database created by the version before.
+- [ ] 3.3 Change production through `~/p07/scripts/postgres_shell.sh`, after 3.2 is deployed and with the owner's go-ahead
+  in that session: recount the saved films, then drop the tables, as in design.md. Try the SQL on the test pod first,
+  with the film of "Earlier film". The pull request only ticks the box and gives the word count per film before and
+  after, without subtitle text. Verify in production that no film has "hast", "bist" or "nimm" among its lemmas, that
+  both tables are gone, and that a restarted API is healthy.
 
 ## 4. Words to learn
 

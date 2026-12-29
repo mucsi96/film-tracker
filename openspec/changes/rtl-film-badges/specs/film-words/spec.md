@@ -4,11 +4,8 @@
 
 ### Requirement: Spoken forms count as their dictionary form
 
-A capture SHALL count each word as its dictionary form, chosen from its written form and the part of speech
-the language processing gives it in its sentence. The lemma the language processing gives SHALL be kept when
-the frequency list has it for that part of speech, unless it equals the written form or is far rarer than
-another lemma the list gives for that form. A separable verb SHALL count as the whole verb when the list has
-it, else as its main verb.
+A capture SHALL count second persons, commands, contractions and past forms as their dictionary form, and SHALL
+tell apart a noun and a verb that are written alike by their use in the sentence.
 
 #### Scenario: Second person
 
@@ -20,31 +17,19 @@ it, else as its main verb.
 
 - **GIVEN** the sentence "Nimm das Schwert!"
 - **WHEN** the film is captured
-- **THEN** "nehmen" is counted and "nimm" is not
-
-#### Scenario: Lemma that is a rare other word
-
-- **GIVEN** the sentence "Weißt du das?", for which the language processing gives the lemma "weißen"
-- **WHEN** the film is captured
-- **THEN** "wissen" is counted and "weißen" is not
+- **THEN** the counted words are "nehmen", "der" and "schwert"
 
 #### Scenario: Noun and verb written alike
 
-- **GIVEN** the sentences "Das Spiel ist aus." and "Wir spielen."
+- **GIVEN** the sentences "Nach der Heirat ging sie." and "Willst du mich heiraten?"
 - **WHEN** the film is captured
-- **THEN** "spiel" and "spielen" are each counted once
+- **THEN** "heirat" and "heiraten" are each counted once
 
 #### Scenario: Separable verb in the second person
 
 - **GIVEN** the sentence "Du siehst toll aus."
 - **WHEN** the film is captured
-- **THEN** "aussehen" is counted, and neither "aussiehst" nor "sehen" is
-
-#### Scenario: Separable verb the list lacks
-
-- **GIVEN** the sentence "Wir müssen los."
-- **WHEN** the film is captured
-- **THEN** "müssen" is counted and "losmüssen" is not
+- **THEN** the counted words are "du", "aussehen" and "toll"
 
 ### Requirement: Films captured earlier have dictionary forms too
 
@@ -60,6 +45,64 @@ the same rules as a new capture, without the owner capturing them again.
 
 ## MODIFIED Requirements
 
+### Requirement: A capture stores the film's counted lemmas
+
+A capture SHALL store each lemma it counts for the film, with the number of times it is counted. Only
+counted words SHALL be stored, so names are left out. A
+re-capture SHALL replace the stored lemmas. A capture with no counted words SHALL store none.
+
+#### Scenario: Lemmas and occurrences are stored
+
+- **GIVEN** a capture whose sentences are "Wir gingen nach Hause." and "Wir gehen."
+- **WHEN** the capture is saved
+- **THEN** the film's lemmas are "gehen" 2 times, "haus" once, "nach" once and "wir" 2 times
+
+#### Scenario: Words that are not counted are not stored
+
+- **GIVEN** a capture whose sentences are "Hahnbert kommt." and "Anna kommt um 8 Uhr!"
+- **AND** "Hahnbert" is a name
+- **WHEN** the capture is saved
+- **THEN** the film's lemmas are "kommen" 2 times, "uhr" once and "um" once
+
+#### Scenario: Re-capture replaces the lemmas
+
+- **GIVEN** a captured film whose lemmas include "königreich"
+- **WHEN** the film is captured again with subtitles that do not contain it
+- **THEN** its lemmas are those of the new subtitles only
+
+### Requirement: Words of the subtitles are counted as lemmas
+
+A capture SHALL count each word of the film's subtitle sentences once per occurrence, as its lowercase
+dictionary form (lemma). Function words SHALL count. Proper nouns, numbers, punctuation, symbols and
+tokens without a letter SHALL NOT count. A separable verb whose particle stands apart SHALL count once,
+as the whole verb. Whether
+a word counts, and as which lemma, SHALL be decided by language processing alone, without a word list.
+
+#### Scenario: Inflected forms count as their lemma
+
+- **GIVEN** the sentence "Wir gingen nach Hause."
+- **WHEN** the film is captured
+- **THEN** the counted words are "wir", "gehen", "nach" and "haus"
+
+#### Scenario: Separable verb is rejoined
+
+- **GIVEN** the sentence "Er fängt gerade an."
+- **WHEN** the film is captured
+- **THEN** the counted words are "er", "anfangen" and "gerade"
+- **AND** neither "fangen" nor "an" is counted
+
+#### Scenario: Names, numbers and punctuation do not count
+
+- **GIVEN** the sentence "Anna kommt um 8 Uhr!"
+- **WHEN** the film is captured
+- **THEN** the counted words are "kommen", "um" and "uhr"
+
+#### Scenario: Repeated words count every time
+
+- **GIVEN** the sentences "Wir gehen." and "Wir gehen."
+- **WHEN** the film is captured
+- **THEN** "wir" and "gehen" are each counted twice
+
 ### Requirement: A contracted "es" is not counted
 
 A word written with an attached "'s" or "’s" SHALL count as the word without it, and the contracted
@@ -72,48 +115,17 @@ A word written with an attached "'s" or "’s" SHALL count as the word without i
 - **THEN** the counted words are "wie" and "gehen"
 - **AND** "es" is not counted
 
+## REMOVED Requirements
+
 ### Requirement: Only words on the frequency list are counted
 
-A word SHALL count only when a German frequency list from film and TV subtitles (wordhoard v0.1.0, from
-OpenSubtitles) has its lemma or, ignoring case, its written form. It SHALL count as a lemma of that list,
-never as anything else. Words the list lacks are mostly names, compounds, dialect and typos.
+**Reason**: Language processing now gives dictionary forms and recognizes names well enough without a third-party
+word list.
 
-#### Scenario: Listed lemma
-
-- **GIVEN** the sentence "Das Königreich."
-- **AND** "königreich" is a lemma on the list
-- **WHEN** the film is captured
-- **THEN** "königreich" is counted
-
-#### Scenario: Wrong lemma, listed word form
-
-- **GIVEN** the word "hast" gets the lemma "hast", which the list does not contain
-- **AND** the list has "hast" among the forms of "haben"
-- **WHEN** the film is captured
-- **THEN** the word is counted, as the lemma "haben"
-
-#### Scenario: Name the language processing did not recognize
-
-- **GIVEN** the sentences "Hahnbert kommt." and "Wir gehen."
-- **AND** neither "hahnbert" as lemma nor as word form is on the list
-- **WHEN** the film is captured
-- **THEN** the counted words are "kommen", "wir" and "gehen"
+**Migration**: Saved films are counted again once. Real words the list lacked, mostly compounds, then count too.
 
 ### Requirement: Frequency list is loaded when the API starts
 
-When the API starts and finds the frequency list not stored, it SHALL download the pinned
-wordhoard release, check that it is that release, and store each lemma with its parts of speech, word
-forms and ranks before it answers any request. What is already stored SHALL stay unchanged.
+**Reason**: No frequency list is used any more.
 
-#### Scenario: First start
-
-- **GIVEN** no frequency list is stored
-- **WHEN** the API starts
-- **THEN** the list's 66,820 lemmas with their 135,690 word forms are stored before the API reports itself
-  healthy
-
-#### Scenario: Later start
-
-- **GIVEN** the frequency list is already stored
-- **WHEN** the API starts again
-- **THEN** the stored list is left as it is
+**Migration**: `word_frequencies` and `word_forms` are dropped in production through p07's PostgreSQL script.

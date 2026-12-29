@@ -28,8 +28,10 @@ to learn with words the owner knows.
   word count, and nothing else. It accepts the extension key.
 - The web app gets a "Words to learn" page, linked from the film list. It shows the 50 words the owner does
   not know that occur most often across all captured films, each with its number of occurrences.
-- Captures store the dictionary form of spoken forms: "hast" counts as "haben". The part of speech the
-  language model already finds decides between words written alike, such as "Spiel" and "spiel".
+- Captures store the dictionary form of spoken forms: "hast" counts as "haben". The NLP service alone decides it,
+  with a trained German lemmatizer (HanTa) next to spaCy.
+- The third-party word list (wordhoard) is removed: its download at startup, its lemmas and word forms in the
+  database, and the filter that used them.
 - Saved films are counted again once from their stored sentences, so nothing has to be captured again. "%
   known", the badges, the unknown words download and the words to learn all use the corrected words.
 
@@ -46,18 +48,19 @@ to learn with words the owner knows.
 
 - `film-catalog`: extension keys still grant no access to the film list or posters, but the requirement
   names the one exception: each saved film's program id and word counts.
-- `film-words`: spoken forms count as their dictionary form, also in films captured earlier.
+- `film-words`: spoken forms count as their dictionary form, also in films captured earlier. Words no longer have to
+  be on a frequency list.
 
 ## Impact
 
 - **Server**: `GET /api/extension/films`, on the path captures are posted to, behind the extension key.
   No migration: `films.rtl_program_id` and the word counts exist already.
-- **NLP service**: each word it returns also carries its part of speech and separated particle. The model stays
-  `de_core_news_md`, so memory and speed do not change.
-- **Server, dictionary forms**: a new `word_list` table replaces `word_frequencies` and `word_forms`. The API
-  downloads the pinned word list once more on the first start.
-- **Production data**: a one-off recount rewrites `film_lemmas` for the saved films, with the owner's go-ahead.
-  The "% known" of saved films changes.
+- **NLP service**: one new dependency, HanTa (pure Python, 1.2 MB German model, LGPL-3.0-or-later). About 15 MB more
+  memory. It returns only the counted lemmas, no longer the written forms.
+- **Server**: `frequency_list.rs`, the `zip` dependency and the download from GitHub at startup go away.
+- **Production database**: a one-off change through `~/p07/scripts/postgres_shell.sh`, with the owner's go-ahead,
+  rewrites `film_lemmas` for the saved films and drops `word_frequencies` and `word_forms`. The API does none of it
+  at runtime. The "% known" of saved films changes.
 - **Server, words to learn**: `GET /api/recommended-words`, behind the sign-in. No migration.
 - **Web app**: a new page at `/words-to-learn` and a link to it on the film list.
 - **Extension**: a second content script on `https://plus.rtl.de/*`, and a message to the service
