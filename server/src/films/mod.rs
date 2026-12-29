@@ -1,7 +1,7 @@
 //! The film catalog: captures from the extension, the film list with search,
 //! sort and filters, the genres it can be filtered by, the posters, each
-//! film's unknown words and the known shares for the extension's badges.
-//! Subtitle sentences never leave this module.
+//! film's unknown words, the words to learn next across all films and the known
+//! shares for the extension's badges. Subtitle sentences never leave this module.
 
 mod capture;
 mod store;
@@ -25,7 +25,7 @@ use crate::learn_language::LearnLanguage;
 use crate::posters::{self, Posters};
 use crate::settings::{self, LearnLanguageSettings};
 
-use store::{Film, FilmShare};
+use store::{Film, FilmShare, RecommendedWord};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -33,6 +33,7 @@ pub fn routes() -> Router<AppState> {
         .route("/films/{id}/poster", get(poster))
         .route("/films/{id}/unknown-words.csv", get(unknown_words))
         .route("/genres", get(genres))
+        .route("/recommended-words", get(recommended_words))
         .route(
             CAPTURE_PATH,
             post(capture::capture)
@@ -173,27 +174,13 @@ async fn unknown_words(
     _: ReadFilms,
     State(learn_language): State<LearnLanguage>,
     State(pool): State<DbPool>,
-    DbConn(mut conn): DbConn,
+    mut conn: DbConn,
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, AppError> {
-    let title = store::title(&mut conn, id)
+    let title = store::title(&mut conn.0, id)
         .await?
         .ok_or(AppError::NotFound)?;
-    let LearnLanguageSettings {
-        source_group_ids,
-        card_type,
-    } = settings::learn_language(&mut conn).await?;
-    if source_group_ids.is_empty() {
-        return Err(AppError::Conflict(
-            "Choose Learn Language source groups in Settings",
-        ));
-    }
-    // As in `known_lemmas`, no connection is held while Learn Language answers.
-    drop(conn);
-    let known_lemmas = learn_language
-        .known_lemmas(&source_group_ids, &card_type)
-        .await
-        .map_err(AppError::unavailable)?;
+    let known_lemmas = required_known_lemmas(&learn_language, conn).await?;
     let mut conn = pool.get_owned().await?;
     let lemmas = store::unknown_words(&mut conn, id, &known_lemmas).await?;
     Ok((
@@ -206,6 +193,43 @@ async fn unknown_words(
         ],
         words_csv(&lemmas).map_err(AppError::internal)?,
     ))
+}
+
+/// The words to learn next: the lemmas Learn Language does not know that occur
+/// most often across all films. They need a chosen source group.
+async fn recommended_words(
+    _: ReadFilms,
+    State(learn_language): State<LearnLanguage>,
+    State(pool): State<DbPool>,
+    conn: DbConn,
+) -> Result<Json<Vec<RecommendedWord>>, AppError> {
+    let known_lemmas = required_known_lemmas(&learn_language, conn).await?;
+    let mut conn = pool.get_owned().await?;
+    let words = store::recommended_words(&mut conn, &known_lemmas).await?;
+    Ok(Json(words))
+}
+
+/// The lemmas Learn Language knows, for answers that make no sense without
+/// them: a conflict when no source group is chosen, unavailable when Learn
+/// Language fails. Takes the connection for the same reason as `known_lemmas`.
+async fn required_known_lemmas(
+    learn_language: &LearnLanguage,
+    DbConn(mut conn): DbConn,
+) -> Result<Vec<String>, AppError> {
+    let LearnLanguageSettings {
+        source_group_ids,
+        card_type,
+    } = settings::learn_language(&mut conn).await?;
+    drop(conn);
+    if source_group_ids.is_empty() {
+        return Err(AppError::Conflict(
+            "Choose Learn Language source groups in Settings",
+        ));
+    }
+    learn_language
+        .known_lemmas(&source_group_ids, &card_type)
+        .await
+        .map_err(AppError::unavailable)
 }
 
 /// `lemma,occurrences` and a row per lemma, each line ending in `\n`.
