@@ -191,10 +191,20 @@ HanTa for every word scores the same in total, but gives worse lemmas for pronou
 "jeden" as "jed"), which this test did not score. In 20 more sentences with names, none was counted. HanTa adds about
 0.3 s per 1,000 sentences.
 
+A whole film ("The Royal Nanny", 1,501 sentences) took about 2 s and showed mistakes the short sentences did not: the
+character name "Stall" was counted 10 times, "Danke" became "danken" 11 times, and "Nanny" was taken for a name in 10
+of 11 places.
+
 *Alternative:* spaCy's larger models. Rejected: their own lemmas are no better (60 of 103), at two to four times the
 memory.
 
 *Alternative:* Stanza. Rejected: less accurate here, slower, and it needs PyTorch (about 700 MB).
+
+*Alternative:* an LLM (GPT-6.2 Sol, tested on the same film). Rejected by the owner. Asked for grouped counts of the
+whole film, it counted wrongly ("nicht" 77 and 83 times instead of 105). Asked for the lemma of each word, with code
+counting, it made fewer mistakes than HanTa and spaCy: of 150 differences checked by hand, about 15 were its mistakes
+and about 70 theirs. It took 25 to 28 s and $0.19 per film, gave slightly different lemmas on each run, and would send
+the subtitles to OpenAI and make captures depend on it.
 
 *Alternative:* the word list with the part of speech. Rejected by the owner, and less accurate (90 of 103).
 
@@ -284,8 +294,11 @@ lowercase, as in the CSV download.
 - [A slow Learn Language delays the badges by up to its 2 s timeout] → They then say "Saved".
 - [Some words stay wrong: commands read as nouns ("Halt die Klappe!" counts "halt"), "gefallen" as a participle, and
   "Essen" the meal, which is taken for the city] → Accepted: far fewer than today. The unknown words download shows them.
-- [Without the list, a name both models miss, a typo or dialect counts as a word, and a name said often could reach the
-  top 50] → None did in the test. The check before the commit in production looks at the most frequent lemmas.
+- [Without the list, names both models miss, typos and dialect count as words, and a name said often can reach the top
+  50, as "Stall" with 10 occurrences could] → Accepted. The trial run in production lists the most frequent lemmas, so
+  the owner sees such names before the commit.
+- [Real words taken for names, such as "Nanny", are not counted] → Accepted: they are missing from "% known" and from the
+  words to learn.
 - [Compounds the list lacked now count, which can lower "% known"] → Intended: they are words of the film. The summary
   shows the change first.
 - [HanTa has one maintainer] → It is pure Python, pinned, and works offline. It is used only in `lemmas.py`.
