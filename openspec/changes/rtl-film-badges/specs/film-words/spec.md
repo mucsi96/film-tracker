@@ -31,6 +31,40 @@ tell apart a noun and a verb that are written alike by their use in the sentence
 - **WHEN** the film is captured
 - **THEN** the counted words are "du", "aussehen" and "toll"
 
+#### Scenario: Current spelling
+
+- **GIVEN** the sentence "Ein bisschen Stress."
+- **WHEN** the film is captured
+- **THEN** the counted words are "ein", "bisschen" and "stress"
+
+#### Scenario: Adjective with an ending
+
+- **GIVEN** the sentence "Das ist das schönste Haus."
+- **WHEN** the film is captured
+- **THEN** the counted words are "der" 2 times, "sein", "schön" and "haus"
+
+### Requirement: Pronouns count as their nominative
+
+A personal pronoun in any case, also when it is used reflexively, SHALL count as its nominative. "sich" SHALL count as
+"sich". The articles, demonstratives and relative pronouns "der", "die" and "das" SHALL count as "der" in every form.
+
+#### Scenario: Dative pronoun
+
+- **GIVEN** the sentence "Er hilft mir."
+- **WHEN** the film is captured
+- **THEN** the counted words are "er", "helfen" and "ich"
+
+### Requirement: Only sentences are sent to language processing outside the cluster
+
+To count the words, the API SHALL send only the film's subtitle sentences to OpenAI, with the instruction not to store
+them. It SHALL NOT send the film's title, its address or any data of the owner.
+
+#### Scenario: Only sentences are sent
+
+- **WHEN** a film is captured
+- **THEN** each request to OpenAI has at most 50 of its sentences and asks not to store them
+- **AND** no request has the film's title
+
 ### Requirement: Films captured earlier have dictionary forms too
 
 The stored lemmas of films captured before this change SHALL be counted again from their stored sentences by
@@ -76,7 +110,8 @@ A capture SHALL count each word of the film's subtitle sentences once per occurr
 dictionary form (lemma). Function words SHALL count. Proper nouns, numbers, punctuation, symbols and
 tokens without a letter SHALL NOT count. A separable verb whose particle stands apart SHALL count once,
 as the whole verb. Whether
-a word counts, and as which lemma, SHALL be decided by language processing alone, without a word list.
+a word counts, and as which lemma, SHALL be decided by a language model, without a word list. The occurrences SHALL be
+counted by the API, not by the model.
 
 #### Scenario: Inflected forms count as their lemma
 
@@ -97,11 +132,35 @@ a word counts, and as which lemma, SHALL be decided by language processing alone
 - **WHEN** the film is captured
 - **THEN** the counted words are "kommen", "um" and "uhr"
 
+#### Scenario: Name like an ordinary word
+
+- **GIVEN** the sentence "Frau Winter ist krank."
+- **WHEN** the film is captured
+- **THEN** the counted words are "frau", "sein" and "krank"
+
 #### Scenario: Repeated words count every time
 
 - **GIVEN** the sentences "Wir gehen." and "Wir gehen."
 - **WHEN** the film is captured
 - **THEN** "wir" and "gehen" are each counted twice
+
+### Requirement: Interjections are not counted
+
+A capture SHALL NOT count pure interjections, such as fillers, exclamations and "hallo", because they are not
+vocabulary a viewer needs to follow the film. Words with a meaning of their own, such as "danke", "bitte", "ja", "nein"
+and "okay", SHALL count, also when they stand alone.
+
+#### Scenario: Fillers and exclamations
+
+- **GIVEN** the sentence "Äh, hm, ich weiß nicht."
+- **WHEN** the film is captured
+- **THEN** the counted words are "ich", "wissen" and "nicht"
+
+#### Scenario: Short answer
+
+- **GIVEN** the sentence "Danke, ja."
+- **WHEN** the film is captured
+- **THEN** the counted words are "danke" and "ja"
 
 ### Requirement: A contracted "es" is not counted
 
@@ -119,8 +178,7 @@ A word written with an attached "'s" or "’s" SHALL count as the word without i
 
 ### Requirement: Only words on the frequency list are counted
 
-**Reason**: Language processing now gives dictionary forms and recognizes names well enough without a third-party
-word list.
+**Reason**: The language model gives dictionary forms and recognizes names well enough without a third-party word list.
 
 **Migration**: Saved films are counted again once. Real words the list lacked, mostly compounds, then count too.
 
