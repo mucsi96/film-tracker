@@ -62,7 +62,7 @@
 - [x] 3.5 The NLP service only splits sentences: remove `lemmas.py`, its tests, HanTa and the `lemmas` of the answer, and
   HanTa from the README. Measure the image's memory again and update the numbers and limits in `scripts/deploy.sh`. The
   sentence tests and the capture tests still pass.
-- [ ] 3.6 Change production through `~/p07/scripts/postgres_shell.sh`, after 3.4 is deployed and with the owner's go-ahead
+- [x] 3.6 Change production through `~/p07/scripts/postgres_shell.sh`, after 3.4 is deployed and with the owner's go-ahead
   in that session: recount the saved films with GPT, then drop the tables, as in design.md. Try the SQL on the test pod
   first, with the film of "Earlier film". The pull request only ticks the box and gives the word count per film before
   and after, without subtitle text. Verify in production that no film has "hast", "bist", "nimm" or "bißchen" among its
