@@ -74,7 +74,7 @@ number of its distinct stored lemmas, however often each occurs.
 ### Requirement: A capture stores the film's counted lemmas
 
 A capture SHALL store each lemma it counts for the film, with the number of times it is counted. Only
-counted words SHALL be stored, so names and words missing from the frequency list are left out. A
+counted words SHALL be stored, so names are left out. A
 re-capture SHALL replace the stored lemmas. A capture with no counted words SHALL store none.
 
 #### Scenario: Lemmas and occurrences are stored
@@ -86,7 +86,7 @@ re-capture SHALL replace the stored lemmas. A capture with no counted words SHAL
 #### Scenario: Words that are not counted are not stored
 
 - **GIVEN** a capture whose sentences are "Hahnbert kommt." and "Anna kommt um 8 Uhr!"
-- **AND** "hahnbert" is neither a lemma nor a word form on the frequency list
+- **AND** "Hahnbert" is a name
 - **WHEN** the capture is saved
 - **THEN** the film's lemmas are "kommen" 2 times, "uhr" once and "um" once
 
@@ -101,7 +101,9 @@ re-capture SHALL replace the stored lemmas. A capture with no counted words SHAL
 A capture SHALL count each word of the film's subtitle sentences once per occurrence, as its lowercase
 dictionary form (lemma). Function words SHALL count. Proper nouns, numbers, punctuation, symbols and
 tokens without a letter SHALL NOT count. A separable verb whose particle stands apart SHALL count once,
-as the whole verb.
+as the whole verb. Whether
+a word counts, and as which lemma, SHALL be decided by a language model, without a word list. The occurrences SHALL be
+counted by the API, not by the model.
 
 #### Scenario: Inflected forms count as their lemma
 
@@ -122,6 +124,12 @@ as the whole verb.
 - **WHEN** the film is captured
 - **THEN** the counted words are "kommen", "um" and "uhr"
 
+#### Scenario: Name like an ordinary word
+
+- **GIVEN** the sentence "Frau Winter ist krank."
+- **WHEN** the film is captured
+- **THEN** the counted words are "frau", "sein" and "krank"
+
 #### Scenario: Repeated words count every time
 
 - **GIVEN** the sentences "Wir gehen." and "Wir gehen."
@@ -130,14 +138,21 @@ as the whole verb.
 
 ### Requirement: Interjections are not counted
 
-A capture SHALL NOT count interjections, such as fillers, exclamations and greetings, because they are
-not vocabulary a viewer needs to follow the film.
+A capture SHALL NOT count pure interjections, such as fillers, exclamations and "hallo", because they are not
+vocabulary a viewer needs to follow the film. Words with a meaning of their own, such as "danke", "bitte", "ja", "nein"
+and "okay", SHALL count, also when they stand alone.
 
 #### Scenario: Fillers and exclamations
 
 - **GIVEN** the sentence "Äh, hm, ich weiß nicht."
 - **WHEN** the film is captured
 - **THEN** the counted words are "ich", "wissen" and "nicht"
+
+#### Scenario: Short answer
+
+- **GIVEN** the sentence "Danke, ja."
+- **WHEN** the film is captured
+- **THEN** the counted words are "danke" and "ja"
 
 ### Requirement: A contracted "es" is not counted
 
@@ -148,54 +163,8 @@ A word written with an attached "'s" or "’s" SHALL count as the word without i
 
 - **GIVEN** the sentence "Wie geht's?"
 - **WHEN** the film is captured
-- **THEN** the counted words are "wie" and "geht"
+- **THEN** the counted words are "wie" and "gehen"
 - **AND** "es" is not counted
-
-### Requirement: Only words on the frequency list are counted
-
-A word SHALL count only when its lemma is a lemma on a German frequency list from film and TV subtitles
-(wordhoard v0.1.0, from OpenSubtitles), or when the word, as written and ignoring case, is a word form
-of a lemma on that list. Words the list lacks are mostly names, compounds, dialect and typos.
-
-#### Scenario: Listed lemma
-
-- **GIVEN** the sentence "Das Königreich."
-- **AND** "königreich" is a lemma on the list
-- **WHEN** the film is captured
-- **THEN** "königreich" is counted
-
-#### Scenario: Wrong lemma, listed word form
-
-- **GIVEN** the word "hast" gets the lemma "hast", which the list does not contain
-- **AND** the list has "hast" among the forms of "haben"
-- **WHEN** the film is captured
-- **THEN** the word is counted, as the lemma "hast"
-
-#### Scenario: Name the language processing did not recognize
-
-- **GIVEN** the sentences "Hahnbert kommt." and "Wir gehen."
-- **AND** neither "hahnbert" as lemma nor as word form is on the list
-- **WHEN** the film is captured
-- **THEN** the counted words are "kommen", "wir" and "gehen"
-
-### Requirement: Frequency list is loaded when the API starts
-
-When the API starts and finds the frequency list's lemmas or its word forms not stored, it SHALL
-download the pinned wordhoard release, check that it is that release, and store what is missing before
-it answers any request. What is already stored SHALL stay unchanged.
-
-#### Scenario: First start
-
-- **GIVEN** no frequency list is stored
-- **WHEN** the API starts
-- **THEN** the list's 66,820 lemmas and 135,690 word forms are stored before the API reports itself
-  healthy
-
-#### Scenario: Later start
-
-- **GIVEN** the frequency list is already stored
-- **WHEN** the API starts again
-- **THEN** the stored list is left as it is
 
 ### Requirement: Unknown words download as CSV
 
@@ -245,3 +214,78 @@ the request SHALL fail as unavailable. Neither SHALL return a file.
 - **GIVEN** Learn Language answers with a server error
 - **WHEN** a film's unknown words are requested
 - **THEN** the request fails as unavailable
+
+### Requirement: Spoken forms count as their dictionary form
+
+A capture SHALL count second persons, commands, contractions and past forms as their dictionary form, and SHALL
+tell apart a noun and a verb that are written alike by their use in the sentence.
+
+#### Scenario: Second person
+
+- **GIVEN** the sentence "Hast du die Rosen im Wintergarten gegossen?"
+- **WHEN** the film is captured
+- **THEN** the counted words are "haben", "du", "der", "rose", "in", "wintergarten" and "gießen"
+
+#### Scenario: Command
+
+- **GIVEN** the sentence "Nimm das Schwert!"
+- **WHEN** the film is captured
+- **THEN** the counted words are "nehmen", "der" and "schwert"
+
+#### Scenario: Noun and verb written alike
+
+- **GIVEN** the sentences "Nach der Heirat ging sie." and "Willst du mich heiraten?"
+- **WHEN** the film is captured
+- **THEN** "heirat" and "heiraten" are each counted once
+
+#### Scenario: Separable verb in the second person
+
+- **GIVEN** the sentence "Du siehst toll aus."
+- **WHEN** the film is captured
+- **THEN** the counted words are "du", "aussehen" and "toll"
+
+#### Scenario: Current spelling
+
+- **GIVEN** the sentence "Ein bisschen Stress."
+- **WHEN** the film is captured
+- **THEN** the counted words are "ein", "bisschen" and "stress"
+
+#### Scenario: Adjective with an ending
+
+- **GIVEN** the sentence "Das ist das schönste Haus."
+- **WHEN** the film is captured
+- **THEN** the counted words are "der" 2 times, "sein", "schön" and "haus"
+
+### Requirement: Pronouns count as their nominative
+
+A personal pronoun in any case, also when it is used reflexively, SHALL count as its nominative. "sich" SHALL count as
+"sich". The articles, demonstratives and relative pronouns "der", "die" and "das" SHALL count as "der" in every form.
+
+#### Scenario: Dative pronoun
+
+- **GIVEN** the sentence "Er hilft mir."
+- **WHEN** the film is captured
+- **THEN** the counted words are "er", "helfen" and "ich"
+
+### Requirement: Only sentences are sent to language processing outside the cluster
+
+To count the words, the API SHALL send only the film's subtitle sentences to OpenAI, with the instruction not to store
+them. It SHALL NOT send the film's title, its address or any data of the owner.
+
+#### Scenario: Only sentences are sent
+
+- **WHEN** a film is captured
+- **THEN** each request to OpenAI has at most 50 of its sentences and asks not to store them
+- **AND** no request has the film's title
+
+### Requirement: Films captured earlier have dictionary forms too
+
+The stored lemmas of films captured before this change SHALL be counted again from their stored sentences by
+the same rules as a new capture, without the owner capturing them again.
+
+#### Scenario: Earlier film
+
+- **GIVEN** a film stored with the lemma "hast" from the sentence "Hast du Zeit?"
+- **WHEN** its lemmas have been counted again
+- **THEN** they are "haben", "du" and "zeit"
+- **AND** with "haben" and "du" known to Learn Language, its known share is 2 of 3 words
