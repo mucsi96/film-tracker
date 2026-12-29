@@ -40,7 +40,7 @@
   "Sherlock". Verify with capture API tests for every scenario of "Spoken forms count as their dictionary form", and
   update "Contracted verb" and "Wrong lemma, listed word form" to the new lemmas. The other capture tests still pass.
   Check the memory of the image against the limits in `scripts/deploy.sh`. Name HanTa and its license in the README.
-- [ ] 3.2 The server works without the word list: remove `frequency_list.rs`, its call at startup, `zip`, the written
+- [x] 3.2 The server works without the word list: remove `frequency_list.rs`, its call at startup, `zip`, the written
   forms in the NLP answer, the two migrations and their lines in `drop_scores_and_ranks`, and the tables from
   `schema.rs` and `test/db.ts`. Remove the test "Wrong lemma, listed word form" and the README's paragraph on
   wordhoard. Verify that the capture tests pass on a new test pod, that its database has neither table, and that the

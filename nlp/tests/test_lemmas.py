@@ -13,10 +13,6 @@ def lemmas(nlp, cues):
     return [sentence.lemmas for sentence in split(nlp, cues)]
 
 
-def forms(nlp, cues):
-    return [sentence.forms for sentence in split(nlp, cues)]
-
-
 def test_inflected_forms_count_as_their_lemma(nlp):
     assert lemmas(nlp, ["Wir gingen nach Hause."]) == [["wir", "gehen", "nach", "haus"]]
 
@@ -95,16 +91,6 @@ def test_tokens_without_a_letter_do_not_count(nlp):
     assert lemmas(nlp, ["Ja - 100 % sicher, ♪"]) == [["ja", "sicher"]]
 
 
-def test_counted_words_keep_how_they_are_written(nlp):
-    assert forms(nlp, ["Hast du die Rosen im Wintergarten gegossen?"]) == [
-        ["hast", "du", "die", "rosen", "im", "wintergarten", "gegossen"]
-    ]
-
-
-def test_rejoined_separable_verb_is_written_as_its_head_verb(nlp):
-    assert forms(nlp, ["Er fängt gerade an."]) == [["er", "fängt", "gerade"]]
-
-
 def test_fillers_and_exclamations_do_not_count(nlp):
     assert lemmas(nlp, ["Äh, hm, ich weiß nicht."]) == [["ich", "wissen", "nicht"]]
 
@@ -115,19 +101,8 @@ def test_interjections_do_not_count_whatever_their_tag(nlp):
 
 @pytest.mark.parametrize("cue", ["Wie geht's?", "Wie geht’s?"])
 def test_contracted_es_does_not_count(nlp, cue):
-    assert forms(nlp, [cue]) == [["wie", "geht"]]
+    assert lemmas(nlp, [cue]) == [["wie", "gehen"]]
 
 
 def test_contracted_es_is_removed_from_the_lemma(nlp):
     assert lemmas(nlp, ["Gibt's das?"]) == [["geben", "der"]]
-
-
-def test_every_counted_word_has_a_lemma_and_a_form(nlp):
-    cues = [
-        "Wir gingen nach Hause.",
-        "Er fängt gerade an.",
-        "Anna kommt um 8 Uhr!",
-        "Hast du die Rosen im Wintergarten gegossen?",
-        "Ja - 100 % sicher, ♪",
-    ]
-    assert all(len(sentence.forms) == len(sentence.lemmas) for sentence in split(nlp, cues))

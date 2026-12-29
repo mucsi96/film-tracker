@@ -3,8 +3,7 @@
 A cue is a display unit: it may hold half a sentence or the ends and starts of two. Sound
 descriptions and speaker labels are removed first, then the cue texts are joined so a sentence can run across cues, spaCy's German pipeline decides the sentence
 boundaries (it knows abbreviations, ordinals and dates), and each sentence is mapped back to the
-first and last cue it comes from. The same parse gives each sentence's counted words, as lemmas and
-written forms.
+first and last cue it comes from. The same parse gives each sentence's counted lemmas.
 """
 
 import re
@@ -27,8 +26,6 @@ class Sentence:
     last_cue: int
     # Left out of equality, so a sentence's boundaries can be compared without its counted words.
     lemmas: list[str] = field(default_factory=list, compare=False)
-    # The written form of each counted word, parallel to `lemmas`.
-    forms: list[str] = field(default_factory=list, compare=False)
 
 
 # A piece of a cue's text, and the cue it comes from.
@@ -119,11 +116,9 @@ def _sentences(chunk: list[_Piece], doc: Doc) -> Iterator[Sentence]:
         text = sent.text.strip()
         if text:
             first = sent.start_char + len(sent.text) - len(sent.text.lstrip())
-            words = lemmas.counted(sent)
             yield Sentence(
                 _collapse(text),
                 cue_at(first),
                 cue_at(first + len(text) - 1),
-                [word.lemma for word in words],
-                [word.form for word in words],
+                lemmas.counted(sent),
             )

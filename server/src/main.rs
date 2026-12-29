@@ -4,8 +4,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use film_tracker_server::{
-    AppState, app, auth::Auth, config::Config, db, frequency_list, learn_language::LearnLanguage,
-    nlp::Nlp, posters::Posters, storage::Storage, tmdb::Tmdb,
+    AppState, app, auth::Auth, config::Config, db, learn_language::LearnLanguage, nlp::Nlp,
+    posters::Posters, storage::Storage, tmdb::Tmdb,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -62,10 +62,8 @@ fn healthcheck() -> std::io::Result<()> {
 async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::load().await?;
     let pool = db::connect(&config.database_url).await?;
-    // Before binding, so /healthz only answers once the migrations have run
-    // and the word frequency list is stored.
+    // Before binding, so /healthz only answers once the migrations have run.
     db::migrate(&pool).await?;
-    frequency_list::load(&pool).await?;
 
     let state = AppState {
         pool,
