@@ -2,6 +2,13 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { filmCapture, jpegBytes, submitCapture, type Cue } from "../capture.ts";
 import { createExtensionKey, getPosterFiles, getStoredCounts, setLearnLanguageSettings } from "../db.ts";
+import {
+  makeOpenaiFail,
+  makeOpenaiSkipSentence,
+  makeOpenaiSlow,
+  openaiRequests,
+  setSentenceWords,
+} from "../openai.ts";
 import { pod } from "../pod.ts";
 
 // A capture through the extension, and a re-capture, are tested in
@@ -93,91 +100,94 @@ async function captureWords(...texts: string[]): Promise<string> {
 }
 
 // The download link is tested in films.ui.test.ts.
-// Here: which lemmas a capture stores, which only the word list shows.
+// Here: which lemmas a capture stores, which only the word list shows. Which words a sentence has is up
+// to the language model, mocked in the pod; server/src/lemmas.rs has a test that asks the real one.
 describe("capture lemmas", () => {
   test("Lemmas and occurrences are stored", async () => {
+    await setSentenceWords({
+      "Wir gingen nach Hause.": ["wir", "gehen", "nach", "haus"],
+      "Wir gehen.": ["wir", "gehen"],
+    });
+
     expect(await captureWords("Wir gingen nach Hause.", "Wir gehen.")).toBe(
       "lemma,occurrences\ngehen,2\nhaus,1\nnach,1\nwir,2\n",
     );
   });
 
   test("Words that are not counted are not stored", async () => {
-    expect(await captureWords("Hahnbert kommt.", "Anna kommt um 8 Uhr!")).toBe(
+    await setSentenceWords({
+      "Hahnbert kommt.": ["kommen"],
+      "Anna kommt um 8 Uhr!": ["kommen", "um", "uhr"],
+      "Hm?": [],
+    });
+
+    expect(await captureWords("Hahnbert kommt.", "Anna kommt um 8 Uhr!", "Hm?")).toBe(
       "lemma,occurrences\nkommen,2\nuhr,1\num,1\n",
     );
   });
 
+  test("Repeated words count every time", async () => {
+    await setSentenceWords({ "Wir gehen.": ["wir", "gehen"] });
+
+    expect(await captureWords("Wir gehen.", "Wir gehen.")).toBe("lemma,occurrences\ngehen,2\nwir,2\n");
+  });
+
   test("Re-capture replaces the lemmas", async () => {
+    await setSentenceWords({ "Wir gehen.": ["wir", "gehen"] });
     await captureWords("Das Königreich ist groß.");
 
     expect(await captureWords("Wir gehen.")).toBe("lemma,occurrences\ngehen,1\nwir,1\n");
   });
-});
 
-/** The counted lemmas of a capture, as the word list shows them. */
-async function countedWords(...texts: string[]): Promise<string[]> {
-  const csv = await captureWords(...texts);
-  return csv
-    .trimEnd()
-    .split("\n")
-    .slice(1)
-    .map((row) => row.split(",")[0]);
-}
+  test("Words of a film with more than 50 sentences are all counted", async () => {
+    await setSentenceWords({ "Wir gehen.": ["wir", "gehen"], "Hast du Zeit?": ["haben", "du", "zeit"] });
 
-describe("counted words", () => {
-  test("Inflected forms count as their lemma", async () => {
-    expect(await countedWords("Wir gingen nach Hause.")).toEqual(["gehen", "haus", "nach", "wir"]);
-  });
-
-  test("Separable verb is rejoined", async () => {
-    expect(await countedWords("Er fängt gerade an.")).toEqual(["anfangen", "er", "gerade"]);
-  });
-
-  test("Names, numbers and punctuation do not count", async () => {
-    expect(await countedWords("Anna kommt um 8 Uhr!")).toEqual(["kommen", "uhr", "um"]);
-  });
-
-  test("Repeated words count every time", async () => {
-    expect(await captureWords("Wir gehen.", "Wir gehen.")).toBe("lemma,occurrences\ngehen,2\nwir,2\n");
-  });
-
-  test("Fillers and exclamations", async () => {
-    expect(await countedWords("Äh, hm, ich weiß nicht.")).toEqual(["ich", "nicht", "wissen"]);
-  });
-
-  test("Contracted verb", async () => {
-    expect(await countedWords("Wie geht's?")).toEqual(["gehen", "wie"]);
-  });
-
-  test("Compound that is on no word list", async () => {
-    expect(await countedWords("Der Drachenkönig schläft.")).toEqual(["der", "drachenkönig", "schlafen"]);
+    expect(await captureWords(...Array<string>(100).fill("Wir gehen."), "Hast du Zeit?")).toBe(
+      "lemma,occurrences\ndu,1\ngehen,100\nhaben,1\nwir,100\nzeit,1\n",
+    );
   });
 });
 
-describe("spoken forms count as their dictionary form", () => {
-  test("Second person", async () => {
-    expect(await countedWords("Hast du die Rosen im Wintergarten gegossen?")).toEqual([
-      "der",
-      "du",
-      "gießen",
-      "haben",
-      "in",
-      "rose",
-      "wintergarten",
+describe("words from OpenAI", () => {
+  // OpenAI answers after 22 s; the API gives up after 20 s.
+  test.each([
+    ["answers with a server error", makeOpenaiFail],
+    ["does not answer in time", makeOpenaiSlow],
+  ])("Words cannot be counted: OpenAI %s", { timeout: 40_000 }, async (_, breakOpenai) => {
+    await breakOpenai();
+
+    const response = await submitCapture(key);
+
+    expect({ status: response.status, body: await response.json() }).toEqual({
+      status: 503,
+      body: { error: "The words of the subtitles could not be counted" },
+    });
+    expect(await getStoredCounts()).toEqual(nothingSaved);
+  });
+
+  test("Incomplete answer is asked for again", async () => {
+    await setSentenceWords({ "Wir gehen.": ["wir", "gehen"], "Hast du Zeit?": ["haben", "du", "zeit"] });
+    await makeOpenaiSkipSentence();
+
+    expect(await captureWords("Wir gehen.", "Hast du Zeit?")).toBe(
+      "lemma,occurrences\ndu,1\ngehen,1\nhaben,1\nwir,1\nzeit,1\n",
+    );
+    expect(await openaiRequests()).toHaveLength(2);
+  });
+
+  test("Only sentences are sent", async () => {
+    const texts = Array<string>(60).fill("Wir gehen.");
+
+    const response = await submitCapture(key, filmCapture({ title: "Der Wintergarten", cues: cues(...texts) }));
+
+    expect(response.status).toBe(200);
+    const requests = await openaiRequests();
+    const numbered = texts.map((text, index) => `${index + 1}: ${text}`);
+    expect(requests.map(({ input }) => input).sort()).toEqual([
+      numbered.slice(0, 50).join("\n"),
+      numbered.slice(50).join("\n"),
     ]);
-  });
-
-  test("Command", async () => {
-    expect(await countedWords("Nimm das Schwert!")).toEqual(["der", "nehmen", "schwert"]);
-  });
-
-  test("Noun and verb written alike", async () => {
-    const words = await captureWords("Nach der Heirat ging sie.", "Willst du mich heiraten?");
-
-    expect(words.split("\n")).toEqual(expect.arrayContaining(["heirat,1", "heiraten,1"]));
-  });
-
-  test("Separable verb in the second person", async () => {
-    expect(await countedWords("Du siehst toll aus.")).toEqual(["aussehen", "du", "toll"]);
+    expect(requests.map(({ store }) => store)).toEqual([false, false]);
+    expect(JSON.stringify(requests)).not.toContain("Wintergarten");
   });
 });

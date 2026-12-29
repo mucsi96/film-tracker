@@ -49,7 +49,7 @@
   from `film-tracker-openai-api-key` in the platform Key Vault like the TMDB key, in its own pull request there, applied
   with the owner's go-ahead. The owner creates the key at OpenAI and stores it first. This repository's pull request only
   ticks the box and links it. Verify that the app's Key Vault has the secret, without printing its value.
-- [ ] 3.4 The server gets the lemmas from GPT-6.2 Sol: `server/src/lemmas.rs` as in design.md, with `lemma-prompt.txt` copied
+- [x] 3.4 The server gets the lemmas from GPT-6.2 Sol: `server/src/lemmas.rs` as in design.md, with `lemma-prompt.txt` copied
   unchanged next to it, `OPENAI_BASE_URL` and the key in `config.rs`, `scripts/deploy.sh` and the test pod, and the new error
   when words cannot be counted. The server no longer reads the NLP answer's `lemmas`. Unit tests first for the pure parts:
   batches with their numbers, and reading and checking an answer (missing, doubled and unknown numbers, an empty line,

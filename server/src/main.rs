@@ -4,8 +4,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use film_tracker_server::{
-    AppState, app, auth::Auth, config::Config, db, learn_language::LearnLanguage, nlp::Nlp,
-    posters::Posters, storage::Storage, tmdb::Tmdb,
+    AppState, app, auth::Auth, config::Config, db, learn_language::LearnLanguage, lemmas::Lemmas,
+    nlp::Nlp, posters::Posters, storage::Storage, tmdb::Tmdb,
 };
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -71,6 +71,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         posters: Posters::new(config.storage_directory.clone()),
         storage: Storage::new(config.storage_directory),
         nlp: Nlp::new(&config.nlp_url)?,
+        lemmas: Lemmas::new(&config.openai_base_url, config.openai_api_key)?,
         learn_language: LearnLanguage::new(&config.learn_language_url)?,
         tmdb: Tmdb::new(config.tmdb_base_url, config.tmdb_api_key)?,
     };

@@ -37,6 +37,8 @@ else
   mock_tmdb_build=$!
   build_image mock-learn-language "$PROJECT_DIR/test/mock_learn_language" &
   mock_learn_language_build=$!
+  build_image mock-openai "$PROJECT_DIR/test/mock_openai" &
+  mock_openai_build=$!
   (cd "$PROJECT_DIR/client" && npm ci && npm run build) &
   client_build=$!
   # Not part of the pod: the extension tests load it into their browser.
@@ -47,6 +49,7 @@ else
   wait "$mock_rtl_build"
   wait "$mock_tmdb_build"
   wait "$mock_learn_language_build"
+  wait "$mock_openai_build"
   wait "$client_build"
   wait "$extension_build"
 fi
@@ -81,6 +84,7 @@ podman kube play \
   --publish 127.0.0.1::8154 \
   --publish 127.0.0.1::8155 \
   --publish 127.0.0.1::8156 \
+  --publish 127.0.0.1::8157 \
   "$POD_YAML"
 
 # The host port Podman chose for a container port, read from "127.0.0.1:<port>".
@@ -100,6 +104,7 @@ OIDC_URL=http://localhost:$(host_port mock-oidc 8153)
 RTL_URL=http://localhost:$(host_port mock-rtl 8154)
 TMDB_URL=http://localhost:$(host_port mock-tmdb 8155)
 LEARN_LANGUAGE_URL=http://localhost:$(host_port mock-learn-language 8156)
+OPENAI_URL=http://localhost:$(host_port mock-openai 8157)
 EOF
 
 container_state() {

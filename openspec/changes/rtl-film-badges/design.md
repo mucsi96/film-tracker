@@ -174,8 +174,9 @@ gets each sentence's words back in dictionary form. Code counts them, never the 
   the module and includes it at build time. It is the best of the three prompts tested. It asks for Duden headwords and
   has a rule for each kind of mistake seen in the tests.
 - **Request**: `POST /v1/responses` with the prompt as `instructions`, `reasoning.effort` `low`, `store` `false`, and one
-  line per sentence as input: `12: Hast du Zeit?`. Sentences are numbered through the film. Each call has 50 sentences,
-  and all calls of a film run in parallel (28 to 41 for a usual film).
+  line per sentence as input: `12: Hast du Zeit?`. Sentences are numbered through the film. Each call has at most
+  50 sentences and at most 400 words, unless a single sentence is longer, and all calls of a film run in parallel (28 to 41
+  for a usual film).
 - **Answer**: plain text, one line per sentence: `12: haben du zeit`. The words are normalized (Unicode NFC, invisible
   characters removed, lowercase).
 - **Check**: the answer must be complete and have each sentence number of its batch exactly once. In the tests one of
@@ -198,8 +199,8 @@ of the prompts was written with. Every word of the final prompt was checked, the
 | **GPT-6.2 Sol, `lemma-prompt.txt`** | **7** | **0.5%** |
 
 These are one reader's judgements on a small sample. Two runs of the same film differed in about 0.6% of the words.
-Four films took 6.2 to 8.4 s and cost $0.21 to $0.33 each. A documentary with very long sentences was only measured
-with JSON, where it took 22 to 23 s, so task 3.4 checks one against the budget. The example sentences of the specs gave exactly the
+Four films took 6.2 to 8.4 s and cost $0.21 to $0.33 each. Long sentences were measured in task
+3.4, see below. The example sentences of the specs gave exactly the
 specified words in three of three runs.
 
 *Alternative:* HanTa and spaCy, built in task 3.1. Rejected after the trial run on all 35 films: "bisschen" became
@@ -211,6 +212,10 @@ at about twice the time (16 to 19 s) and cost ($0.40 to $0.47).
 
 *Alternative:* batches of 25 or 100. Rejected: measured with JSON, 100 took 31 s instead of 17 to 19 s, and 25 cost
 more. Their answers differed from those of 50 hardly more than two runs with 50 did.
+
+*Alternative:* always 50 sentences, whatever their length. Rejected in task 3.4: a call takes longer the more words it has.
+About 10,000 words of synthetic documentary text took 14.3 s with 13 words per sentence and 19.6 s with 20, and missed the
+20 s budget with 26 or more. With at most 400 words per call, they took 8.4 to 9.8 s with 13 to 40 words per sentence.
 
 *Alternative:* let the model count a whole film. Rejected: in the first test it counted wrongly ("nicht" 77 and 83
 times instead of 105).

@@ -26,6 +26,10 @@ pub struct Config {
     pub learn_language_url: Url,
     /// TMDB's v3 API key. It never leaves the server.
     pub tmdb_api_key: String,
+    /// OpenAI's API address, so the test pod can point the server at a mock.
+    pub openai_base_url: Url,
+    /// It never leaves the server.
+    pub openai_api_key: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -72,6 +76,8 @@ impl Config {
             tmdb_base_url: http_url("TMDB_BASE_URL")?,
             learn_language_url: http_url("LEARN_LANGUAGE_URL")?,
             tmdb_api_key: required("TMDB_API_KEY")?,
+            openai_base_url: http_url("OPENAI_BASE_URL")?,
+            openai_api_key: required("OPENAI_API_KEY")?,
         })
     }
 
@@ -95,6 +101,8 @@ impl Config {
             tmdb_base_url: http_url("TMDB_BASE_URL")?,
             learn_language_url: http_url("LEARN_LANGUAGE_URL")?,
             tmdb_api_key: secret(&client, "tmdb-api-key").await?,
+            openai_base_url: http_url("OPENAI_BASE_URL")?,
+            openai_api_key: secret(&client, "openai-api-key").await?,
         })
     }
 }

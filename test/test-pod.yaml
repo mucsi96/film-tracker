@@ -117,6 +117,11 @@ spec:
         # The mock-learn-language container below.
         - name: LEARN_LANGUAGE_URL
           value: http://localhost:8156/
+        # The mock-openai container below, which accepts only this key.
+        - name: OPENAI_BASE_URL
+          value: http://localhost:8157
+        - name: OPENAI_API_KEY
+          value: test-openai-key
       # In rootless Podman the container's root is the host user, so the server
       # can write to test/storage and resetState can empty what it wrote.
       # Production runs it as 65532 on a volume owned by 65532.
@@ -210,6 +215,26 @@ spec:
             - node
             - -e
             - "fetch('http://127.0.0.1:8156/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+        initialDelaySeconds: 2
+        periodSeconds: 2
+        failureThreshold: 10
+
+    # OpenAI's Responses API, which the server asks for the words of a
+    # capture's sentences. The port is published so the tests can give it
+    # words, make it fail or answer late, and read the requests.
+    - name: mock-openai
+      image: localhost/film-tracker-mock-openai:test
+      ports:
+        - containerPort: 8157
+      env:
+        - name: PORT
+          value: "8157"
+      livenessProbe:
+        exec:
+          command:
+            - node
+            - -e
+            - "fetch('http://127.0.0.1:8157/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
         initialDelaySeconds: 2
         periodSeconds: 2
         failureThreshold: 10

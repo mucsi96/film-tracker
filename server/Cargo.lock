@@ -941,6 +941,7 @@ dependencies = [
  "tower-sec-fetch",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
  "url",
  "uuid",
 ]

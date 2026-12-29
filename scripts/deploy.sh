@@ -88,7 +88,7 @@ echo "Deploying server: $SERVER_IMAGE using rust-app chart $serverChartVersion"
 # `cpu: null`, which server-side apply reads as a limit of 0.
 # The storage volume is p07's `film-tracker-app` hostPath volume. NLP_URL is
 # the NLP release's ClusterIP Service, on the python-app chart's port 8080.
-# The TMDB API key comes from Key Vault; only its address is set here.
+# The TMDB and OpenAI API keys come from Key Vault; only the addresses are set here.
 # LEARN_LANGUAGE_URL is Learn Language's ClusterIP Service: its internal
 # endpoints lie outside the publicly routed /api. Which of its words count as
 # known is chosen in the web app's Settings.
@@ -106,6 +106,7 @@ helm upgrade "$SERVER_RELEASE_NAME" mucsi96/rust-app \
     --set env.STORAGE_DIRECTORY=/app/storage \
     --set env.NLP_URL="http://$NLP_RELEASE_NAME:8080" \
     --set env.TMDB_BASE_URL=https://api.themoviedb.org \
+    --set env.OPENAI_BASE_URL=https://api.openai.com \
     --set env.LEARN_LANGUAGE_URL=http://learn-language-server.learn-language.svc.cluster.local:8080/ \
     --set 'persistentVolumeClaims[0].name=film-tracker-pvc' \
     --set 'persistentVolumeClaims[0].volumeName=film-tracker-app' \

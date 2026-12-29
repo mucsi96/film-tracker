@@ -76,6 +76,24 @@ address bar). The API address and the key are kept. The card shows the installed
 version: `extension-<N>` is version `<N>`. A build that was not released, such as one made locally,
 is version `0`.
 
+## How a film's words are counted
+
+When a film is captured, the API sends the sentences of its subtitles to
+[OpenAI](https://openai.com), whose GPT-6.2 Sol model answers with each word's dictionary form, so that
+"hast" counts as "haben". The API then counts the words. Only the numbered sentences and a fixed prompt
+are sent, with the instruction not to store them: not the film's title or address, and nothing about you.
+A film costs about $0.20 to $0.35. If OpenAI fails or takes longer than 20 seconds, the capture fails,
+nothing is saved, and you can capture the film again.
+
+The tests in CI use a mock of OpenAI. One Rust test asks the real model for the words of the example
+sentences in the specs. Run it before changing the prompt (`server/src/lemma-prompt.txt`) or the model.
+It needs an OpenAI API key and costs a few cents:
+
+```bash
+cd server
+OPENAI_API_KEY=... cargo test the_model_gives_the_words_of_the_spec -- --ignored
+```
+
 ## License
 
 Film Tracker is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is meant only
