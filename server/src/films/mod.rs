@@ -1,6 +1,7 @@
 //! The film catalog: captures from the extension, the film list with search,
-//! sort and filters, the genres it can be filtered by, the posters and each
-//! film's unknown words. Subtitle sentences never leave this module.
+//! sort and filters, the genres it can be filtered by, the posters, each
+//! film's unknown words and the known shares for the extension's badges.
+//! Subtitle sentences never leave this module.
 
 mod capture;
 mod store;
@@ -18,12 +19,13 @@ use crate::AppState;
 use crate::auth::ReadFilms;
 use crate::db::{DbConn, DbPool};
 use crate::error::AppError;
+use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract::{Path, Query};
 use crate::learn_language::LearnLanguage;
 use crate::posters::{self, Posters};
 use crate::settings::{self, LearnLanguageSettings};
 
-use store::Film;
+use store::{Film, FilmShare};
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -33,12 +35,15 @@ pub fn routes() -> Router<AppState> {
         .route("/genres", get(genres))
         .route(
             CAPTURE_PATH,
-            post(capture::capture).layer(DefaultBodyLimit::max(CAPTURE_BODY_LIMIT)),
+            post(capture::capture)
+                .layer(DefaultBodyLimit::max(CAPTURE_BODY_LIMIT))
+                .get(shares),
         )
 }
 
-/// Where the extension submits captures. It is called from the extension's
-/// origin, so the CSRF layer allows it (see `crate::app`).
+/// Where the extension submits captures and reads the saved films' shares. It
+/// is called from the extension's origin, so the CSRF layer allows it (see
+/// `crate::app`).
 pub const CAPTURE_PATH: &str = "/extension/films";
 
 /// A film's subtitles are about 100 KB of JSON; this leaves room for long films.
@@ -64,7 +69,7 @@ async fn list(
     _: ReadFilms,
     State(learn_language): State<LearnLanguage>,
     State(pool): State<DbPool>,
-    DbConn(mut conn): DbConn,
+    conn: DbConn,
     Query(ListQuery {
         q,
         genre,
@@ -79,26 +84,55 @@ async fn list(
         from,
         to,
     };
+    let known_lemmas = known_lemmas(&learn_language, conn).await?;
+    let mut conn = pool.get_owned().await?;
+    let films = store::list(&mut conn, &filter, sort, known_lemmas.as_deref()).await?;
+    Ok(Json(films))
+}
+
+/// Every saved film's program id and word counts, the same as in `list`.
+async fn shares(
+    _: ExtensionKeyHolder,
+    State(learn_language): State<LearnLanguage>,
+    State(pool): State<DbPool>,
+    conn: DbConn,
+) -> Result<Json<Vec<FilmShare>>, AppError> {
+    let known_lemmas = known_lemmas(&learn_language, conn).await?;
+    let mut conn = pool.get_owned().await?;
+    let films = store::list(
+        &mut conn,
+        &store::Filter::default(),
+        store::Sort::default(),
+        known_lemmas.as_deref(),
+    )
+    .await?;
+    Ok(Json(films.into_iter().map(FilmShare::from).collect()))
+}
+
+/// The lemmas Learn Language knows; `None` when no source group is chosen or
+/// when it fails, so films are still listed without their known share.
+///
+/// Takes the connection to give it back before asking Learn Language, so a
+/// slow answer does not hold one from the pool.
+async fn known_lemmas(
+    learn_language: &LearnLanguage,
+    DbConn(mut conn): DbConn,
+) -> Result<Option<Vec<String>>, AppError> {
     let LearnLanguageSettings {
         source_group_ids,
         card_type,
     } = settings::learn_language(&mut conn).await?;
-    // Learn Language is asked without a connection checked out, so a slow
-    // answer does not hold one from the pool. Without a group nothing counts.
     drop(conn);
-    let known_lemmas = match source_group_ids.as_slice() {
-        [] => None,
-        ids => learn_language
-            .known_lemmas(ids, &card_type)
-            .await
-            .inspect_err(
-                |error| tracing::warn!(%error, "Learn Language's known lemmas are unavailable"),
-            )
-            .ok(),
-    };
-    let mut conn = pool.get_owned().await?;
-    let films = store::list(&mut conn, &filter, sort, known_lemmas.as_deref()).await?;
-    Ok(Json(films))
+    if source_group_ids.is_empty() {
+        return Ok(None);
+    }
+    Ok(learn_language
+        .known_lemmas(&source_group_ids, &card_type)
+        .await
+        .inspect_err(
+            |error| tracing::warn!(%error, "Learn Language's known lemmas are unavailable"),
+        )
+        .ok())
 }
 
 async fn genres(_: ReadFilms, DbConn(mut conn): DbConn) -> Result<Json<Vec<String>>, AppError> {
@@ -154,7 +188,7 @@ async fn unknown_words(
             "Choose Learn Language source groups in Settings",
         ));
     }
-    // As in `list`, no connection is held while Learn Language answers.
+    // As in `known_lemmas`, no connection is held while Learn Language answers.
     drop(conn);
     let known_lemmas = learn_language
         .known_lemmas(&source_group_ids, &card_type)
