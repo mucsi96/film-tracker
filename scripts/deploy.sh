@@ -57,13 +57,14 @@ echo "Deploying NLP service: $NLP_IMAGE using python-app chart $nlpChartVersion"
 
 # The NLP service is reached only by the API, through the release's ClusterIP
 # Service, so it has no route, no auth and no service account identity.
-# Memory is sized from the image measured with cgroup memory.current/peak
-# (nlp 1, 2026-12-18): about 385Mi idle with de_core_news_md loaded, about
-# 545Mi resident after the first request (Python keeps what it allocated), and
-# a peak of 615Mi for a 1,500-cue film and 645Mi for 3,000 cues. The request
-# covers the steady state after a capture; the limit leaves about 50% headroom
-# over the largest peak. CPU keeps the chart defaults (10m request, no limit):
-# a capture is about one second of CPU.
+# Memory is sized from the process measured in the image under a 1Gi limit
+# (VmRSS/VmHWM, 2026-12-29): about 440Mi idle with de_core_news_md and HanTa
+# loaded, about 515Mi resident after a film (Python keeps what it allocated),
+# and a peak of 705Mi for a 1,500-cue film and 975Mi for 3,000 cues. HanTa is
+# about 30Mi of each. The request covers the steady state after a capture; the
+# limit leaves about 45% headroom over a usual film, but only 5% over 3,000
+# cues. CPU keeps the chart defaults (10m request, no limit): a capture is a few
+# seconds of CPU.
 helm upgrade "$NLP_RELEASE_NAME" mucsi96/python-app \
     --install \
     --reset-values \

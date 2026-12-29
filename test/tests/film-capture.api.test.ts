@@ -146,19 +146,47 @@ describe("counted words", () => {
   });
 
   test("Contracted verb", async () => {
-    expect(await countedWords("Wie geht's?")).toEqual(["geht", "wie"]);
+    expect(await countedWords("Wie geht's?")).toEqual(["gehen", "wie"]);
   });
 
   test("Listed lemma", async () => {
     expect(await countedWords("Das Königreich.")).toContain("königreich");
   });
 
-  // spaCy lemmatizes "hast" as "hast", which the list lacks; it lists "hast" as a form of "haben".
+  // The NLP service leaves "geschoren" as it is. The list lacks that lemma, but has it as a form of "scheren".
   test("Wrong lemma, listed word form", async () => {
-    expect(await countedWords("Hast du die Rosen im Wintergarten gegossen?")).toContain("hast");
+    expect(await countedWords("Die Schafe wurden geschoren.")).toContain("geschoren");
   });
 
   test("Name the language processing did not recognize", async () => {
     expect(await countedWords("Hahnbert kommt.", "Wir gehen.")).toEqual(["gehen", "kommen", "wir"]);
+  });
+});
+
+describe("spoken forms count as their dictionary form", () => {
+  test("Second person", async () => {
+    expect(await countedWords("Hast du die Rosen im Wintergarten gegossen?")).toEqual([
+      "der",
+      "du",
+      "gießen",
+      "haben",
+      "in",
+      "rose",
+      "wintergarten",
+    ]);
+  });
+
+  test("Command", async () => {
+    expect(await countedWords("Nimm das Schwert!")).toEqual(["der", "nehmen", "schwert"]);
+  });
+
+  test("Noun and verb written alike", async () => {
+    const words = await captureWords("Nach der Heirat ging sie.", "Willst du mich heiraten?");
+
+    expect(words.split("\n")).toEqual(expect.arrayContaining(["heirat,1", "heiraten,1"]));
+  });
+
+  test("Separable verb in the second person", async () => {
+    expect(await countedWords("Du siehst toll aus.")).toEqual(["aussehen", "du", "toll"]);
   });
 });

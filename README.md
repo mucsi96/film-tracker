@@ -86,3 +86,7 @@ The API ranks subtitle words with the German list of [wordhoard](https://github.
 v0.1.0 by natema, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The
 API downloads it from the release when it first starts, keeps one row per lowercased lemma with its
 best rank, and stores those rows in its database.
+
+The NLP service finds the dictionary forms of subtitle words with [HanTa](https://github.com/wartaal/HanTa),
+the Hanover Tagger by Christian Wartena, licensed under the
+[LGPL-3.0-or-later](https://www.gnu.org/licenses/lgpl-3.0.html). It is installed unmodified from PyPI.
