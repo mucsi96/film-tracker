@@ -84,18 +84,6 @@ pub mod film_tracker {
         }
     }
 
-    diesel::table! {
-        film_tracker.word_forms (form) {
-            form -> Text,
-        }
-    }
-
-    diesel::table! {
-        film_tracker.word_frequencies (lemma) {
-            lemma -> Text,
-        }
-    }
-
     diesel::joinable!(film_actors -> actors (actor_id));
     diesel::joinable!(film_actors -> films (film_id));
     diesel::joinable!(film_genres -> films (film_id));
@@ -113,7 +101,5 @@ pub mod film_tracker {
         films,
         genres,
         learn_language_settings,
-        word_forms,
-        word_frequencies,
     );
 }

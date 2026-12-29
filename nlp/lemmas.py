@@ -1,12 +1,11 @@
-"""Picks the words of a sentence that count towards a film's language level.
+"""Picks the words of a sentence that count as words of the film, as lemmas.
 
 Every content and function word counts once per occurrence. Names, numbers, punctuation, symbols,
 interjections and tokens without a letter do not. spaCy tags most fillers ("äh", "hm") as other parts
 of speech, so a fixed set of interjections is left out whatever its tag. A separable verb whose particle
 stands apart ("fängt ... an") counts once, as the whole verb ("anfangen"), at the verb's position. A
 contracted "es" does not count: "geht's" counts as "gehen", and an "’s" that spaCy splits off as its own
-token not at all. Each counted word is its lowercase lemma and its lowercase written form; a rejoined
-separable verb is written as its head verb ("fängt").
+token not at all. Lemmas are lowercase.
 
 spaCy's model is trained on news, which has few second persons and commands: it leaves "hast" and "nimm"
 as they are and takes "Brauchst" for a name. HanTa works from the parts of a word, so it gives the lemma
@@ -38,11 +37,6 @@ _SEPARATED_PARTICLE = "svp"
 _CONTRACTED_ES = ("'s", "’s")
 
 
-class Word(NamedTuple):
-    lemma: str
-    form: str
-
-
 class _Tagged(NamedTuple):
     token: Token
     hanta_lemma: str
@@ -53,12 +47,8 @@ class _Tagged(NamedTuple):
         return self.hanta_tag in _HANTA_FINITE_OR_COMMAND
 
 
-def counted(tokens: Iterable[Token]) -> list[Word]:
-    return [
-        Word(_without_es(_lemma(word).lower()), _without_es(word.token.text.lower()))
-        for word in _tagged(list(tokens))
-        if _counts(word)
-    ]
+def counted(tokens: Iterable[Token]) -> list[str]:
+    return [_without_es(_lemma(word).lower()) for word in _tagged(list(tokens)) if _counts(word)]
 
 
 def _tagged(tokens: list[Token]) -> list[_Tagged]:

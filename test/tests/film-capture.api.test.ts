@@ -149,17 +149,8 @@ describe("counted words", () => {
     expect(await countedWords("Wie geht's?")).toEqual(["gehen", "wie"]);
   });
 
-  test("Listed lemma", async () => {
-    expect(await countedWords("Das Königreich.")).toContain("königreich");
-  });
-
-  // The NLP service leaves "geschoren" as it is. The list lacks that lemma, but has it as a form of "scheren".
-  test("Wrong lemma, listed word form", async () => {
-    expect(await countedWords("Die Schafe wurden geschoren.")).toContain("geschoren");
-  });
-
-  test("Name the language processing did not recognize", async () => {
-    expect(await countedWords("Hahnbert kommt.", "Wir gehen.")).toEqual(["gehen", "kommen", "wir"]);
+  test("Compound that is on no word list", async () => {
+    expect(await countedWords("Der Drachenkönig schläft.")).toEqual(["der", "drachenkönig", "schlafen"]);
   });
 });
 

@@ -1,9 +1,10 @@
 //! Capture ingest: the extension submits a film's metadata, its poster image
 //! and German subtitle cues; the cues become sentences through the NLP
-//! service, which also gives their lemmas. The words on the frequency list
-//! count. The film, its counted lemmas, its genres, its sentences and its
-//! poster replace what an earlier capture stored. Its main cast is then looked
-//! up on TMDB.
+//! service, which also gives the lemmas of the words that count. The film, its
+//! counted lemmas, its genres, its sentences and its poster replace what an
+//! earlier capture stored. Its main cast is then looked up on TMDB.
+
+use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::extract::State;
@@ -15,7 +16,6 @@ use crate::db::DbConn;
 use crate::error::AppError;
 use crate::extension_keys::ExtensionKeyHolder;
 use crate::extract;
-use crate::frequency_list::{self, Word};
 use crate::nlp::{self, Nlp};
 use crate::posters::{Poster, PosterPayload, Posters};
 use crate::tmdb::Tmdb;
@@ -103,12 +103,7 @@ pub async fn capture(
         .sentences(&cue_texts)
         .await
         .map_err(|error| AppError::SentencesUnavailable(error.into()))?;
-    let words: Vec<Word> = sentences
-        .iter()
-        .flat_map(|sentence| sentence.lemmas.iter().zip(&sentence.forms))
-        .map(|(lemma, form)| Word { lemma, form })
-        .collect();
-    let lemmas = frequency_list::counted_lemmas(&mut conn, &words).await?;
+    let lemmas = lemma_occurrences(&sentences);
     let rows = sentence_rows(&capture.cues, sentences)?;
     let poster = match capture.poster.take() {
         Some(poster) => posters
@@ -239,6 +234,17 @@ fn check_cues(cues: &[Cue]) -> Result<(), &'static str> {
         return Err("Subtitle cues are not in film order");
     }
     Ok(())
+}
+
+/// Each lemma of the sentences with how many times it is counted.
+fn lemma_occurrences(sentences: &[nlp::Sentence]) -> BTreeMap<String, i32> {
+    sentences.iter().flat_map(|sentence| &sentence.lemmas).fold(
+        BTreeMap::new(),
+        |mut occurrences, lemma| {
+            *occurrences.entry(lemma.clone()).or_insert(0) += 1;
+            occurrences
+        },
+    )
 }
 
 /// A sentence starts with its first cue and ends with its last.
