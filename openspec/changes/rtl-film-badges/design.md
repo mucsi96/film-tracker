@@ -27,12 +27,22 @@ Program links are `/<slug>-p_<programId>`, player links `/<slug>-p_<programId>/v
 A prototype script put a badge on all of these on the live site. All badges had the right film, also
 after moving to another page inside RTL+ and back.
 
+For the words to learn:
+
+- `film_lemmas` holds each film's lemmas with their occurrences, so totals across films need no new capture.
+- Some stored lemmas are wrong, because spaCy leaves many spoken forms as they are ("hast", "bist", "komm").
+  In a check of 50 everyday sentences with the project's NLP code, 27 of 170 counted words had a lemma that
+  is not on the word list, and a few more had a listed but wrong one ("komm", "nimm", "tut"). Such forms are frequent and never
+  match a known word, so an uncorrected top 50 would mostly show words the owner knows.
+- `word_forms` holds the list's word forms, but not which lemma each belongs to.
+
 ## Goals / Non-Goals
 
 **Goals:**
 
 - One rule that finds a film's image in every shape, without RTL+ class names.
 - The number on the badge comes from the same query as the web app's.
+- The words to learn are real dictionary words the owner does not know, also for films captured before.
 
 **Non-Goals:**
 
@@ -41,6 +51,10 @@ after moving to another page inside RTL+ and back.
   rejected key.
 - Live updates in other open tabs, or when known words change. A reload picks them up.
 - Caching the shares in the extension.
+- Correcting the lemmas a capture stores, the known share or the unknown words download. They keep using the
+  stored lemmas.
+- Translations, articles, example sentences, or adding a word to Learn Language from the page.
+- Filters, paging or a CSV download of the words to learn.
 
 ## Decisions
 
@@ -146,6 +160,58 @@ casts to the extension key for three numbers.
 method `GET`. The API still checks the extension key itself. This ships before the extension release that
 uses it. Without the entry, the gateway answers the extension 401, and no badges are shown.
 
+### Words to learn: one query over the stored lemmas
+
+`GET /api/recommended-words` (behind `ReadFilms`) answers at most 50 rows, in order:
+
+```json
+[{ "lemma": "befehl", "occurrences": 7 }]
+```
+
+Each stored lemma is resolved to its dictionary form through `word_forms`, else kept if it is in
+`word_frequencies`, else dropped. A row is dropped as known when its stored or its resolved lemma is known.
+The rest is grouped by the resolved lemma, ordered by the summed occurrences, then the number of films, then
+alphabetically with the `und-x-icu` collation, and cut at 50. The number of films only breaks ties and is not
+returned.
+
+The settings check and the Learn Language call are those of the unknown words download: 409 without a source
+group, 503 when Learn Language fails. They move from `unknown_words` into a helper both handlers use. No
+connection is held while Learn Language answers.
+
+*Alternative:* rank by the number of films, so a word one film repeats cannot rank high. Rejected: the owner
+asked for occurrences across all films.
+
+*Alternative:* store totals. Rejected: the sum over one owner's films is cheap, and totals would have to
+follow every capture.
+
+### The word list says which lemma a form belongs to
+
+`word_forms` gets a `lemma` column, computed when the list is parsed: the best ranked lemma that lists the
+form. If the form is itself a lemma on the list, it stays its own lemma unless the other one ranks at least 10
+times higher. The ranks are used only while parsing and are not stored.
+
+The factor was chosen on the pinned list, where it changes 582 of 66,820 lemmas:
+
+| Factor | Effect |
+| --- | --- |
+| 1 (always the best rank) | Folds 2,525, among them real words: "arbeit", "spiel", "junge", "frage" |
+| 10 | Folds "komm", "nimm", "tut", "hatte", "köpfe"; keeps those real words |
+| 20 | Folds 318, but leaves "köpfe", "brauch" and "passiert" as words of their own |
+
+The migration empties `word_forms` and adds the column as `NOT NULL`. The API already stores the forms at
+startup when the table is empty, so no other loading code is needed.
+
+*Alternative:* correct the lemmas at capture. Rejected here: it changes the known share and needs every film
+backfilled, while resolving on read fixes films already captured.
+
+### A page of its own, linked from the film list
+
+"Words to learn" lives at `/words-to-learn`. The link sits beside the "Films" heading, since the header has no
+page navigation by requirement. The page has one three-column table (position, word, occurrences), which fits
+a phone as it is. `useLearnLanguageStatus` moves from `FilmsPage.tsx` to `settings/api.ts`, so both pages can
+tell "not set up" apart, and the words are requested only once a source group is chosen. Words are shown in
+lowercase, as in the CSV download.
+
 ### Test pod
 
 - The mock RTL+ start page gets a card for each shape in the table, a link that moves to another
@@ -167,6 +233,17 @@ uses it. Without the entry, the gateway answers the extension 401, and no badges
   seen] → The step's screenshots cover the mock only, so the owner checks the start page, a "continue
   watching" card and a program page after installing the release (task 2.1).
 - [A slow Learn Language delays the badges by up to its 2 s timeout] → They then say "Saved".
+- [Some real words are folded into a more frequent one: "gefallen" counts as "fallen", "heirat" as
+  "heiraten"] → Accepted: they are missing from the list only when the other word is known.
+- [Separable verbs rejoined from a wrong form ("losmüssen") are not recommended] → Accepted: a missing
+  occurrence is better than a word that does not exist.
+- [Basic words such as "ich" lead the list while Learn Language does not know them] → That is correct by the
+  definition of known. Marking them known in Learn Language removes them.
+- [One film that repeats a word can push it up] → Accepted, as the ranking is by occurrences. It evens out
+  with more films.
+- [While the release with the migration starts, the old version sees no word forms, and a capture in that
+  moment misses some words. If GitHub is down, the new version does not start until the list downloads] →
+  Deploy when not capturing. Capturing the film again repairs it.
 
 ## Migration Plan
 
@@ -175,4 +252,8 @@ uses it. Without the entry, the gateway answers the extension 401, and no badges
 3. Release the extension (group 2). The owner updates it as usual and reloads open RTL+ tabs. Chrome asks
    for no new permission.
 
-Rollback: install the previous extension release. The read and the gateway entry can stay.
+4. Deploy the words to learn (group 3), independent of steps 1 to 3. The API downloads the word list once more
+   on that start.
+
+Rollback: install the previous extension release. The read and the gateway entry can stay. The previous server
+version works with the added column once the forms are stored.

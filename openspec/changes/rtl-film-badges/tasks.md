@@ -33,6 +33,24 @@
   capture": open an unsaved film from the mock start page inside the app, capture it, go back, and see its
   badge.
 
+## 3. Words to learn
+
+- [ ] 3.1 `GET /api/recommended-words`. A migration empties `word_forms` and adds `lemma text NOT NULL`, and
+  `frequency_list::parse` gives each form its lemma by the rule in design.md. Unit tests, test-first: a form
+  of one lemma, a form of several, a listed lemma ranked close to the other ("spiel"), and one ranked at
+  least 10 times lower ("komm"). Add the query, and a helper for the settings check and the Learn Language
+  call shared with `unknown_words`. Verify with API tests in a new `test/tests/recommended-words.api.test.ts`
+  for "Occurrences are summed over the films", "Known words are left out", "Same number of occurrences",
+  "More than 50 unknown words", every scenario of "Inflected forms count as their dictionary form", "No source
+  group chosen", "Learn Language cannot be reached" and "Request with an extension key is rejected". The
+  capture and unknown words tests still pass. Update the README's paragraph on the word list, which still
+  says that ranks are stored.
+- [ ] 3.2 "Words to learn" page at `/words-to-learn` with its link on the film list, and
+  `useLearnLanguageStatus` moved to `settings/api.ts`. Verify with UI tests in a new
+  `test/tests/words-to-learn.ui.test.ts` for "Opening the page", "A word was learned", "Learn Language not set
+  up", "Learn Language does not answer", "Nothing to recommend" and "Phone", finding the table and its cells by
+  role. Mention the page in the README's introduction.
+
 ## Workflow follow-up
 
 - Archive the change after the last step is merged.
