@@ -2,7 +2,7 @@
 
 ## 1. Shares for the extension
 
-- [ ] 1.1 `GET /api/extension/films` behind `ExtensionKeyHolder`, answering `programId`, `wordCount` and
+- [x] 1.1 `GET /api/extension/films` behind `ExtensionKeyHolder`, answering `programId`, `wordCount` and
   `knownWordCount` for every saved film (see design.md). `LIST_SQL` also selects `f.rtl_program_id`,
   skipped in the web app's JSON. Move the settings read and the Learn Language call out of `list` into a
   helper both handlers use. Add `programId` to `FilmFixture` in `test/db.ts`. Verify with API tests:

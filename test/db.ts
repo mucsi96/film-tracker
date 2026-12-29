@@ -24,6 +24,8 @@ export type FilmFixture = {
   title: string;
   year: number;
   genres: string[];
+  /** The film's RTL+ program id; the next free one unless given. */
+  programId?: number;
   /**
    * The RTL+ player page it was captured from; unless given,
    * `https://plus.rtl.de/video-tv/filme/film-p_<programId>/video/film-c_<programId>`.
@@ -210,8 +212,8 @@ export async function createGenre(name: string): Promise<void> {
 
 /**
  * Inserts a film with its genres, cast and poster, as a capture would store it.
- * Program ids and TMDB person ids are assigned in insertion order; an actor
- * already stored under the same name is reused.
+ * Program ids, unless given, and TMDB person ids are assigned in insertion
+ * order; an actor already stored under the same name is reused.
  */
 export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
   const client = await pool.connect();
@@ -222,10 +224,10 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
     } = await client.query<{ id: string; rtl_program_id: string }>(
       `INSERT INTO film_tracker.films
          (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup)
-       SELECT next_id,
-              coalesce($6, format('https://plus.rtl.de/video-tv/filme/film-p_%s/video/film-c_%s', next_id, next_id)),
+       SELECT program_id,
+              coalesce($6, format('https://plus.rtl.de/video-tv/filme/film-p_%s/video/film-c_%s', program_id, program_id)),
               $1, $2, $3, $4, $5
-       FROM (SELECT coalesce(max(rtl_program_id), 0) + 1 AS next_id FROM film_tracker.films) AS next
+       FROM (SELECT coalesce($7, max(rtl_program_id) + 1, 1) AS program_id FROM film_tracker.films) AS program
        RETURNING id, rtl_program_id`,
       [
         film.title,
@@ -234,6 +236,7 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
         film.durationSeconds ?? null,
         film.castLookup ?? "found",
         film.rtlUrl ?? null,
+        film.programId ?? null,
       ],
     );
 

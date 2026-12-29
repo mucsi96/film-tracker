@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from "node:crypto";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { getAccessToken } from "../auth.ts";
 import { jpegBytes } from "../capture.ts";
 import { createExtensionKey, createFilm, setLearnLanguageSettings } from "../db.ts";
@@ -139,6 +139,60 @@ describe("film list", () => {
   // The UI's year inputs only take numbers.
   test("rejects a year that is not a number as a bad request", async () => {
     expect((await get("/films?from=twenty")).status).toBe(400);
+  });
+});
+
+// The extension's badges show the counts. Here: that it gets nothing else, and
+// who may ask.
+describe("shares for the extension", () => {
+  const getShares = (authorization: string | null = "Bearer valid-key") => get("/extension/films", authorization);
+
+  beforeEach(async () => {
+    await createExtensionKey({ name: "Windows Chrome", key: "valid-key", createdAt: "2026-12-10T09:30:00Z" });
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["ich", "gehen", "haus"]);
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      programId: 277130,
+      description: "Ein Wüstenplanet.",
+      lemmas: { ich: 300, gehen: 20, haus: 2, königreich: 1 },
+    });
+  });
+
+  test("Counts for a saved film", async () => {
+    const response = await getShares();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([{ programId: 277130, wordCount: 4, knownWordCount: 3 }]);
+  });
+
+  test("Learn Language fails", async () => {
+    await makeLearnLanguageFail();
+
+    const response = await getShares();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([{ programId: 277130, wordCount: 4, knownWordCount: null }]);
+  });
+
+  test("No valid extension key", async () => {
+    const { id } = await createExtensionKey({ name: "Laptop", key: "revoked-key", createdAt: "2026-12-10T09:30:00Z" });
+    const revoke = await fetch(`${api}/extension-keys/${id}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(revoke.status).toBe(204);
+
+    for (const authorization of [null, "Bearer revoked-key", `Bearer ${token}`]) {
+      const response = await getShares(authorization);
+
+      expect({ status: response.status, body: await response.json() }).toEqual({
+        status: 401,
+        body: { error: "Unauthorized" },
+      });
+    }
   });
 });
 

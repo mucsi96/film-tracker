@@ -43,7 +43,7 @@ pub struct AppState {
 pub fn app(state: AppState) -> Router {
     // Browsers send Fetch Metadata the page cannot forge, so requests another
     // site makes with the user's gateway session are rejected (CSRF). The
-    // capture endpoint is called from the extension's origin; it carries no
+    // extension's endpoint is called from the extension's origin; it carries no
     // session, only an extension key, so it is allowed. The layer sees paths
     // without the `/api` prefix.
     let api = Router::new()

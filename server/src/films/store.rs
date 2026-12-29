@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use diesel::deserialize::{self, FromSql, FromSqlRow};
 use diesel::dsl::{exists, now};
 use diesel::pg::{Pg, PgValue};
-use diesel::sql_types::{Array, Integer, Nullable, Text, Uuid};
+use diesel::sql_types::{Array, BigInt, Integer, Nullable, Text, Uuid};
 use diesel::upsert::excluded;
 use diesel::{
     AsChangeset, ExpressionMethods, Insertable, OptionalExtension, QueryDsl, QueryResult,
@@ -41,6 +41,9 @@ pub struct Film {
 struct FilmListRow {
     #[diesel(sql_type = Uuid)]
     id: uuid::Uuid,
+    #[diesel(sql_type = BigInt)]
+    #[serde(skip)]
+    rtl_program_id: i64,
     #[diesel(sql_type = Text)]
     #[serde(skip)]
     rtl_url: String,
@@ -126,6 +129,26 @@ impl From<FilmListRow> for Film {
     }
 }
 
+/// All the extension learns about a saved film: which one it is on RTL+, and
+/// the word counts of its film list entry.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilmShare {
+    program_id: i64,
+    word_count: Option<i32>,
+    known_word_count: Option<i32>,
+}
+
+impl From<Film> for FilmShare {
+    fn from(film: Film) -> Self {
+        Self {
+            program_id: film.row.rtl_program_id,
+            word_count: film.word_count,
+            known_word_count: film.known_word_count,
+        }
+    }
+}
+
 /// The RTL+ detail page of a player page: the address up to its last
 /// `-p_<programId>` path segment, without query or fragment. An address
 /// without such a segment is returned as it is.
@@ -151,6 +174,8 @@ fn is_program(segment: &str) -> bool {
         .is_some_and(|(_, id)| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
+/// Which films to list; the default is all of them.
+#[derive(Default)]
 pub struct Filter {
     /// Matched case-insensitively against title, description and actor names.
     pub text: Option<String>,
@@ -203,7 +228,8 @@ impl Sort {
 /// The word counts are a lateral join, so the known sorts can order by them.
 /// The `ORDER BY` clause of the chosen sort follows it.
 const LIST_SQL: &str = r"
-SELECT f.id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds, f.poster_path, f.cast_lookup,
+SELECT f.id, f.rtl_program_id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds,
+    f.poster_path, f.cast_lookup,
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
