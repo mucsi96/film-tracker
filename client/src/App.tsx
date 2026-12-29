@@ -10,6 +10,7 @@ import { FilmsPage } from "@/films/FilmsPage"
 import { navigate, usePathname } from "@/lib/location"
 import { ProfileMenu } from "@/profile/ProfileMenu"
 import { SettingsPage, settingsSections } from "@/settings/SettingsPage"
+import { WordsToLearnPage } from "@/words-to-learn/WordsToLearnPage"
 
 /** Addresses that lead to another, without a history entry of their own. */
 const redirects: Record<string, string> = {
@@ -40,6 +41,9 @@ export function App() {
 function page(pathname: string): ReactNode {
   if (pathname === "/") {
     return <FilmsPage />
+  }
+  if (pathname === "/words-to-learn") {
+    return <WordsToLearnPage />
   }
   if (pathname in redirects) {
     return <Redirect to={redirects[pathname]} />

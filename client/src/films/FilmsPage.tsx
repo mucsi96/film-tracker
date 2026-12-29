@@ -34,7 +34,10 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { AppLink } from "@/components/nav-link"
 import { cn } from "@/lib/utils"
-import { useLearnLanguageSettings } from "@/settings/api"
+import {
+  useLearnLanguageStatus,
+  type LearnLanguageStatus,
+} from "@/settings/api"
 import { useFilms, useGenres, type Film } from "./api"
 import {
   clearFilters,
@@ -54,9 +57,17 @@ export function FilmsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
-        Films
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-2xl font-semibold text-strong-foreground">
+          Films
+        </h1>
+        <AppLink
+          href="/words-to-learn"
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Words to learn
+        </AppLink>
+      </div>
       <Toolbar filters={filters} onChange={setFilters} />
       <FilmList
         filters={filters}
@@ -514,20 +525,6 @@ function Cast({ film }: { film: Film }) {
       {note && <p className="text-muted-foreground">{note}</p>}
     </>
   )
-}
-
-/**
- * Whether the list's known word counts can be trusted. A `null` count means
- * "not set up" while no source group is chosen, and "unavailable" otherwise.
- */
-type LearnLanguageStatus = "loading" | "notSetUp" | "setUp"
-
-function useLearnLanguageStatus(): LearnLanguageStatus {
-  const settings = useLearnLanguageSettings()
-  if (settings.isPending) return "loading"
-  // Settings that cannot be read leave the counts the list gave.
-  if (settings.isError) return "setUp"
-  return settings.data.sourceGroupIds.length > 0 ? "setUp" : "notSetUp"
 }
 
 /**
