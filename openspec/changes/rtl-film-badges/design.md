@@ -37,7 +37,6 @@ For the words:
   and typos, and its word forms are stored so that wrong lemmas such as "hast" pass that filter.
 
 ## Goals / Non-Goals
-## Goals / Non-Goals
 
 **Goals:**
 
@@ -53,7 +52,8 @@ For the words:
   rejected key.
 - Live updates in other open tabs, or when known words change. A reload picks them up.
 - Caching the shares in the extension.
-- Training a language model, or replacing spaCy, which still splits sentences and finds separated particles.
+- Training a language model, or replacing spaCy, which still splits the subtitles into sentences.
+- A choice of models or providers, or a fallback lemmatizer for when OpenAI is down.
 - Translations, articles, example sentences, or adding a word to Learn Language from the page.
 - Filters, paging or a CSV download of the words to learn.
 
@@ -161,52 +161,70 @@ casts to the extension key for three numbers.
 method `GET`. The API still checks the extension key itself. This ships before the extension release that
 uses it. Without the entry, the gateway answers the extension 401, and no badges are shown.
 
-### HanTa gives the dictionary form, spaCy the sentence
+### GPT-6.2 Sol gives the dictionary forms, spaCy the sentences
 
-The NLP service adds HanTa (Hanover Tagger), a trained tagger and lemmatizer that works from the parts of a word, so
-it also handles forms and compounds it has never seen. Each sentence is parsed by spaCy as today, and its tokens are
-tagged by HanTa. `lemmas.py` then decides per token:
+spaCy splits the subtitles into sentences as today. The server then sends the sentences to OpenAI's `gpt-6.2-sol` and
+gets each sentence's words back in dictionary form. Code counts them, never the model.
 
-- **Lemma**: HanTa's for verbs and nouns, and for any word HanTa tags as a finite verb or a command. spaCy's for all
-  other words, where it is better with pronouns and articles. A separated particle is joined in front, as today.
-- **Names**: a word is a name, and not counted, when spaCy tags it as a proper noun, unless HanTa tags it as a finite
-  verb or a command ("Brauchst", "Frag"). It is also a name when HanTa tags it as one and spaCy does not see a verb
-  ("Hahnbert").
-- Numbers, punctuation, interjections and the contracted "es" are left out as today.
+- **Where**: a new module `server/src/lemmas.rs`, called by the capture after the NLP service. Its interface is one
+  function from sentence texts to each sentence's lemmas. Batching, the prompt, checking and retrying stay inside. The
+  server already holds the other outside clients and reads the Key Vault. The NLP service stays without secrets and
+  without internet access.
+- **Prompt**: [`lemma-prompt.txt`](lemma-prompt.txt) in this change, word for word. The server keeps it as a file next to
+  the module and includes it at build time. It is the best of the three prompts tested. It asks for Duden headwords and
+  has a rule for each kind of mistake seen in the tests.
+- **Request**: `POST /v1/responses` with the prompt as `instructions`, `reasoning.effort` `low`, `store` `false`, and one
+  line per sentence as input: `12: Hast du Zeit?`. Sentences are numbered through the film. Each call has 50 sentences,
+  and all calls of a film run in parallel (28 to 41 for a usual film).
+- **Answer**: plain text, one line per sentence: `12: haben du zeit`. The words are normalized (Unicode NFC, invisible
+  characters removed, lowercase).
+- **Check**: the answer must be complete and have each sentence number of its batch exactly once. In the tests one of
+  the calls with an earlier prompt skipped a sentence. A batch that fails this check, or gets a 429, a 5xx or a
+  connection error, is sent once more.
+- **Budget**: 20 s for all calls of a film, retries included. In the tests a film took 6 to 13 s. Chrome stops an
+  extension's service worker when a response takes more than 30 s to arrive, so a longer budget would not help.
+- **Failure**: the capture fails with 503 and saves nothing, as when the NLP service fails. The owner captures the film
+  again. A film saved without words would look like a film whose words were counted.
+- **Settings**: `OPENAI_BASE_URL` is an environment variable, so the test pod can point to a mock. The key is
+  `openai-api-key` in the app's Key Vault and is never logged. The model name is a constant, because the prompt was tested with it.
 
-The service returns only `lemmas` per sentence. The server counts them and looks nothing up.
+Measured on production subtitles on 2026-12-29. 200 random sentences (about 1,430 words) were read, of a film none
+of the prompts was written with. Every word of the final prompt was checked, the others where they differed from it:
 
-Measured on 202 hand-checked words in 105 short film-style sentences written for this plan. The first set leans
-towards commands and second persons, the second is everyday dialogue:
-
-| Option | First set (103) | Second set (99) |
+| Option | Clearly wrong words | Share |
 | --- | --- | --- |
-| Today: spaCy `md` | 61 | 83 |
-| Stanza | 82 | 95 |
-| simplemma (dictionary lookup) | 87 | 98 |
-| HanTa for every word | 94 | 99 |
-| **HanTa and spaCy as above** | **95** | **98** |
+| HanTa and spaCy (task 3.1) | about 23 | 1.6% |
+| GPT-6.2 Sol, first prompt | about 15 | 1.0% |
+| **GPT-6.2 Sol, `lemma-prompt.txt`** | **7** | **0.5%** |
 
-HanTa for every word scores the same in total, but gives worse lemmas for pronouns and articles ("mir" as "sich",
-"jeden" as "jed"), which this test did not score. In 20 more sentences with names, none was counted. HanTa adds about
-0.3 s per 1,000 sentences.
+These are one reader's judgements on a small sample. Two runs of the same film differed in about 0.6% of the words.
+Four films took 6.2 to 8.4 s and cost $0.21 to $0.33 each. A documentary with very long sentences was only measured
+with JSON, where it took 22 to 23 s, so task 3.4 checks one against the budget. The example sentences of the specs gave exactly the
+specified words in three of three runs.
 
-A whole film ("The Royal Nanny", 1,501 sentences) took about 2 s and showed mistakes the short sentences did not: the
-character name "Stall" was counted 10 times, "Danke" became "danken" 11 times, and "Nanny" was taken for a name in 10
-of 11 places.
+*Alternative:* HanTa and spaCy, built in task 3.1. Rejected after the trial run on all 35 films: "bisschen" became
+"bißchen" (46 times), "Boss" "boß" (24), "Stress" "streß" (18), "Einfluss" "einflus" and "Mittagessen" "mittagesse".
+Such words never match a known word. It is free, works offline and always gives the same answer.
 
-*Alternative:* spaCy's larger models. Rejected: their own lemmas are no better (60 of 103), at two to four times the
-memory.
+*Alternative:* JSON with a schema as the answer. Rejected: it guarantees the shape but not that every sentence is there,
+at about twice the time (16 to 19 s) and cost ($0.40 to $0.47).
 
-*Alternative:* Stanza. Rejected: less accurate here, slower, and it needs PyTorch (about 700 MB).
+*Alternative:* batches of 25 or 100. Rejected: measured with JSON, 100 took 31 s instead of 17 to 19 s, and 25 cost
+more. Their answers differed from those of 50 hardly more than two runs with 50 did.
 
-*Alternative:* an LLM (GPT-6.2 Sol, tested on the same film). Rejected by the owner. Asked for grouped counts of the
-whole film, it counted wrongly ("nicht" 77 and 83 times instead of 105). Asked for the lemma of each word, with code
-counting, it made fewer mistakes than HanTa and spaCy: of 150 differences checked by hand, about 15 were its mistakes
-and about 70 theirs. It took 25 to 28 s and $0.19 per film, gave slightly different lemmas on each run, and would send
-the subtitles to OpenAI and make captures depend on it.
+*Alternative:* let the model count a whole film. Rejected: in the first test it counted wrongly ("nicht" 77 and 83
+times instead of 105).
 
-*Alternative:* the word list with the part of speech. Rejected by the owner, and less accurate (90 of 103).
+*Alternative:* the word list with the part of speech. Rejected by the owner, and less accurate.
+
+### The model's quality is checked by hand, not in CI
+
+The test pod has a mock of OpenAI, so CI needs no key, costs nothing and never fails because of a changed answer. The
+e2e tests cover what the server does with an answer. The language scenarios of `film-words` are checked by one Rust test
+marked `#[ignore]`, which sends their sentences to the real model with a key from the environment. It is run before the
+prompt or the model is changed, and costs a few cents.
+
+*Alternative:* the real model in CI. Rejected: it needs a key in pull requests, and answers vary.
 
 ### The word list is removed from the code and its history
 
@@ -220,14 +238,18 @@ there at startup.
 
 ### Production is changed through p07's PostgreSQL script
 
-No code for this is committed. With the owner's go-ahead, after the new NLP service and server are deployed, the agent:
+No code for this is committed. With the owner's go-ahead, after the server with GPT is deployed, the agent:
 
 1. Reads each film's id, `captured_at` and sentence texts through
    `~/p07/scripts/postgres_shell.sh film-tracker`, which runs SQL from its standard input.
-2. Sends the sentences of each film to the released NLP image, run locally with Podman, and counts the lemmas.
-3. Writes one SQL file. In one transaction it replaces the `film_lemmas` of each film whose `captured_at` is unchanged,
-   so a film captured in the meantime keeps its newer words. It ends with a summary per film: words before and after.
-4. Runs the file with `ROLLBACK` at the end and shows the owner the summary and the most frequent new lemmas.
+2. Sends the stored sentences to `gpt-6.2-sol` with the released prompt, in the same batches and with the same checks as
+   the server, and counts the lemmas. The sentences are not split again, so the result is what a new capture would give.
+   This costs about $10 for 35 films.
+3. Writes one SQL file. In one transaction it locks the films and replaces the `film_lemmas` of each film whose
+   `captured_at` is unchanged, so a film captured in the meantime keeps its newer words. It ends with a summary per film:
+   words before and after.
+4. Runs the file with `ROLLBACK` at the end and shows the owner the summary, the most frequent new lemmas and the most
+   frequent ones that disappear.
 5. After the owner agrees, runs it with `COMMIT`.
 6. Drops the tables, also through the script:
 
@@ -238,6 +260,9 @@ DELETE FROM __diesel_schema_migrations
 WHERE version IN ('202612201008190000', '202612201500000000');
 COMMIT;
 ```
+
+The SQL was rehearsed on the test pod and run in production with `ROLLBACK` on 2026-12-29, with HanTa's lemmas. That
+trial is why HanTa was replaced. Nothing was committed.
 
 The files hold subtitles. They stay in a private temporary folder, are never committed, and are deleted at the end.
 
@@ -279,6 +304,9 @@ lowercase, as in the CSV download.
 - `FilmFixture` in `test/db.ts` gets an optional `programId`, so a test can save a film the mock shows.
 - `signIn` leaves `/api/extension/films` alone for `GET` too, as the gateway then does.
 - UI tests find badges by role `img` and accessible name within a card.
+- A new mock of OpenAI's Responses API, `test/mock_openai`, built like the mock TMDB. For a sentence a test has given
+  words for, it answers those. For any other sentence it answers the words as written, in lowercase. It can fail, answer
+  late, skip a sentence once, and tell which requests it got. `resetState` resets it.
 
 ## Risks / Trade-offs
 
@@ -292,16 +320,25 @@ lowercase, as in the CSV download.
   seen] → The step's screenshots cover the mock only, so the owner checks the start page, a "continue
   watching" card and a program page after installing the release (task 2.1).
 - [A slow Learn Language delays the badges by up to its 2 s timeout] → They then say "Saved".
-- [Some words stay wrong: commands read as nouns ("Halt die Klappe!" counts "halt"), "gefallen" as a participle, and
-  "Essen" the meal, which is taken for the city] → Accepted: far fewer than today. The unknown words download shows them.
-- [Without the list, names both models miss, typos and dialect count as words, and a name said often can reach the top
-  50, as "Stall" with 10 occurrences could] → Accepted. The trial run in production lists the most frequent lemmas, so
-  the owner sees such names before the commit.
-- [Real words taken for names, such as "Nanny", are not counted] → Accepted: they are missing from "% known" and from the
-  words to learn.
+- [Captures depend on OpenAI] → A capture fails with a clear message and can be repeated. Everything else, "% known"
+  and the badges included, works without it.
+- [Subtitles leave the cluster] → Accepted by the owner. Only sentences are sent, without the title, and OpenAI is told
+  not to store them.
+- [The API key could be misused or run up costs] → It is Film Tracker's own key, so it can be limited and revoked alone.
+  Only a holder of an extension key can start a capture.
+- [A few words stay wrong, about 1 in 200, such as "kommt darauf an" as "daraufkommen"] → Accepted: a third of
+  HanTa's. The unknown words download shows them.
+- [The same film can get slightly different words when captured again] → Accepted: about 0.6% of the words.
+- [An answer could have all numbers but the words of a neighboring sentence] → It was seen once, with the first prompt,
+  next to a skipped number, which the check finds. The film's counts would hardly change.
+- [OpenAI changes or retires the model] → There is no dated version to pin. The ignored test shows whether a new model
+  still gives the specified words.
+- [A capture could take over 30 s in the worst case: slow NLP, slow GPT and slow TMDB together] → Unlikely, as usual
+  times add up to about 10 to 15 s. The film is then still saved, only the extension does not hear of it.
+- [Pronouns count as their nominative ("mir" as "ich"), but Learn Language could know "mir" as a word of its own] → The
+  trial run before the recount lists the lemmas that disappear, so the owner sees this before the commit.
 - [Compounds the list lacked now count, which can lower "% known"] → Intended: they are words of the film. The summary
   shows the change first.
-- [HanTa has one maintainer] → It is pure Python, pinned, and works offline. It is used only in `lemmas.py`.
 - [Basic words such as "ich" lead the list while Learn Language does not know them] → That is correct by the
   definition of known. Marking them known in Learn Language removes them.
 - [One film that repeats a word can push it up] → Accepted, as the ranking is by occurrences. It evens out
@@ -315,9 +352,12 @@ lowercase, as in the CSV download.
 2. Add and apply the gateway exemption in `p07` (task 1.2).
 3. Release the extension (group 2). The owner updates it as usual and reloads open RTL+ tabs. Chrome asks
    for no new permission.
-4. Deploy the new lemmas (task 3.1) and the server without the word list (task 3.2). Then recount the saved films and
-   drop the tables through p07's script (task 3.3). This does not depend on steps 1 to 3.
+4. Deploy the new lemmas (task 3.1) and the server without the word list (task 3.2). Both are deployed.
+   Add the OpenAI key in `p07` (task 3.3) before the server that needs it is deployed (task 3.4). Then remove HanTa
+   (task 3.5), recount the saved films and drop the tables through p07's script (task 3.6). This does not depend on
+   steps 1 to 3.
 5. Deploy the words to learn (group 4) after the recount.
 
 Rollback: install the previous extension release. The read and the gateway entry can stay. The previous server can be
-deployed again until the tables are dropped in task 3.3. The recounted lemmas can stay.
+deployed again until the tables are dropped in task 3.6. After task 3.5, a server from before task 3.4 also needs the
+previous NLP service, which still gives lemmas. The recounted lemmas can stay.

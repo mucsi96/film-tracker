@@ -45,11 +45,28 @@
   `schema.rs` and `test/db.ts`. Remove the test "Wrong lemma, listed word form" and the README's paragraph on
   wordhoard. Verify that the capture tests pass on a new test pod, that its database has neither table, and that the
   server also starts on a database created by the version before.
-- [ ] 3.3 Change production through `~/p07/scripts/postgres_shell.sh`, after 3.2 is deployed and with the owner's go-ahead
-  in that session: recount the saved films, then drop the tables, as in design.md. Try the SQL on the test pod first,
-  with the film of "Earlier film". The pull request only ticks the box and gives the word count per film before and
-  after, without subtitle text. Verify in production that no film has "hast", "bist" or "nimm" among its lemmas, that
-  both tables are gone, and that a restarted API is healthy.
+- [ ] 3.3 OpenAI key in the `p07` repository: `openai-api-key` in Film Tracker's `app_secrets` in `film_tracker.tf`, read
+  from `film-tracker-openai-api-key` in the platform Key Vault like the TMDB key, in its own pull request there, applied
+  with the owner's go-ahead. The owner creates the key at OpenAI and stores it first. This repository's pull request only
+  ticks the box and links it. Verify that the app's Key Vault has the secret, without printing its value.
+- [ ] 3.4 The server gets the lemmas from GPT-6.2 Sol: `server/src/lemmas.rs` as in design.md, with `lemma-prompt.txt` copied
+  unchanged next to it, `OPENAI_BASE_URL` and the key in `config.rs`, `scripts/deploy.sh` and the test pod, and the new error
+  when words cannot be counted. The server no longer reads the NLP answer's `lemmas`. Unit tests first for the pure parts:
+  batches with their numbers, and reading and checking an answer (missing, doubled and unknown numbers, an empty line,
+  invisible characters). Add `test/mock_openai` and its helpers. Verify with capture API tests for "Words cannot be
+  counted", "Incomplete answer is asked for again" and "Only sentences are sent", and for a film of more than 50
+  sentences. The existing capture tests give the mock the words they expect. Move the scenarios that only test language
+  into the ignored Rust test, together with those new in the `film-words` spec, and run it once against the real model. Time
+  the calls once with long documentary sentences against the 20 s budget. Describe
+  in the README what is sent to OpenAI, and how to run that test.
+- [ ] 3.5 The NLP service only splits sentences: remove `lemmas.py`, its tests, HanTa and the `lemmas` of the answer, and
+  HanTa from the README. Measure the image's memory again and update the numbers and limits in `scripts/deploy.sh`. The
+  sentence tests and the capture tests still pass.
+- [ ] 3.6 Change production through `~/p07/scripts/postgres_shell.sh`, after 3.4 is deployed and with the owner's go-ahead
+  in that session: recount the saved films with GPT, then drop the tables, as in design.md. Try the SQL on the test pod
+  first, with the film of "Earlier film". The pull request only ticks the box and gives the word count per film before
+  and after, without subtitle text. Verify in production that no film has "hast", "bist", "nimm" or "bißchen" among its
+  lemmas, that both tables are gone, and that a restarted API is healthy.
 
 ## 4. Words to learn
 

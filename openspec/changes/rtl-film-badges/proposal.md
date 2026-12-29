@@ -28,8 +28,11 @@ to learn with words the owner knows.
   word count, and nothing else. It accepts the extension key.
 - The web app gets a "Words to learn" page, linked from the film list. It shows the 50 words the owner does
   not know that occur most often across all captured films, each with its number of occurrences.
-- Captures store the dictionary form of spoken forms: "hast" counts as "haben". The NLP service alone decides it,
-  with a trained German lemmatizer (HanTa) next to spaCy.
+- Captures store the dictionary form of spoken forms: "hast" counts as "haben". An LLM, OpenAI's GPT-6.2 Sol, decides
+  it. The API sends it the film's sentences, 50 per call and in parallel, and counts the words it returns. The NLP
+  service only splits the subtitles into sentences. HanTa, added in task 3.1, is removed again: its trial run on
+  production showed old spellings and cut-off words ("bißchen", "streß", "einflus").
+- A capture fails, and saves nothing, when the words cannot be counted, for example because OpenAI is down.
 - The third-party word list (wordhoard) is removed: its download at startup, its lemmas and word forms in the
   database, and the filter that used them.
 - Saved films are counted again once from their stored sentences, so nothing has to be captured again. "%
@@ -49,17 +52,22 @@ to learn with words the owner knows.
 - `film-catalog`: extension keys still grant no access to the film list or posters, but the requirement
   names the one exception: each saved film's program id and word counts.
 - `film-words`: spoken forms count as their dictionary form, also in films captured earlier. Words no longer have to
-  be on a frequency list.
+  be on a frequency list. Pronouns count as their nominative, and words such as "danke" and "ja" are no interjections.
+- `film-capture`: a capture also fails when its words cannot be counted.
 
 ## Impact
 
 - **Server**: `GET /api/extension/films`, on the path captures are posted to, behind the extension key.
   No migration: `films.rtl_program_id` and the word counts exist already.
-- **NLP service**: one new dependency, HanTa (pure Python, 1.2 MB German model, LGPL-3.0-or-later). About 15 MB more
-  memory. It returns only the counted lemmas, no longer the written forms.
+- **NLP service**: returns sentences only. `lemmas.py` and the HanTa dependency go away.
+- **Server, words of a capture**: a client for OpenAI's Responses API with the prompt in `lemma-prompt.txt`. No new crate.
+- **OpenAI**: the subtitle sentences of each captured film are sent to OpenAI, without the film's title and with storage
+  turned off. A film costs about $0.20 to $0.35, and a capture takes about 6 to 13 s longer.
+- **Secret (other repository, `p07`)**: an OpenAI API key of its own for Film Tracker, `openai-api-key` in its Key Vault.
+  The server does not start without it.
 - **Server**: `frequency_list.rs`, the `zip` dependency and the download from GitHub at startup go away.
 - **Production database**: a one-off change through `~/p07/scripts/postgres_shell.sh`, with the owner's go-ahead,
-  rewrites `film_lemmas` for the saved films and drops `word_frequencies` and `word_forms`. The API does none of it
+  rewrites `film_lemmas` for the saved films (about $10 of OpenAI usage for the 35 films) and drops `word_frequencies` and `word_forms`. The API does none of it
   at runtime. The "% known" of saved films changes.
 - **Server, words to learn**: `GET /api/recommended-words`, behind the sign-in. No migration.
 - **Web app**: a new page at `/words-to-learn` and a link to it on the film list.
@@ -69,4 +77,4 @@ to learn with words the owner knows.
   today. `GET` on the same path has to be added to `excluded_routes` in `film_tracker.tf` and applied.
   Until then no badges appear in production.
 - **Extension keys page**: "last used" now also moves when the owner browses RTL+, not only on a capture.
-- **Test pod**: the mock RTL+ start page gets film cards in the shapes RTL+ uses.
+- **Test pod**: the mock RTL+ start page gets film cards in the shapes RTL+ uses. A mock of OpenAI answers the server.
