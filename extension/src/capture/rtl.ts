@@ -1,6 +1,6 @@
-// What the extension needs to know about RTL+ pages and subtitles to capture a film, as pure
-// functions over strings and documents. The collector and the service worker only fetch and pass
-// the results along.
+// What the extension needs to know about RTL+ pages and subtitles to capture a film and to find the
+// images of films, as pure functions over strings and documents. The collector, the badges and the
+// service worker only fetch, show and pass the results along.
 
 export type PlayerUrl = {
   programId: number;
@@ -50,6 +50,48 @@ export function parsePlayerUrl(address: string): PlayerUrl | null {
     url: url.origin + url.pathname,
     programUrl: `${url.origin}/${match[1]}`,
   };
+}
+
+const PROGRAM_PATH = /^\/[^/]+-p_(\d+)$/;
+
+/** The program a link leads to, when it leads to a program page or a player page. */
+function linkedProgramId(link: Element): number | null {
+  const url = URL.parse(link.getAttribute("href") ?? "", "https://plus.rtl.de");
+  if (url?.host !== "plus.rtl.de") return null;
+  const match = PROGRAM_PATH.exec(url.pathname);
+  return match ? Number(match[1]) : (parsePlayerUrl(url.href)?.programId ?? null);
+}
+
+/**
+ * Finds the images of programs on an RTL+ page: the element around each image's `picture`, with the
+ * program id. RTL+'s class names are generated, so a program's card or header is recognized by its
+ * content: the smallest element around a program's link that has a picture, as long as it links to
+ * no other program. Text links share one block, so the smallest such element around them holds many
+ * programs, and they have no image.
+ */
+export function filmImages(root: ParentNode): Map<Element, number> {
+  const programIds = new Map<Element, number>();
+  for (const link of root.querySelectorAll("a[href]")) {
+    const programId = linkedProgramId(link);
+    if (programId !== null) programIds.set(link, programId);
+  }
+  // Links in the same block share an entry, so a block of many text links is looked at only once.
+  const cards = new Map([...programIds].map(([link, programId]) => [closestWithPicture(link), programId]));
+
+  const images = new Map<Element, number>();
+  for (const [card, programId] of cards) {
+    const frame = card?.querySelector("picture")?.parentElement;
+    if (!card || !frame) continue;
+    const links = [card, ...card.querySelectorAll("a[href]")];
+    if (links.every((link) => (programIds.get(link) ?? programId) === programId)) images.set(frame, programId);
+  }
+  return images;
+}
+
+function closestWithPicture(link: Element): Element | null {
+  let element: Element | null = link;
+  while (element && !element.querySelector("picture")) element = element.parentElement;
+  return element;
 }
 
 const DURATION = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/;

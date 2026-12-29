@@ -58,14 +58,15 @@ const userInfoRoute = "**/oauth2/userinfo";
 
 /**
  * Stands in for the gateway: adds a real token to every API request and
- * answers the profile. Like the gateway, it leaves the extension's capture
- * route alone, which carries the extension key instead.
+ * answers the profile. Like the gateway, it leaves the extension's requests
+ * alone, its captures and its read of the saved films' shares, which carry the
+ * extension key instead.
  */
 export async function signIn(context: BrowserContext): Promise<void> {
   const token = await getAccessToken();
   await context.route(apiRoutes, (route) => {
     const request = route.request();
-    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/extension/films") {
+    if (["GET", "POST"].includes(request.method()) && new URL(request.url()).pathname === "/api/extension/films") {
       return route.continue();
     }
     return route.continue({

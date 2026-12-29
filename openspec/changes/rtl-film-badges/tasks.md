@@ -17,7 +17,7 @@
 
 ## 2. Badges on RTL+
 
-- [ ] 2.1 Badges on film images. Add `filmImages` to `extension/src/capture/rtl.ts`, test-first, with a unit
+- [x] 2.1 Badges on film images. Add `filmImages` to `extension/src/capture/rtl.ts`, test-first, with a unit
   test per shape in design.md's table, plus a text link block and a `/suche` link that give no image. Add
   the `badges.js` content script (build, manifest), the service worker's answer to its message, and the
   reconciling pass with its `MutationObserver`. Give the mock RTL+ start page its cards and controls and

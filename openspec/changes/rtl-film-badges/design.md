@@ -78,7 +78,7 @@ are stored under.
 
 ### The badge is an absolutely positioned child of the picture's parent
 
-A `<span role="img">` is appended after the picture with `position: absolute; top: 8px; left: 8px`,
+A `<span role="img">` is appended after the picture with `position: absolute; top: 8px; right: 8px`,
 styled inline from `all: initial`, so RTL+ styles do not reach it. In every shape, the nearest
 positioned ancestor is the card or header, so nothing about RTL+'s own elements is changed.
 `pointer-events: none` lets clicks through to the link.
@@ -88,8 +88,8 @@ The text is "62%" or "Saved". The accessible name is "Saved in Film Tracker, 62%
 radius and 14px/500 text, written as values as `toast.ts` does, because the extension has no theme CSS.
 The percentage is `Math.floor(known * 100 / words)`, as in the web app.
 
-On "Top 10" cards, the image starts below and right of the card's corner, so the badge sits in the
-card's corner, just above the image. In the large header it sits in the header's corner over the key art, not
+On "Top 10" cards, the image starts below the card's top edge, so the badge sits in the card's top
+right corner, over the image's upper edge. In the large header it sits in the header's corner over the key art, not
 on the title logo.
 
 *Alternative:* one overlay layer above the page. Rejected: it would have to track scrolling, carousels
@@ -288,7 +288,7 @@ lowercase, as in the CSV download.
   messages. If every badge is missing, the toolbar button tells why on a player page.
 - [RTL+'s scripts can read the badges in their page, and so which shown films are saved and their share]
   → Accepted: it is no secret worth hiding the badges for, and the key and the rest of the list stay out.
-- [Signed-in pages could show their own mark in the top left corner; only three snippets of them were
+- [Signed-in pages could show their own mark in the top right corner; only three snippets of them were
   seen] → The step's screenshots cover the mock only, so the owner checks the start page, a "continue
   watching" card and a program page after installing the release (task 2.1).
 - [A slow Learn Language delays the badges by up to its 2 s timeout] → They then say "Saved".

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   capturePayload,
+  filmImages,
   filmMetadata,
   parseDuration,
   parsePlayerUrl,
@@ -87,6 +88,71 @@ describe("parsePlayerUrl", () => {
     ["no address", "not a url"],
   ])("rejects %s", (_, url) => {
     expect(parsePlayerUrl(url)).toBeNull();
+  });
+});
+
+describe("filmImages", () => {
+  const programPath = "/der-wintergarten-p_123456";
+  const playerPath = `${programPath}/video/der-wintergarten-c_654321`;
+  const picture = '<picture><img alt=""></picture>';
+  const posterCard = (path: string) => `<article><a id="${path}" href="${path}">${picture}</a></article>`;
+
+  /** Each image found, as the id of the element that holds the picture with its program id. */
+  const imagesIn = (source: string) => [...filmImages(html(source))].map(([frame, id]) => [frame.id, id]);
+
+  it.each([
+    ["a poster card", `<article><a id="frame" href="${programPath}">${picture}</a></article>`],
+    ["a Top 10 card", `<article><a href="${programPath}"><span>1</span><div id="frame">${picture}</div></a></article>`],
+    [
+      "a wide card with a program link beside the image",
+      `<article><div id="frame">${picture}</div><div><a href="${programPath}">Der Wintergarten</a></div></article>`,
+    ],
+    [
+      "a wide card with a player link beside the image",
+      `<article><div id="frame">${picture}</div><div><a href="${playerPath}">Weiterschauen</a></div></article>`,
+    ],
+    [
+      "a large header with links among its buttons",
+      `<div><div><div id="frame">${picture}</div></div><div><a href="${playerPath}">Ansehen</a><a href="${programPath}">Details</a></div></div>`,
+    ],
+    ["a full address with a query", `<article><a id="frame" href="https://plus.rtl.de${programPath}?a=b">${picture}</a></article>`],
+  ])("finds the image of %s", (_, card) => {
+    // Another film on the page, so that only the card itself holds a single film.
+    const page = `<main>${card}${posterCard("/im-nebel-p_7")}</main>`;
+
+    expect(imagesIn(page)).toEqual([
+      ["frame", programId],
+      ["/im-nebel-p_7", 7],
+    ]);
+  });
+
+  it("finds every image of a film shown several times", () => {
+    const card = (id: string) => `<article><a id="${id}" href="${programPath}">${picture}</a></article>`;
+
+    expect(imagesIn(card("first") + card("second"))).toEqual([
+      ["first", programId],
+      ["second", programId],
+    ]);
+  });
+
+  it("finds no image for text links, which share a block", () => {
+    const links = `<div><a href="${programPath}">Der Wintergarten</a><a href="/nachtzug-p_8">Nachtzug</a></div>`;
+
+    expect(imagesIn(`<main>${posterCard("/im-nebel-p_7")}${links}</main>`)).toEqual([["/im-nebel-p_7", 7]]);
+  });
+
+  it("finds no image for a single text link on a page with another film's image", () => {
+    const link = `<div><a href="${programPath}">Der Wintergarten</a></div>`;
+
+    expect(imagesIn(`<main>${posterCard("/im-nebel-p_7")}${link}</main>`)).toEqual([["/im-nebel-p_7", 7]]);
+  });
+
+  it.each([
+    ["a page below the program page", `${programPath}/suche`],
+    ["another page", "/filme"],
+    ["another site", `https://other.example${programPath}`],
+  ])("finds no image for a link to %s", (_, path) => {
+    expect(imagesIn(posterCard(path))).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
 // The service worker: a click on the toolbar button captures the RTL+ film playing in the tab.
 // The collector reads it inside the page; this sends it to Film Tracker with the extension key,
-// so the key never reaches the page.
+// so the key never reaches the page. It also gets the saved films' shares for the badges.
+import { loadShares, SHARES_REQUEST } from "./badges/shares.ts";
 import type { Capture, Result } from "./capture/rtl.ts";
 import { parsePlayerUrl } from "./capture/rtl.ts";
 import { showToast, type ToastLink, type ToastState } from "./capture/toast.ts";
@@ -10,6 +11,12 @@ type Outcome = { message: string; state: ToastState; link?: ToastLink };
 
 chrome.action.onClicked.addListener((tab) => {
   if (tab.id !== undefined) void capture(tab.id, tab.url);
+});
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message !== SHARES_REQUEST) return;
+  void (async () => sendResponse(await loadShares()))();
+  return true; // The answer comes later.
 });
 
 async function capture(tabId: number, url: string | undefined): Promise<void> {

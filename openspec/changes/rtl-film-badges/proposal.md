@@ -14,7 +14,7 @@ to learn with words the owner knows.
 
 ## What Changes
 
-- On RTL+ pages, the extension puts a badge in the top left corner of the image of every film that is
+- On RTL+ pages, the extension puts a badge in the top right corner of the image of every film that is
   saved in Film Tracker. The badge shows the share of the film's words the owner knows, such as "62%",
   the same number the web app shows.
 - A saved film whose share is not available (Learn Language down or not set up, or a film without
