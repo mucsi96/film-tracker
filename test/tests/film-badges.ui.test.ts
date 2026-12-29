@@ -141,6 +141,23 @@ test.describe("with a valid key", () => {
     await expect(badge(poster(page, "Der Wintergarten"))).toBeVisible();
   });
 
+  test("puts a badge on a film captured since the page was loaded", async ({ page, extension }) => {
+    await saveWintergarten();
+    await page.goto(startPage);
+    // The badges are there, so the film's missing one is not just late.
+    await expect(badge(poster(page, "Der Wintergarten"))).toBeVisible();
+    const watched = card(row(page, "Weiterschauen"), "Das Gewächshaus");
+    await expect(badge(watched)).toHaveCount(0);
+
+    await watched.getByRole("link", { name: "Das Gewächshaus" }).click();
+    await expect(page.getByText("Wiedergabe läuft")).toBeVisible();
+    await extension.clickAction(page);
+    await expect(page.getByRole("status")).toContainText("Saved “Das Gewächshaus”");
+    await page.goBack();
+
+    await expect(badge(watched)).toBeVisible();
+  });
+
   test("opens the film on a click where the badge is", async ({ page }) => {
     await saveWintergarten();
     await page.goto(startPage);

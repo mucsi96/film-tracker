@@ -28,7 +28,7 @@
   RTL+", "Clicking the badge opens the film", "Extension not configured" and "Key rejected". Describe the
   badges in the README's extension section. The pull request asks the owner to check the signed-in start
   page, a "continue watching" card and a program page after installing the release.
-- [ ] 2.2 Badge after a capture: when a capture succeeds, the service worker messages the tab and
+- [x] 2.2 Badge after a capture: when a capture succeeds, the service worker messages the tab and
   `badges.js` requests the shares again. Verify with a UI test for "Back to the overview after a
   capture": open an unsaved film from the mock start page inside the app, capture it, go back, and see its
   badge.

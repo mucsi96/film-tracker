@@ -64,8 +64,9 @@ Film Tracker. It says "Saved" when that number is not available: Learn Language 
 not answer, or the film has no words.
 
 A film without a badge is not saved. If no film has one, the extension may have no valid key or cannot
-reach Film Tracker: RTL+ then shows no message, but capturing a film tells you why. Films captured, or
-words learned, since a page was loaded show up when you reload it.
+reach Film Tracker: RTL+ then shows no message, but capturing a film tells you why. A film you capture gets
+its badge at once in that tab. Films captured in another tab, or words learned, since a page was loaded
+show up when you reload it.
 
 ### Update
 

@@ -8,6 +8,9 @@ export type FilmShare = { programId: number; wordCount: number | null; knownWord
 /** The message a content script sends the service worker to get every saved film's share, or null. */
 export const SHARES_REQUEST = "film-shares";
 
+/** The message the service worker sends a tab after a capture there, so its badges ask for the shares again. */
+export const SHARES_CHANGED = "film-shares-changed";
+
 /**
  * Every saved film's share, for the service worker. Null when the extension is not configured or the
  * request fails: RTL+ then looks as without the extension.
