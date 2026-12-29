@@ -303,6 +303,23 @@ function playable(video: Video) {
   };
 }
 
+/** The page script that plays a film, for a player page and for the overview pages that open one inside the app. */
+const playScript = `
+    async function play(film) {
+      const playback = document.getElementById("playback");
+      playback.textContent = "Wiedergabe gestoppt";
+      if (!film.manifest) return;
+      await (await fetch(film.manifest)).text();
+      const segments = Array.from({ length: ${MEDIA_SEGMENTS} }, (_, index) => fetch(film.media + index + ".m4s"));
+      await Promise.all(segments.map(async (segment) => (await segment).arrayBuffer()));
+      playback.textContent = "Wiedergabe läuft";
+    }`;
+
+/** The film's JSON-LD, its heading and the player. */
+const playerContent = (video: Video) =>
+  `<script id="video" type="application/ld+json">${JSON.stringify(videoJsonLd(video))}</script>
+   <h1>${video.title}</h1><video></video><p id="playback">Wiedergabe gestoppt</p>`;
+
 /**
  * A player page. When the film starts, the player loads the stream's manifest, then its media
  * segments, and only then shows that it plays. Its links to other films open them inside the app,
@@ -311,16 +328,7 @@ function playable(video: Video) {
  */
 function playerPage(video: Video): string {
   const links = (video.links ?? []).map((programId) => current(videos.find((other) => other.programId === programId)!));
-  const player = `<script>
-    const playback = document.getElementById("playback");
-    async function play(film) {
-      playback.textContent = "Wiedergabe gestoppt";
-      if (!film.manifest) return;
-      await (await fetch(film.manifest)).text();
-      const segments = Array.from({ length: ${MEDIA_SEGMENTS} }, (_, index) => fetch(film.media + index + ".m4s"));
-      await Promise.all(segments.map(async (segment) => (await segment).arrayBuffer()));
-      playback.textContent = "Wiedergabe läuft";
-    }
+  const player = `<script>${playScript}
     for (const link of document.querySelectorAll("a[data-film]")) {
       link.addEventListener("click", (event) => {
         event.preventDefault();
@@ -339,9 +347,8 @@ function playerPage(video: Video): string {
     .join("");
   return page(
     video.title,
-    `<script type="application/ld+json">${JSON.stringify({ "@type": "WebPage", name: "RTL+" })}</script>
-     <script id="video" type="application/ld+json">${JSON.stringify(videoJsonLd(video))}</script>`,
-    `<h1>${video.title}</h1><video></video><p id="playback">Wiedergabe gestoppt</p><nav>${nav}</nav>${player}`,
+    `<script type="application/ld+json">${JSON.stringify({ "@type": "WebPage", name: "RTL+" })}</script>`,
+    `${playerContent(video)}<nav>${nav}</nav>${player}`,
   );
 }
 
@@ -363,9 +370,9 @@ const posterCard = (video: Video) =>
 const topCard = (video: Video, rank: number) =>
   `<article class="top" aria-label="${video.title}"><a href="${programPath(video)}" aria-label="${video.title}"><b>${rank}</b><div>${picture(video)}</div></a></article>`;
 
-/** A wide "continue watching" card: the link leads to the player and lies beside the picture. */
+/** A wide "continue watching" card: the link opens the player inside the app and lies beside the picture. */
 const wideCard = (video: Video) =>
-  `<article class="wide" aria-label="${video.title}"><div>${picture(video)}</div><div><a href="${playerPath(video)}">${video.title}</a></div></article>`;
+  `<article class="wide" aria-label="${video.title}"><div>${picture(video)}</div><div><a href="${playerPath(video)}" data-app-link>${video.title}</a></div></article>`;
 
 /** The large header: no article, a picture of the title over the key art, and the link among the buttons. */
 const largeHeader = (video: Video) =>
@@ -398,11 +405,14 @@ const overviewStyle = `<style>
   .header picture { width: 240px; height: 120px; }
 </style>`;
 
+/** The films on "continue watching" cards. */
+const WATCHED_FILMS = [100011, 100004];
+
 /** The pages with film cards, by path. The app moves between them without a reload. */
 function overviewPages(): Record<string, string> {
   return {
     "/": `<h1>Startseite</h1><a href="/filme" data-app-link>Alle Filme</a>
-      ${row("Weiterschauen", [100011, 100004].map(film).map(wideCard))}
+      ${row("Weiterschauen", WATCHED_FILMS.map(film).map(wideCard))}
       ${row("Neu im Programm", [100001, 100010, 100005].map(film).map(posterCard))}
       <button type="button" data-add>Mehr laden</button> <button type="button" data-change>Weiterblättern</button>
       ${row("Top 10", [100001, 100003].map(film).map((video, index) => topCard(video, index + 1)))}
@@ -417,14 +427,24 @@ function overviewPages(): Record<string, string> {
 /**
  * An overview page, such as the start page. "Mehr laden" adds a card to the posters, and
  * "Weiterblättern" turns the first poster into another film by changing the card's own elements, as
- * React does.
+ * React does. A "continue watching" card opens its film's player, which starts the film.
  */
 function overviewPage(path: string): string {
   const next = film(100010);
-  const script = `<script>
-    const pages = ${scriptJson(overviewPages())};
+  const watched = WATCHED_FILMS.map(film);
+  const pages = {
+    ...overviewPages(),
+    ...Object.fromEntries(watched.map((video) => [playerPath(video), playerContent(video)])),
+  };
+  const playables = Object.fromEntries(watched.map((video) => [playerPath(video), playable(video)]));
+  const script = `<script>${playScript}
+    const pages = ${scriptJson(pages)};
+    const playables = ${scriptJson(playables)};
     const main = document.querySelector("main");
-    const show = () => { main.innerHTML = pages[location.pathname]; };
+    const show = () => {
+      main.innerHTML = pages[location.pathname];
+      if (playables[location.pathname]) void play(playables[location.pathname]);
+    };
     addEventListener("popstate", show);
     main.addEventListener("click", ({ target }) => {
       const posters = main.querySelector('[aria-label="Neu im Programm"] .row');
@@ -446,7 +466,7 @@ function overviewPage(path: string): string {
       show();
     });
   </script>`;
-  return page("RTL+", overviewStyle, `<main>${overviewPages()[path]}</main>${script}`);
+  return page("RTL+", overviewStyle, `<main>${pages[path]}</main>${script}`);
 }
 
 /** JSON that can stand in a script element, whatever markup it holds. */

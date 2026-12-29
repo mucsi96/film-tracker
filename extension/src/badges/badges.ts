@@ -3,7 +3,7 @@
 // app that adds, reuses and drops cards all the time, so the badges are compared with the images on
 // the page after every change.
 import { filmImages } from "../capture/rtl.ts";
-import { SHARES_REQUEST, type FilmShare } from "./shares.ts";
+import { SHARES_CHANGED, SHARES_REQUEST, type FilmShare } from "./shares.ts";
 
 type Badge = { text: string; label: string };
 
@@ -16,26 +16,37 @@ const MARK = "data-film-tracker-badge";
  */
 const HYDRATION_MS = 1000;
 
-void start();
+const ready = hydrated();
+let badges = new Map<number, Badge>();
+let scheduled = false;
+const observer = new MutationObserver(() => {
+  if (scheduled) return;
+  scheduled = true;
+  requestAnimationFrame(() => {
+    scheduled = false;
+    showBadges(badges);
+  });
+});
 
-async function start(): Promise<void> {
+chrome.runtime.onMessage.addListener((message) => {
+  if (message === SHARES_CHANGED) void refresh();
+});
+void refresh();
+
+/**
+ * Gets the shares and shows them from then on. Without an answer the page stays as it is: untouched
+ * at first, and with its earlier badges after a capture.
+ */
+async function refresh(): Promise<void> {
   const [shares] = await Promise.all([
     chrome.runtime.sendMessage<string, FilmShare[] | null>(SHARES_REQUEST),
-    hydrated(),
+    ready,
   ]);
   if (!shares) return;
-  const badges = new Map(shares.map((share) => [share.programId, badgeOf(share)]));
-
+  badges = new Map(shares.map((share) => [share.programId, badgeOf(share)]));
   showBadges(badges);
-  let scheduled = false;
-  new MutationObserver(() => {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      showBadges(badges);
-    });
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+  // Observing the same element again changes nothing.
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
 }
 
 async function hydrated(): Promise<void> {

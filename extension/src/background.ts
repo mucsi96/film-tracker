@@ -1,7 +1,7 @@
 // The service worker: a click on the toolbar button captures the RTL+ film playing in the tab.
 // The collector reads it inside the page; this sends it to Film Tracker with the extension key,
 // so the key never reaches the page. It also gets the saved films' shares for the badges.
-import { loadShares, SHARES_REQUEST } from "./badges/shares.ts";
+import { loadShares, SHARES_CHANGED, SHARES_REQUEST } from "./badges/shares.ts";
 import type { Capture, Result } from "./capture/rtl.ts";
 import { parsePlayerUrl } from "./capture/rtl.ts";
 import { showToast, type ToastLink, type ToastState } from "./capture/toast.ts";
@@ -52,9 +52,20 @@ async function capture(tabId: number, url: string | undefined): Promise<void> {
       return;
     }
     await toast({ message: `Film Tracker: saving “${collected.value.title}”…`, state: "progress" });
-    await toast(await submit(settings, collected.value));
+    const outcome = await submit(settings, collected.value);
+    await toast(outcome);
+    if (outcome.state === "success") await refreshBadges(tabId);
   } catch (error) {
     await toast({ message: `Capture failed: ${error instanceof Error ? error.message : String(error)}`, state: "error" });
+  }
+}
+
+/** The film is saved by now, so a tab that cannot be told only keeps its badges until it is reloaded. */
+async function refreshBadges(tabId: number): Promise<void> {
+  try {
+    await chrome.tabs.sendMessage(tabId, SHARES_CHANGED);
+  } catch (error) {
+    console.warn("Could not refresh the badges in the tab", error);
   }
 }
 
