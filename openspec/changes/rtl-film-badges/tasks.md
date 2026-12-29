@@ -45,7 +45,7 @@
   `schema.rs` and `test/db.ts`. Remove the test "Wrong lemma, listed word form" and the README's paragraph on
   wordhoard. Verify that the capture tests pass on a new test pod, that its database has neither table, and that the
   server also starts on a database created by the version before.
-- [ ] 3.3 OpenAI key in the `p07` repository: `openai-api-key` in Film Tracker's `app_secrets` in `film_tracker.tf`, read
+- [x] 3.3 OpenAI key in the `p07` repository: `openai-api-key` in Film Tracker's `app_secrets` in `film_tracker.tf`, read
   from `film-tracker-openai-api-key` in the platform Key Vault like the TMDB key, in its own pull request there, applied
   with the owner's go-ahead. The owner creates the key at OpenAI and stores it first. This repository's pull request only
   ticks the box and links it. Verify that the app's Key Vault has the secret, without printing its value.
