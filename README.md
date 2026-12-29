@@ -57,7 +57,7 @@ German subtitles.
 
 ### See which films are saved
 
-On RTL+ pages, every film saved in Film Tracker has a green badge in the top left corner of its image:
+On RTL+ pages, every film saved in Film Tracker has a green badge in the top right corner of its image:
 on posters, on wide cards such as "continue watching", in the "Top 10" and on the large header of its
 own page. The badge shows how many of the film's words you know, such as "62%", the same number as in
 Film Tracker. It says "Saved" when that number is not available: Learn Language is not set up or does

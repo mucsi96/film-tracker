@@ -71,7 +71,7 @@ function showBadges(badges: Map<number, Badge>): void {
 }
 
 /**
- * A badge for the top left corner of the card or header around it, which RTL+ positions. It starts
+ * A badge for the top right corner of the card or header around it, which RTL+ positions. It starts
  * from `all: initial` to keep RTL+'s styles out, and lets clicks through to the link under it. The
  * colors are DESIGN.md's success badge.
  */
@@ -81,7 +81,7 @@ function badgeElement({ text, label }: Badge): HTMLElement {
   element.role = "img";
   element.ariaLabel = label;
   element.textContent = text;
-  element.style.cssText = `all: initial; position: absolute; top: 8px; left: 8px; pointer-events: none;
+  element.style.cssText = `all: initial; position: absolute; top: 8px; right: 8px; pointer-events: none;
     padding: 4px 8px; border-radius: 8px; background: hsl(145, 78%, 68%); color: hsl(145, 100%, 14%);
     font: 500 14px/20px system-ui, sans-serif; white-space: nowrap;`;
   return element;

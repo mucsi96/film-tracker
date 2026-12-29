@@ -9,7 +9,7 @@ words the owner knows, through a badge on each saved film's image.
 
 ### Requirement: Saved films carry a badge on RTL+
 
-On RTL+ pages, the extension SHALL show a badge in the top left corner of the image of each film saved
+On RTL+ pages, the extension SHALL show a badge in the top right corner of the image of each film saved
 in Film Tracker, wherever the page shows that film with an image and a link to its program or player
 page. A program that is not saved SHALL get no badge. A film shown several times SHALL get a badge each
 time.
