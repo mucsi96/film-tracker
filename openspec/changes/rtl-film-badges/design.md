@@ -27,22 +27,24 @@ Program links are `/<slug>-p_<programId>`, player links `/<slug>-p_<programId>/v
 A prototype script put a badge on all of these on the live site. All badges had the right film, also
 after moving to another page inside RTL+ and back.
 
-For the words to learn:
+For the words:
 
-- `film_lemmas` holds each film's lemmas with their occurrences, so totals across films need no new capture.
-- Some stored lemmas are wrong, because spaCy leaves many spoken forms as they are ("hast", "bist", "komm").
-  In a check of 50 everyday sentences with the project's NLP code, 27 of 170 counted words had a lemma that
-  is not on the word list, and a few more had a listed but wrong one ("komm", "nimm", "tut"). Such forms are frequent and never
-  match a known word, so an uncorrected top 50 would mostly show words the owner knows.
-- `word_forms` holds the list's word forms, but not which lemma each belongs to.
+- `film_lemmas` holds each film's lemmas with their occurrences, and `film_sentences` its sentences.
+- Many stored lemmas are wrong. spaCy's German models are trained on news, which has few second persons and
+  commands, so their lemmatizer leaves "hast", "bist" and "nimm" as they are. Such forms are frequent and
+  never match a known word.
+- The part of speech from the same model is mostly right: "hast" and "nimm" are tagged as verbs.
+- The word list gives each lemma's part of speech, rank and forms. The server stores only bare lemmas and forms.
 
+## Goals / Non-Goals
 ## Goals / Non-Goals
 
 **Goals:**
 
 - One rule that finds a film's image in every shape, without RTL+ class names.
 - The number on the badge comes from the same query as the web app's.
-- The words to learn are real dictionary words the owner does not know, also for films captured before.
+- Known share, badges, unknown words and words to learn all count the same dictionary words, also for films
+  captured before.
 
 **Non-Goals:**
 
@@ -51,8 +53,7 @@ For the words to learn:
   rejected key.
 - Live updates in other open tabs, or when known words change. A reload picks them up.
 - Caching the shares in the extension.
-- Correcting the lemmas a capture stores, the known share or the unknown words download. They keep using the
-  stored lemmas.
+- Training or replacing the language model.
 - Translations, articles, example sentences, or adding a word to Learn Language from the page.
 - Filters, paging or a CSV download of the words to learn.
 
@@ -160,6 +161,62 @@ casts to the extension key for three numbers.
 method `GET`. The API still checks the extension key itself. This ships before the extension release that
 uses it. Without the entry, the gateway answers the extension 401, and no badges are shown.
 
+### The model tags the word, the word list gives its dictionary form
+
+The NLP service returns, for each counted word, the model's lemma, the written form, the part of speech (`AUX` as
+`VERB`) and the separated particle, if any. The service no longer joins the particle itself. A pure function in
+`frequency_list.rs` picks the dictionary form from the list's entries, in this order:
+
+1. The model's lemma, if it differs from the written form and the list has it with that part of speech, unless
+   the best candidate of step 2 ranks more than 10 times higher ("weißen" at 1,395 against "wissen" at 40).
+2. The best ranked lemma of that part of speech that has the written form, or is written like it.
+3. The model's lemma, if the list has it with any part of speech.
+4. The best ranked lemma of any part of speech that has the written form.
+5. Otherwise the word is not counted.
+
+With a particle, particle and result are joined ("aus" + "sehen"). If the list lacks the joined verb, the result
+alone counts.
+
+Measured on 65 short film-style sentences with 103 hand-checked words. They were written for this plan and lean
+towards commands and second persons, so real films should do better on every row:
+
+| Option | Correct | Memory |
+| --- | --- | --- |
+| Today (`de_core_news_md`, model's lemma) | 61 | about 570 MB |
+| `de_core_news_lg`, model's lemma | 60 | about 1.1 GB |
+| `de_dep_news_trf`, model's lemma | 60 | about 2.5 GB |
+| **`de_core_news_md` with the rule above** | **90** | about 570 MB |
+| `de_core_news_lg`, part of speech and list | 84 | about 1.1 GB |
+| `de_dep_news_trf`, part of speech and list | 95 | about 2.5 GB |
+
+The last two rows used an earlier variant of the rule that scored 89 with `md`.
+
+*Alternative:* a larger model. Rejected: no model fixes the lemmas alone, and the transformer adds 5 words for
+over four times the memory and almost 20 times the parsing time.
+
+*Alternative:* correct by the word list alone, without the part of speech. Rejected: it scored 87 and turns nouns
+into verbs ("Heirat" into "heiraten").
+
+*Alternative:* correct when reading. Rejected: the part of speech is known only when the sentence is parsed.
+
+### One table for the word list
+
+`word_list (form, pos, lemma, rank)`, with the first three as primary key, holds about 149,000 rows: every form
+with each lemma it belongs to, and each lemma as a form of itself. The migration only adds the table, and the API
+fills it at startup when it is empty, as it does today. A capture reads the rows for its distinct forms and lemmas
+in one query. The old tables stay until the recount is done, so the previous version keeps working during the
+rollout, and are then dropped.
+
+### Recount of saved films: a one-off operation, no committed code
+
+As with the first backfill, the agent runs a throwaway program with the owner's go-ahead, through port forwards to
+PostgreSQL and the NLP service. It is built against the server crate, so it uses the same function as a capture.
+For each film it sends the stored sentences to the NLP service and replaces the film's `film_lemmas` in one
+transaction. It first runs without writing and reports each film's word count and known share before and after.
+A rerun gives the same result.
+
+*Alternative:* recount at startup. Rejected, as the owner did for the first backfill.
+
 ### Words to learn: one query over the stored lemmas
 
 `GET /api/recommended-words` (behind `ReadFilms`) answers at most 50 rows, in order:
@@ -168,11 +225,9 @@ uses it. Without the entry, the gateway answers the extension 401, and no badges
 [{ "lemma": "befehl", "occurrences": 7 }]
 ```
 
-Each stored lemma is resolved to its dictionary form through `word_forms`, else kept if it is in
-`word_frequencies`, else dropped. A row is dropped as known when its stored or its resolved lemma is known.
-The rest is grouped by the resolved lemma, ordered by the summed occurrences, then the number of films, then
-alphabetically with the `und-x-icu` collation, and cut at 50. The number of films only breaks ties and is not
-returned.
+It groups `film_lemmas` by lemma without the known ones, orders by the summed occurrences, then the number of
+films, then alphabetically with the `und-x-icu` collation, and stops at 50. The number of films only breaks ties
+and is not returned.
 
 The settings check and the Learn Language call are those of the unknown words download: 409 without a source
 group, 503 when Learn Language fails. They move from `unknown_words` into a helper both handlers use. No
@@ -183,26 +238,6 @@ asked for occurrences across all films.
 
 *Alternative:* store totals. Rejected: the sum over one owner's films is cheap, and totals would have to
 follow every capture.
-
-### The word list says which lemma a form belongs to
-
-`word_forms` gets a `lemma` column, computed when the list is parsed: the best ranked lemma that lists the
-form. If the form is itself a lemma on the list, it stays its own lemma unless the other one ranks at least 10
-times higher. The ranks are used only while parsing and are not stored.
-
-The factor was chosen on the pinned list, where it changes 582 of 66,820 lemmas:
-
-| Factor | Effect |
-| --- | --- |
-| 1 (always the best rank) | Folds 2,525, among them real words: "arbeit", "spiel", "junge", "frage" |
-| 10 | Folds "komm", "nimm", "tut", "hatte", "köpfe"; keeps those real words |
-| 20 | Folds 318, but leaves "köpfe", "brauch" and "passiert" as words of their own |
-
-The migration empties `word_forms` and adds the column as `NOT NULL`. The API already stores the forms at
-startup when the table is empty, so no other loading code is needed.
-
-*Alternative:* correct the lemmas at capture. Rejected here: it changes the known share and needs every film
-backfilled, while resolving on read fixes films already captured.
 
 ### A page of its own, linked from the film list
 
@@ -233,17 +268,18 @@ lowercase, as in the CSV download.
   seen] → The step's screenshots cover the mock only, so the owner checks the start page, a "continue
   watching" card and a program page after installing the release (task 2.1).
 - [A slow Learn Language delays the badges by up to its 2 s timeout] → They then say "Saved".
-- [Some real words are folded into a more frequent one: "gefallen" counts as "fallen", "heirat" as
-  "heiraten"] → Accepted: they are missing from the list only when the other word is known.
-- [Separable verbs rejoined from a wrong form ("losmüssen") are not recommended] → Accepted: a missing
-  occurrence is better than a word that does not exist.
+- [Some words stay wrong: a command the model takes for a noun ("Halt die Klappe!" counts "halt"), and "gefallen",
+  which the list knows as a verb only as a form of "fallen"] → Accepted: far fewer than today. The unknown words
+  download shows them.
+- ["% known" of saved films changes at the recount] → Intended. The dry run shows each change first.
+- [The server and the NLP service change together, and a capture between the two deployments can fail] → Nothing is
+  saved then, and capturing the film again works.
 - [Basic words such as "ich" lead the list while Learn Language does not know them] → That is correct by the
   definition of known. Marking them known in Learn Language removes them.
 - [One film that repeats a word can push it up] → Accepted, as the ranking is by occurrences. It evens out
   with more films.
-- [While the release with the migration starts, the old version sees no word forms, and a capture in that
-  moment misses some words. If GitHub is down, the new version does not start until the list downloads] →
-  Deploy when not capturing. Capturing the film again repairs it.
+- [If GitHub is down, the new version does not start until the word list downloads] → The previous version keeps
+  running.
 
 ## Migration Plan
 
@@ -251,9 +287,10 @@ lowercase, as in the CSV download.
 2. Add and apply the gateway exemption in `p07` (task 1.2).
 3. Release the extension (group 2). The owner updates it as usual and reloads open RTL+ tabs. Chrome asks
    for no new permission.
+4. Deploy the dictionary forms (task 3.1), then recount the saved films (task 3.2), then drop the old word list
+   tables (task 3.3). This does not depend on steps 1 to 3.
+5. Deploy the words to learn (group 4) after the recount.
 
-4. Deploy the words to learn (group 3), independent of steps 1 to 3. The API downloads the word list once more
-   on that start.
-
-Rollback: install the previous extension release. The read and the gateway entry can stay. The previous server
-version works with the added column once the forms are stored.
+Rollback: install the previous extension release. The read and the gateway entry can stay. Until task 3.3 the
+previous server version works with the added table, together with the previous NLP service. The recounted lemmas can
+stay.

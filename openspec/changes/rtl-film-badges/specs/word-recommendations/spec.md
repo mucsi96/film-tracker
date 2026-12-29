@@ -41,44 +41,6 @@ number SHALL be ordered by how many films contain them, most first, then alphabe
 - **WHEN** the recommended words are requested
 - **THEN** the 50 others are recommended
 
-### Requirement: Inflected forms count as their dictionary form
-
-Stored lemmas that are really inflected forms SHALL be counted as the dictionary form the German frequency
-list gives for them, and SHALL be known when that dictionary form is known. A lemma that is itself on the
-list SHALL be treated as an inflected form only when the list ranks the other word at least 10 times
-higher. A stored lemma that leads to no word on the list SHALL NOT be recommended.
-
-#### Scenario: Form of a known word
-
-- **GIVEN** a film with the lemma "hast" 40 times, and Learn Language knows "haben"
-- **WHEN** the recommended words are requested
-- **THEN** neither "hast" nor "haben" is recommended
-
-#### Scenario: Forms are added up
-
-- **GIVEN** a film with the lemmas "verschwinden" 3 times and "verschwinde" twice, neither known
-- **WHEN** the recommended words are requested
-- **THEN** "verschwinden" is recommended with 5 occurrences, and "verschwinde" is not
-
-#### Scenario: Listed, but far rarer than the word it is a form of
-
-- **GIVEN** a film with the lemma "komm" 30 times, and Learn Language knows "kommen"
-- **WHEN** the recommended words are requested
-- **THEN** "komm" is not recommended
-
-#### Scenario: Word of its own that is also a form
-
-- **GIVEN** a film with the lemma "spiel", which the list also has as a form of "spielen" at a similar rank
-- **AND** Learn Language knows "spielen" but not "spiel"
-- **WHEN** the recommended words are requested
-- **THEN** "spiel" is recommended
-
-#### Scenario: Lemma that is no word
-
-- **GIVEN** a film with the lemma "losmüssen", which is neither a lemma nor a word form on the list
-- **WHEN** the recommended words are requested
-- **THEN** "losmüssen" is not recommended
-
 ### Requirement: Recommendations need known words
 
 Words SHALL be recommended only against the known words of Learn Language. While no source group is chosen

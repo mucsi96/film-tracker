@@ -8,6 +8,10 @@ their German the owner knows. Finding out means switching to the web app and sea
 The owner also cannot tell which words to learn next. Each film's unknown words can be downloaded, but
 nothing shows which of them come up most across all films, and so would help most with watching them.
 
+Both numbers also rest on wrong words. Many spoken forms are stored as they are written ("hast", "bist",
+"nimm") and never match a word the owner knows. That makes "% known" too low, and would fill a list of words
+to learn with words the owner knows.
+
 ## What Changes
 
 - On RTL+ pages, the extension puts a badge in the top left corner of the image of every film that is
@@ -24,8 +28,10 @@ nothing shows which of them come up most across all films, and so would help mos
   word count, and nothing else. It accepts the extension key.
 - The web app gets a "Words to learn" page, linked from the film list. It shows the 50 words the owner does
   not know that occur most often across all captured films, each with its number of occurrences.
-- For these recommendations, wrongly stored lemmas count as their dictionary form ("hast" as "haben"), so
-  words the owner knows do not fill the list. Films do not have to be captured again.
+- Captures store the dictionary form of spoken forms: "hast" counts as "haben". The part of speech the
+  language model already finds decides between words written alike, such as "Spiel" and "spiel".
+- Saved films are counted again once from their stored sentences, so nothing has to be captured again. "%
+  known", the badges, the unknown words download and the words to learn all use the corrected words.
 
 ## Capabilities
 
@@ -40,13 +46,19 @@ nothing shows which of them come up most across all films, and so would help mos
 
 - `film-catalog`: extension keys still grant no access to the film list or posters, but the requirement
   names the one exception: each saved film's program id and word counts.
+- `film-words`: spoken forms count as their dictionary form, also in films captured earlier.
 
 ## Impact
 
 - **Server**: `GET /api/extension/films`, on the path captures are posted to, behind the extension key.
   No migration: `films.rtl_program_id` and the word counts exist already.
-- **Server, words to learn**: `GET /api/recommended-words`, behind the sign-in. One migration empties
-  `word_forms` and adds each form's lemma. The API downloads the pinned word list again on its next start.
+- **NLP service**: each word it returns also carries its part of speech and separated particle. The model stays
+  `de_core_news_md`, so memory and speed do not change.
+- **Server, dictionary forms**: a new `word_list` table replaces `word_frequencies` and `word_forms`. The API
+  downloads the pinned word list once more on the first start.
+- **Production data**: a one-off recount rewrites `film_lemmas` for the saved films, with the owner's go-ahead.
+  The "% known" of saved films changes.
+- **Server, words to learn**: `GET /api/recommended-words`, behind the sign-in. No migration.
 - **Web app**: a new page at `/words-to-learn` and a link to it on the film list.
 - **Extension**: a second content script on `https://plus.rtl.de/*`, and a message to the service
   worker, which keeps the key. No new permission, so Chrome does not ask the owner to accept anything.
