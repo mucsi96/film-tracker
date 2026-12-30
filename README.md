@@ -86,6 +86,9 @@ are sent, with the instruction not to store them: not the film's title or addres
 A film costs about $0.20 to $0.35. If OpenAI fails or takes longer than 20 seconds, the capture fails,
 nothing is saved, and you can capture the film again.
 
+The articles "der" and "ein", in all their forms, are left out of a film's words: they are neither listed
+nor counted in its known share, also where they are a pronoun ("Das ist gut") or the number one.
+
 The tests in CI use a mock of OpenAI. One Rust test asks the real model for the words of the example
 sentences in the specs. Run it before changing the prompt (`server/src/lemma-prompt.txt`) or the model.
 It needs an OpenAI API key and costs a few cents:

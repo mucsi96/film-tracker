@@ -62,6 +62,18 @@ describe("recommended words", () => {
     expect(await (await getRecommendedWords()).json()).toEqual(frequent.map((lemma) => ({ lemma, occurrences: 2 })));
   });
 
+  test("Articles do not take a place", async () => {
+    const others = Array.from({ length: 50 }, (_, i) => `wort${String(i).padStart(2, "0")}`);
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      lemmas: { der: 300, ein: 120, ...Object.fromEntries(others.map((lemma) => [lemma, 2])) },
+    });
+
+    expect(await (await getRecommendedWords()).json()).toEqual(others.map((lemma) => ({ lemma, occurrences: 2 })));
+  });
+
   test("Learn Language cannot be reached", async () => {
     await makeLearnLanguageFail();
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });

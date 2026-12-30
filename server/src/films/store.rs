@@ -20,6 +20,11 @@ use crate::schema::film_tracker::{
 };
 use crate::tmdb;
 
+/// The lemmas of the German articles, which every film has and nobody needs to
+/// learn. They stay stored, but every read of a film's words leaves them out,
+/// also where they are a pronoun or a number: both have the same lemma.
+const ARTICLES: &[&str] = &["der", "ein"];
+
 /// A film list entry: metadata only, with genre and actor names in display order.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,7 +35,8 @@ pub struct Film {
     poster_url: Option<String>,
     /// The film's RTL+ detail page, derived from the player page it was captured from.
     rtl_url: String,
-    /// The number of distinct stored lemmas; `None` for a film without any.
+    /// The number of distinct stored lemmas without `ARTICLES`; `None` for a
+    /// film without any.
     word_count: Option<i32>,
     /// How many of them Learn Language knows; `None` for a film without
     /// lemmas, when no source group is chosen or when Learn Language failed.
@@ -241,7 +247,7 @@ CROSS JOIN LATERAL (
     SELECT count(*)::int AS word_count,
            CASE WHEN $5::text[] IS NULL THEN NULL
                 ELSE (count(*) FILTER (WHERE fl.lemma = ANY($5)))::int END AS known_word_count
-    FROM film_lemmas fl WHERE fl.film_id = f.id) w
+    FROM film_lemmas fl WHERE fl.film_id = f.id AND fl.lemma <> ALL($6)) w
 WHERE ($1::text IS NULL
        OR f.title ILIKE $1
        OR f.description ILIKE $1
@@ -268,6 +274,7 @@ pub async fn list(
         .bind::<Nullable<Integer>, _>(filter.from)
         .bind::<Nullable<Integer>, _>(filter.to)
         .bind::<Nullable<Array<Text>>, _>(known_lemmas)
+        .bind::<Array<Text>, _>(ARTICLES)
         .load(conn)
         .await?;
     Ok(rows.into_iter().map(Film::from).collect())
@@ -462,8 +469,8 @@ pub async fn title(
         .optional()
 }
 
-/// A film's counted lemmas that are not among `known_lemmas`, with their
-/// occurrences, sorted alphabetically.
+/// A film's counted lemmas that are neither among `known_lemmas` nor
+/// `ARTICLES`, with their occurrences, sorted alphabetically.
 pub async fn unknown_words(
     conn: &mut AsyncPgConnection,
     film_id: uuid::Uuid,
@@ -472,6 +479,7 @@ pub async fn unknown_words(
     film_lemmas::table
         .filter(film_lemmas::film_id.eq(film_id))
         .filter(film_lemmas::lemma.ne_all(known_lemmas))
+        .filter(film_lemmas::lemma.ne_all(ARTICLES))
         .select((film_lemmas::lemma, film_lemmas::occurrences))
         .order(alphabetically())
         .load(conn)
@@ -488,7 +496,8 @@ pub struct RecommendedWord {
 /// How many words are recommended at most.
 const RECOMMENDED_WORDS: i64 = 50;
 
-/// The lemmas not among `known_lemmas` that occur most often across all films.
+/// The lemmas neither among `known_lemmas` nor `ARTICLES` that occur most often
+/// across all films.
 /// Ties go to the lemma in more films, then alphabetically.
 pub async fn recommended_words(
     conn: &mut AsyncPgConnection,
@@ -498,6 +507,7 @@ pub async fn recommended_words(
     let occurrences = sum(film_lemmas::occurrences).assume_not_null();
     film_lemmas::table
         .filter(film_lemmas::lemma.ne_all(known_lemmas))
+        .filter(film_lemmas::lemma.ne_all(ARTICLES))
         .group_by(film_lemmas::lemma)
         .select((film_lemmas::lemma, occurrences))
         .order((occurrences.desc(), count_star().desc(), alphabetically()))
