@@ -208,7 +208,7 @@ assistive technology its value.
 The film list response SHALL give each film its RTL+ detail page URL, its number of distinct stored lemmas, and how
 many of them are known. The known count SHALL be empty when Learn Language cannot be reached or no
 source group is chosen in Settings. Both counts SHALL be empty for a film without lemmas. Learn
-Language failing SHALL NOT fail the list.
+Language failing SHALL NOT fail the list. The articles that `film-words` leaves out SHALL be in neither count.
 
 #### Scenario: Counts in the list response
 

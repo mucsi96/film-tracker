@@ -12,7 +12,8 @@ across all captured films, so each word learned helps with as much film dialogue
 The API SHALL recommend the 50 words the owner does not know that occur most often in the captured films,
 each with its number of occurrences summed over all films, most frequent first. Words with the same
 number SHALL be ordered by how many films contain them, most first, then alphabetically. With fewer than
-50 unknown words, all of them SHALL be recommended.
+50 unknown words, all of them SHALL be recommended. The articles that `film-words` leaves out SHALL NOT be
+recommended or take one of the 50 places.
 
 #### Scenario: Occurrences are summed over the films
 
@@ -40,6 +41,12 @@ number SHALL be ordered by how many films contain them, most first, then alphabe
 - **GIVEN** the films have 51 unknown words, one of which occurs less often than all others
 - **WHEN** the recommended words are requested
 - **THEN** the 50 others are recommended
+
+#### Scenario: Articles do not take a place
+
+- **GIVEN** a film with "der" 300 times, "ein" 120 times and 50 other unknown words twice each
+- **WHEN** the recommended words are requested
+- **THEN** the 50 other words are recommended
 
 ### Requirement: Recommendations need known words
 

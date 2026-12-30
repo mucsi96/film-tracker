@@ -125,7 +125,8 @@ the extension, with no badges and no message.
 The API SHALL give a caller with an extension key, for every saved film, its RTL+ program id, its number
 of distinct stored lemmas and how many of them are known, and no other data. The counts SHALL be empty
 in the same cases as in the film list, and Learn Language failing SHALL NOT fail the request. A request
-without a valid extension key SHALL be rejected as unauthorized.
+without a valid extension key SHALL be rejected as unauthorized. The articles that `film-words` leaves out
+SHALL be in neither count.
 
 #### Scenario: Counts for a saved film
 
