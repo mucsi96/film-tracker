@@ -13,6 +13,7 @@ import {
 import { createFilm, createGenre, deletePosterFiles, setLearnLanguageSettings } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { makeLearnLanguageFail, setKnownLemmas } from "../learn-language.ts";
+import { openaiRequests } from "../openai.ts";
 import { rtlImage } from "../rtl.ts";
 
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
@@ -447,6 +448,23 @@ test.describe("Film details offer the unknown words for download", () => {
     await expect(details).toBeVisible();
   });
 
+  test("Articles are not in the downloaded unknown words", async ({ page }) => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      lemmas: { der: 300, ein: 120, kein: 9, schwert: 2 },
+    });
+
+    await page.goto("/");
+    const details = await openFilmDetails(page, "Dune");
+    const [download] = await Promise.all([page.waitForEvent("download"), downloadLink(details).click()]);
+
+    const content = await download.createReadStream().then((stream) => stream.toArray());
+    expect(Buffer.concat(content).toString("utf-8")).toBe("lemma,occurrences\nkein,9\nschwert,2\n");
+  });
+
   test("Learn Language not set up", async ({ page }) => {
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { zeit: 3 } });
 
@@ -521,6 +539,52 @@ test.describe("known words", () => {
 
     await expect.poll(() => knownWordsOf(page, "Dune")).toBe("No words. Capture the film again to list its words.");
     await expect(page.getByRole("meter", { name: "Known words" })).toHaveCount(0);
+  });
+
+  for (const { name, known } of [
+    { name: "Known articles do not raise the known share", known: ["der", "ein", "gehen"] },
+    { name: "Unknown articles do not lower the known share", known: ["gehen"] },
+  ]) {
+    test(name, async ({ page }) => {
+      await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+      await setKnownLemmas(known);
+      await createFilm({
+        title: "Dune",
+        year: 2021,
+        genres: ["Science Fiction"],
+        lemmas: { der: 300, ein: 120, gehen: 20, schwert: 2 },
+      });
+
+      await page.goto("/");
+
+      await expect.poll(() => knownWordsOf(page, "Dune")).toBe("50% known\n1 of 2 words");
+    });
+  }
+
+  test("Film stored with articles", async ({ page }) => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["gehen"]);
+    // Stored with its articles, as a capture before they were left out did.
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      lemmas: { der: 300, gehen: 20, schwert: 2 },
+    });
+
+    await page.goto("/");
+
+    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("50% known\n1 of 2 words");
+    expect(await openaiRequests()).toEqual([]);
+  });
+
+  test("Only articles", async ({ page }) => {
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { der: 3, ein: 1 } });
+
+    await page.goto("/");
+
+    await expect.poll(() => knownWordsOf(page, "Dune")).toBe("No words. Capture the film again to list its words.");
   });
 
   test("Learn Language not set up", async ({ page }) => {
@@ -734,6 +798,30 @@ test.describe("sort", () => {
       await chooseSort(page, "Least known");
 
       await expect.poll(() => listedTitles(page)).toEqual(["Dune", "16 Blocks", "Heidi"]);
+    });
+
+    test("Sorting by known share ignores articles", async ({ page }) => {
+      await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+      await setKnownLemmas(["der", "ein", "gehen", "abend", "befehl"]);
+      await createFilm({
+        title: "Heidi",
+        year: 2015,
+        genres: ["Familie"],
+        lemmas: { abend: 1, befehl: 1, zeit: 1 },
+      });
+      await createFilm({
+        title: "Dune",
+        year: 2021,
+        genres: ["Science Fiction"],
+        lemmas: { der: 300, ein: 120, gehen: 20, schwert: 2 },
+      });
+
+      await page.goto("/");
+      await chooseSort(page, "Most known");
+
+      await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "Dune"]);
+      await expect(filmCard(page, "Heidi")).toContainText("66% known");
+      await expect(filmCard(page, "Dune")).toContainText("50% known");
     });
 
     test("Known sorts need Learn Language", async ({ page }) => {

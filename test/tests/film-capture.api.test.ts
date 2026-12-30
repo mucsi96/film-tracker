@@ -126,6 +126,12 @@ describe("capture lemmas", () => {
     );
   });
 
+  test("Newly captured film", async () => {
+    await setSentenceWords({ "Nimm das Schwert!": ["nehmen", "der", "schwert"] });
+
+    expect(await captureWords("Nimm das Schwert!")).toBe("lemma,occurrences\nnehmen,1\nschwert,1\n");
+  });
+
   test("Repeated words count every time", async () => {
     await setSentenceWords({ "Wir gehen.": ["wir", "gehen"] });
 

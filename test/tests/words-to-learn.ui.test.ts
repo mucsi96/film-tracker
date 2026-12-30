@@ -45,6 +45,25 @@ test.describe("with a source group chosen", () => {
       .toEqual([{ Position: "1", Word: "schwert", Occurrences: "5" }]);
   });
 
+  test("Articles are not among the words to learn", async ({ page }) => {
+    await createFilm({
+      title: "Dune",
+      year: 2021,
+      genres: ["Science Fiction"],
+      lemmas: { der: 300, ein: 120, kein: 9, dieser: 7, mein: 5 },
+    });
+
+    await page.goto("/words-to-learn");
+
+    await expect
+      .poll(() => tableData(wordsTable(page)))
+      .toEqual([
+        { Position: "1", Word: "kein", Occurrences: "9" },
+        { Position: "2", Word: "dieser", Occurrences: "7" },
+        { Position: "3", Word: "mein", Occurrences: "5" },
+      ]);
+  });
+
   test("Learn Language does not answer", async ({ page }) => {
     await makeLearnLanguageFail();
     await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], lemmas: { befehl: 7 } });

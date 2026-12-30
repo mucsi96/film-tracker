@@ -83,6 +83,16 @@ test.describe("with a valid key", () => {
     await expect(shown).toHaveAccessibleName("Saved in Film Tracker, 62% of words known");
   });
 
+  test("Badge on RTL+ ignores articles", async ({ page }) => {
+    await saveWintergarten({ der: 300, ein: 120, gehen: 20, schwert: 2 });
+    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+    await setKnownLemmas(["der", "ein", "gehen"]);
+
+    await page.goto(startPage);
+
+    await expect(badge(poster(page, "Der Wintergarten"))).toHaveText("50%");
+  });
+
   test("says Saved when Learn Language does not answer", async ({ page }) => {
     await saveWintergarten(eightLemmas);
     await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
