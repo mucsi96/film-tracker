@@ -1,4 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
 import { fetchApi } from "@/lib/api"
 import type { FilmFilters } from "./filters"
 
@@ -25,6 +30,8 @@ export type Film = {
    * without a chosen source group, or when Learn Language could not be asked.
    */
   knownWordCount: number | null
+  /** When the film was marked as watched, in ISO 8601; `null` when it is not watched. */
+  watchedAt: string | null
 }
 
 export function useFilms(filters: FilmFilters) {
@@ -33,6 +40,21 @@ export function useFilms(filters: FilmFilters) {
     queryFn: () => fetchApi<Film[]>(`/api/films?${toSearchParams(filters)}`),
     // Keeps the current list on screen while the next search loads.
     placeholderData: keepPreviousData,
+  })
+}
+
+/**
+ * Marks a film as watched or not watched. Stays pending until the films have
+ * loaded again, so the change shows once it is saved.
+ */
+export function useSetWatched() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ filmId, watched }: { filmId: string; watched: boolean }) =>
+      fetchApi<void>(`/api/films/${filmId}/watched`, {
+        method: watched ? "PUT" : "DELETE",
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["films"] }),
   })
 }
 

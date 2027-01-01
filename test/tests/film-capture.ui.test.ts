@@ -72,6 +72,7 @@ test.describe("capturing from the extension", () => {
       ]);
     const details = await openFilmDetails(page, "Der Wintergarten");
     expect(await groupText(details, "Cast")).toBe(wintergartenCast);
+    await expect(details.getByRole("button", { name: "Mark as watched" })).toBeVisible();
     await expect(details.getByText("Der Wintergarten: eine ausgedachte Geschichte für die Tests.")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(details).toBeHidden();

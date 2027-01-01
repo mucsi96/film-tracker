@@ -66,6 +66,7 @@ pub mod film_tracker {
             tmdb_id -> Nullable<Int4>,
             captured_at -> Timestamptz,
             cast_lookup -> Text,
+            watched_at -> Nullable<Timestamptz>,
         }
     }
 

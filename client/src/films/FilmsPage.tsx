@@ -38,7 +38,7 @@ import {
   useLearnLanguageStatus,
   type LearnLanguageStatus,
 } from "@/settings/api"
-import { useFilms, useGenres, type Film } from "./api"
+import { useFilms, useGenres, useSetWatched, type Film } from "./api"
 import {
   clearFilters,
   closeFilm,
@@ -447,6 +447,7 @@ function FilmDetailsContent({
         <div className="flex flex-col gap-1">
           <FilmFacts film={film} />
         </div>
+        <Watched key={film.id} film={film} />
         <a
           href={film.rtlUrl}
           target="_blank"
@@ -475,6 +476,51 @@ function FilmDetailsContent({
           <p className="text-foreground">{film.description}</p>
         )}
       </div>
+    </div>
+  )
+}
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
+
+/**
+ * Marks the film as watched, or shows when it was and undoes it. It is one
+ * button that changes its label and can be focused while it saves, so the
+ * keyboard focus stays on it.
+ */
+function Watched({ film }: { film: Film }) {
+  const setWatched = useSetWatched()
+  const watched = film.watchedAt !== null
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="outline"
+          className="aria-disabled:opacity-50"
+          disabled={setWatched.isPending}
+          focusableWhenDisabled
+          onClick={() =>
+            setWatched.mutate({ filmId: film.id, watched: !watched })
+          }
+        >
+          {watched ? "Mark as not watched" : "Mark as watched"}
+        </Button>
+        <p role="status" className="text-muted-foreground">
+          {film.watchedAt !== null && (
+            <>
+              Watched on{" "}
+              <time dateTime={film.watchedAt}>
+                {dateFormat.format(new Date(film.watchedAt))}
+              </time>
+            </>
+          )}
+        </p>
+      </div>
+      {setWatched.isError && (
+        <Alert variant="destructive">
+          <AlertTitle>Your change was not saved. Try again.</AlertTitle>
+        </Alert>
+      )}
     </div>
   )
 }
