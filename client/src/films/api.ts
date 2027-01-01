@@ -34,10 +34,15 @@ export type Film = {
   watchedAt: string | null
 }
 
+/**
+ * The films that match the filters, watched or not: `filterByWatched` applies
+ * the watched filter, so changing that one does not load them again.
+ */
 export function useFilms(filters: FilmFilters) {
+  const query = toSearchParams(filters).toString()
   return useQuery({
-    queryKey: ["films", filters],
-    queryFn: () => fetchApi<Film[]>(`/api/films?${toSearchParams(filters)}`),
+    queryKey: ["films", query],
+    queryFn: () => fetchApi<Film[]>(`/api/films?${query}`),
     // Keeps the current list on screen while the next search loads.
     placeholderData: keepPreviousData,
   })
@@ -66,7 +71,10 @@ export function useGenres() {
   })
 }
 
-/** The page URL and the API share these parameters; defaults are left out. */
+/**
+ * The parameters the page URL and the API share; defaults are left out. The
+ * watched filter is only in the page URL.
+ */
 export function toSearchParams({
   q,
   genre,

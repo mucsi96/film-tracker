@@ -7,8 +7,9 @@ and all of its German subtitles. The goal is to find out, from the words in a fi
 hard the film is for my German, so that I can pick films that match my level and learn the words I
 don't know yet.
 
-A web app lists the captured films, with search and a genre filter. Its "Words to learn" page shows the
-50 words I don't know yet that occur most often across all of them.
+A web app lists the captured films, with search and filters. Films I marked as watched are hidden
+unless I ask for them. Its "Words to learn" page shows the 50 words I don't know yet that occur most
+often across all captured films.
 
 Scope: RTL+ only, German subtitles only, films only (no series).
 

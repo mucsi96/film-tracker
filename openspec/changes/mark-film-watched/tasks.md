@@ -13,7 +13,7 @@
 
 ## 2. Hide watched films
 
-- [ ] 2.1 Add the "Watched" filter, defaulting to "Not watched", with its URL parameter and the "Only watched films match" state (design: The client applies the watched filter). "Clear filters" resets it, and the open film is looked up before the filter applies. Update the card test from 1.2 to choose "All films". Verify that these UI tests pass in both Playwright projects:
+- [x] 2.1 Add the "Watched" filter, defaulting to "Not watched", with its URL parameter and the "Only watched films match" state (design: The client applies the watched filter). "Clear filters" resets it, and the open film is looked up before the filter applies. Update the card test from 1.2 to choose "All films". Verify that these UI tests pass in both Playwright projects:
   - every scenario of "Filter by watched" and "List tells when only watched films match"
   - "Reload keeps the watched filter", "Clearing the filters resets the watched filter" and "Film hidden by the watched filter"
   - at 375 px (`@phone`), the toolbar with the new filter does not scroll sideways

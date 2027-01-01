@@ -45,12 +45,15 @@ import {
   closeFilm,
   dropOpenFilm,
   filmLink,
+  filterByWatched,
   knownSorts,
   sortLabels,
   useFilmFilters,
   useOpenFilmId,
+  watchedLabels,
   type FilmFilters,
   type Sort,
+  type WatchedFilter,
 } from "./filters"
 
 export function FilmsPage() {
@@ -70,10 +73,7 @@ export function FilmsPage() {
         </AppLink>
       </div>
       <Toolbar filters={filters} onChange={setFilters} />
-      <FilmList
-        filters={filters}
-        onClear={() => setFilters(clearFilters(filters))}
-      />
+      <FilmList filters={filters} onChange={setFilters} />
     </div>
   )
 }
@@ -110,6 +110,23 @@ function Toolbar({
         {genres.data?.map((genre) => (
           <NativeSelectOption key={genre} value={genre}>
             {genre}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <NativeSelect
+        aria-label="Watched"
+        className="w-full sm:w-auto sm:min-w-36"
+        value={filters.watched}
+        onChange={(event) =>
+          onChange({
+            ...filters,
+            watched: event.target.value as WatchedFilter,
+          })
+        }
+      >
+        {Object.entries(watchedLabels).map(([watched, label]) => (
+          <NativeSelectOption key={watched} value={watched}>
+            {label}
           </NativeSelectOption>
         ))}
       </NativeSelect>
@@ -196,17 +213,18 @@ function DebouncedInput({
 
 function FilmList({
   filters,
-  onClear,
+  onChange,
 }: {
   filters: FilmFilters
-  onClear: () => void
+  onChange: (filters: FilmFilters) => void
 }) {
   const films = useFilms(filters)
   const openFilmId = useOpenFilmId()
   const learnLanguage = useLearnLanguageStatus()
   const openFilm = films.data?.find(({ id }) => id === openFilmId)
 
-  // An address naming a film that is not listed shows just the list.
+  // An address naming a film the API does not list shows just the list. A film
+  // that only the watched filter hides stays open.
   const notListed =
     openFilmId !== "" &&
     films.isSuccess &&
@@ -222,7 +240,7 @@ function FilmList({
         films={films}
         filters={filters}
         learnLanguage={learnLanguage}
-        onClear={onClear}
+        onChange={onChange}
       />
       <FilmDetails
         film={openFilm}
@@ -237,12 +255,12 @@ function FilmListContent({
   films,
   filters,
   learnLanguage,
-  onClear,
+  onChange,
 }: {
   films: ReturnType<typeof useFilms>
   filters: FilmFilters
   learnLanguage: LearnLanguageStatus
-  onClear: () => void
+  onChange: (filters: FilmFilters) => void
 }) {
   if (films.isPending) {
     return (
@@ -261,17 +279,51 @@ function FilmListContent({
     )
   }
 
-  if (films.data.length > 0) {
+  const listedFilms = filterByWatched(films.data, filters.watched)
+
+  if (listedFilms.length > 0) {
     return (
       <FilmGrid
-        films={films.data}
+        films={listedFilms}
         filters={filters}
         learnLanguage={learnLanguage}
       />
     )
   }
 
-  if (filters.q || filters.genre || filters.from || filters.to) {
+  const hiddenByWatched = films.data.length > 0
+
+  if (hiddenByWatched && filters.watched === "no") {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HugeiconsIcon icon={Tick02Icon} strokeWidth={2} />
+          </EmptyMedia>
+          <EmptyTitle>Only watched films match</EmptyTitle>
+          <EmptyDescription>
+            Films you have watched are hidden.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button
+            variant="outline"
+            onClick={() => onChange({ ...filters, watched: "yes" })}
+          >
+            Show watched films
+          </Button>
+        </EmptyContent>
+      </Empty>
+    )
+  }
+
+  if (
+    hiddenByWatched ||
+    filters.q ||
+    filters.genre ||
+    filters.from ||
+    filters.to
+  ) {
     return (
       <Empty>
         <EmptyHeader>
@@ -282,7 +334,10 @@ function FilmListContent({
           <EmptyDescription>No film matches these filters.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" onClick={onClear}>
+          <Button
+            variant="outline"
+            onClick={() => onChange(clearFilters(filters))}
+          >
             Clear filters
           </Button>
         </EmptyContent>
