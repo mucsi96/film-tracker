@@ -91,6 +91,18 @@ describe("film list", () => {
     expect(film).toMatchObject({ wordCount: null, knownWordCount: null });
   });
 
+  test("Watched and unwatched films in the response", async () => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watchedAt: "2027-01-01T20:00:00Z" });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+
+    const films = await (await get("/films")).json();
+
+    expect(films).toMatchObject([
+      { title: "Heidi", watchedAt: null },
+      { title: "Dune", watchedAt: "2027-01-01T20:00:00Z" },
+    ]);
+  });
+
   // The UI offers only the sorts the server knows.
   test("rejects an unknown sort as a bad request", async () => {
     expect((await get("/films?sort=rating")).status).toBe(400);

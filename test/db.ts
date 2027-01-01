@@ -44,6 +44,8 @@ export type FilmFixture = {
   castLookup?: "pending" | "found" | "not_found" | "failed";
   /** The film's counted lemmas with their occurrences; none unless given. */
   lemmas?: Record<string, number>;
+  /** When the film was marked as watched, in ISO 8601; not watched unless given. */
+  watchedAt?: string;
 };
 
 /** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
@@ -224,10 +226,10 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
       rows: [{ id, rtl_program_id }],
     } = await client.query<{ id: string; rtl_program_id: string }>(
       `INSERT INTO film_tracker.films
-         (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup)
+         (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup, watched_at)
        SELECT program_id,
               coalesce($6, format('https://plus.rtl.de/video-tv/filme/film-p_%s/video/film-c_%s', program_id, program_id)),
-              $1, $2, $3, $4, $5
+              $1, $2, $3, $4, $5, $8
        FROM (SELECT coalesce($7, max(rtl_program_id) + 1, 1) AS program_id FROM film_tracker.films) AS program
        RETURNING id, rtl_program_id`,
       [
@@ -238,6 +240,7 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
         film.castLookup ?? "found",
         film.rtlUrl ?? null,
         film.programId ?? null,
+        film.watchedAt ?? null,
       ],
     );
 

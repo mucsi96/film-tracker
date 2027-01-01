@@ -226,6 +226,7 @@ test.describe("film details", () => {
       "16 Blocks",
       "2006 · 1 h 42 min",
       "Action",
+      "Mark as watched",
       "Open on RTL+",
       "Known words",
       "50% known",

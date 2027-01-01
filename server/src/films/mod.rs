@@ -1,15 +1,15 @@
 //! The film catalog: captures from the extension, the film list with search,
-//! sort and filters, the genres it can be filtered by, the posters, each
-//! film's unknown words, the words to learn next across all films and the known
+//! sort and filters, marking films as watched, the genres the list can be
+//! filtered by, the posters, each film's unknown words, the words to learn next across all films and the known
 //! shares for the extension's badges. Subtitle sentences never leave this module.
 
 mod capture;
 mod store;
 
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{HeaderValue, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::IntoResponse;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::{Deserialize, Deserializer};
@@ -30,6 +30,10 @@ use store::{Film, FilmShare, RecommendedWord};
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/films", get(list))
+        .route(
+            "/films/{id}/watched",
+            put(mark_watched).delete(unmark_watched),
+        )
         .route("/films/{id}/poster", get(poster))
         .route("/films/{id}/unknown-words.csv", get(unknown_words))
         .route("/genres", get(genres))
@@ -134,6 +138,30 @@ async fn known_lemmas(
             |error| tracing::warn!(%error, "Learn Language's known lemmas are unavailable"),
         )
         .ok())
+}
+
+async fn mark_watched(
+    _: ReadFilms,
+    DbConn(mut conn): DbConn,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    no_content_if_found(store::mark_watched(&mut conn, id).await?)
+}
+
+async fn unmark_watched(
+    _: ReadFilms,
+    DbConn(mut conn): DbConn,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    no_content_if_found(store::unmark_watched(&mut conn, id).await?)
+}
+
+fn no_content_if_found(found: bool) -> Result<StatusCode, AppError> {
+    if found {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(AppError::NotFound)
+    }
 }
 
 async fn genres(_: ReadFilms, DbConn(mut conn): DbConn) -> Result<Json<Vec<String>>, AppError> {

@@ -2,7 +2,7 @@
 
 ## 1. Mark films as watched
 
-- [ ] 1.1 Mark a film as watched and undo it in its details (design: One nullable `films.watched_at`; `PUT` and `DELETE`; The details wait for the saved state). Server: add the migration, regenerate `schema.rs`, add `watchedAt` to the film list response and add both requests. Client: the details show "Mark as watched", or "Watched on <date>" with "Mark as not watched", and an alert when saving fails. Give the `test/db.ts` film fixture a `watchedAt`. Verify that these pass:
+- [x] 1.1 Mark a film as watched and undo it in its details (design: One nullable `films.watched_at`; `PUT` and `DELETE`; The details wait for the saved state). Server: add the migration, regenerate `schema.rs`, add `watchedAt` to the film list response and add both requests. Client: the details show "Mark as watched", or "Watched on <date>" with "Mark as not watched", and an alert when saving fails. Give the `test/db.ts` film fixture a `watchedAt`. Verify that these pass:
   - UI tests: "Marking a film", "Date of a watched film", "Undoing the mark" and "Marking fails"
   - API tests: "Marked twice", "Undone twice", "Unknown film", "Request with an extension key is rejected", "Watched film captured again" and "Watched and unwatched films in the response"
   - `cargo test` and both existing test suites
