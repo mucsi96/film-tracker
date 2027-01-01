@@ -11,6 +11,7 @@ import {
   Film01Icon,
   LinkSquare02Icon,
   Search01Icon,
+  Tick02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -369,6 +370,16 @@ function FilmCard({
             </AppLink>
           </h2>
           <FilmFacts film={film} />
+          {film.watchedAt !== null && (
+            <p className="flex items-center gap-1 text-foreground">
+              <HugeiconsIcon
+                icon={Tick02Icon}
+                strokeWidth={2}
+                className="size-4"
+              />
+              Watched
+            </p>
+          )}
         </div>
         <div role="group" aria-label="Known words">
           <KnownWords film={film} learnLanguage={learnLanguage} />

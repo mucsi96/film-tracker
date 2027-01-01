@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { filmDetails, openFilmDetails } from "../app.ts";
+import { expectNoSidewaysScrolling, filmCard, filmDetails, openFilmDetails } from "../app.ts";
 import { createFilm } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { whilePaused } from "../pod.ts";
@@ -62,4 +62,16 @@ test("Marking fails", async ({ page }) => {
     await expect(markAsWatched(details)).toBeEnabled();
     await expect(watchedDate(details)).toBeEmpty();
   });
+});
+
+test("Watched and unwatched cards", { tag: "@phone" }, async ({ page }) => {
+  await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watchedAt: "2026-12-31T23:30:00Z" });
+  await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+
+  await page.goto("/");
+
+  await expect(filmCard(page, "Dune").getByText("Watched", { exact: true })).toBeVisible();
+  await expect(filmCard(page, "Heidi")).toBeVisible();
+  await expect(filmCard(page, "Heidi").getByText("Watched")).toHaveCount(0);
+  await expectNoSidewaysScrolling(page);
 });
