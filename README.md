@@ -62,12 +62,13 @@ On RTL+ pages, every film saved in Film Tracker has a green badge in the top rig
 on posters, on wide cards such as "continue watching", in the "Top 10" and on the large header of its
 own page. The badge shows how many of the film's words you know, such as "62%", the same number as in
 Film Tracker. It says "Saved" when that number is not available: Learn Language is not set up or does
-not answer, or the film has no words.
+not answer, or the film has no words. A film you marked as watched in Film Tracker has a grey "Watched"
+badge before it.
 
 A film without a badge is not saved. If no film has one, the extension may have no valid key or cannot
 reach Film Tracker: RTL+ then shows no message, but capturing a film tells you why. A film you capture gets
-its badge at once in that tab. Films captured in another tab, or words learned, since a page was loaded
-show up when you reload it.
+its badge at once in that tab. Films captured in another tab, films marked as watched or words learned
+since a page was loaded show up when you reload it.
 
 ### Update
 

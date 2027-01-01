@@ -177,7 +177,27 @@ describe("shares for the extension", () => {
     const response = await getShares();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual([{ programId: 277130, wordCount: 4, knownWordCount: 3 }]);
+    expect(await response.json()).toEqual([{ programId: 277130, wordCount: 4, knownWordCount: 3, watched: false }]);
+  });
+
+  test("Watched film", async () => {
+    await createFilm({
+      title: "Heidi",
+      year: 2015,
+      genres: ["Familie"],
+      programId: 277131,
+      watchedAt: "2026-12-31T20:00:00Z",
+    });
+
+    const response = await getShares();
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toContainEqual({
+      programId: 277131,
+      wordCount: null,
+      knownWordCount: null,
+      watched: true,
+    });
   });
 
   test("Learn Language fails", async () => {
@@ -186,7 +206,7 @@ describe("shares for the extension", () => {
     const response = await getShares();
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual([{ programId: 277130, wordCount: 4, knownWordCount: null }]);
+    expect(await response.json()).toEqual([{ programId: 277130, wordCount: 4, knownWordCount: null, watched: false }]);
   });
 
   test("No valid extension key", async () => {

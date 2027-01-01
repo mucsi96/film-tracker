@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { openFilmDetails } from "../app.ts";
 import { createExtensionKey, createFilm, setLearnLanguageSettings } from "../db.ts";
 import { configure, expect, test } from "../extension.ts";
 import { makeLearnLanguageFail, setKnownLemmas } from "../learn-language.ts";
@@ -17,10 +18,24 @@ const card = (row: Locator, title: string) => row.getByRole("article", { name: t
 const poster = (page: Page, title: string) => card(row(page, "Neu im Programm"), title);
 
 /** Saves a film the mock RTL+ shows, as an earlier capture did. */
-async function saveFilm(programId: number, title: string, lemmas?: Record<string, number>): Promise<void> {
-  await createFilm({ programId, title, year: 2024, genres: ["Drama"], lemmas });
+async function saveFilm(
+  programId: number,
+  title: string,
+  lemmas?: Record<string, number>,
+  watchedAt?: string,
+): Promise<void> {
+  await createFilm({ programId, title, year: 2024, genres: ["Drama"], lemmas, watchedAt });
 }
-const saveWintergarten = (lemmas?: Record<string, number>) => saveFilm(100001, "Der Wintergarten", lemmas);
+const saveWintergarten = (lemmas?: Record<string, number>, watchedAt?: string) =>
+  saveFilm(100001, "Der Wintergarten", lemmas, watchedAt);
+
+const watchedAt = "2026-12-31T20:00:00Z";
+
+/** Makes Learn Language know 5 of `eightLemmas`, which is 62%. */
+async function knowFiveLemmas(): Promise<void> {
+  await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
+  await setKnownLemmas(["garten", "rose", "haus", "wasser", "gehen"]);
+}
 
 test.beforeEach(async () => {
   await createExtensionKey({ name: "Windows Chrome", key, createdAt: "2026-12-10T09:30:00Z" });
@@ -73,8 +88,7 @@ test.describe("with a valid key", () => {
 
   test("shows the share of the film's words the owner knows, rounded down", async ({ page }) => {
     await saveWintergarten(eightLemmas);
-    await setLearnLanguageSettings({ sourceGroupIds: ["german"], cardType: "VOCABULARY" });
-    await setKnownLemmas(["garten", "rose", "haus", "wasser", "gehen"]);
+    await knowFiveLemmas();
 
     await page.goto(startPage);
 
@@ -113,6 +127,45 @@ test.describe("with a valid key", () => {
     await page.goto(startPage);
 
     await expect(badge(poster(page, "Der Wintergarten"))).toHaveText("Saved");
+  });
+
+  test("Watched film with a known share", async ({ page }) => {
+    await saveWintergarten(eightLemmas, watchedAt);
+    await knowFiveLemmas();
+
+    await page.goto(startPage);
+
+    const shown = badge(poster(page, "Der Wintergarten"));
+    await expect(shown).toHaveText("Watched 62%", { useInnerText: true });
+    await expect(shown).toHaveAccessibleName("Saved in Film Tracker, watched, 62% of words known");
+  });
+
+  test("Watched film without a share", async ({ page }) => {
+    await saveWintergarten(undefined, watchedAt);
+
+    await page.goto(startPage);
+
+    const shown = badge(poster(page, "Der Wintergarten"));
+    await expect(shown).toHaveText("Watched Saved", { useInnerText: true });
+    await expect(shown).toHaveAccessibleName("Saved in Film Tracker, watched");
+  });
+
+  test("Marked in the web app since the page was loaded", async ({ page, context }) => {
+    await saveWintergarten(eightLemmas);
+    await knowFiveLemmas();
+    await page.goto(startPage);
+    const shown = badge(poster(page, "Der Wintergarten"));
+    // Film that is not watched: only its share.
+    await expect(shown).toHaveText("62%");
+
+    const webApp = await context.newPage();
+    await webApp.goto("/");
+    const details = await openFilmDetails(webApp, "Der Wintergarten");
+    await details.getByRole("button", { name: "Mark as watched" }).click();
+    await expect(details.getByRole("status")).toHaveText(/^Watched on/);
+    await page.reload();
+
+    await expect(shown).toHaveText("Watched 62%", { useInnerText: true });
   });
 
   test("puts a badge on a card RTL+ adds later", async ({ page }) => {

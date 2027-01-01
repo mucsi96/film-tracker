@@ -95,7 +95,8 @@ async fn list(
     Ok(Json(films))
 }
 
-/// Every saved film's program id and word counts, the same as in `list`.
+/// Every saved film's program id and word counts, the same as in `list`, and
+/// whether it is watched.
 async fn shares(
     _: ExtensionKeyHolder,
     State(learn_language): State<LearnLanguage>,
