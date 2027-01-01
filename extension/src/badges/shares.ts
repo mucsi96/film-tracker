@@ -3,7 +3,12 @@
 import { loadSettings } from "../options/settings.ts";
 
 /** A saved film as `GET /api/extension/films` lists it; the counts are null when they are not available. */
-export type FilmShare = { programId: number; wordCount: number | null; knownWordCount: number | null };
+export type FilmShare = {
+  programId: number;
+  wordCount: number | null;
+  knownWordCount: number | null;
+  watched: boolean;
+};
 
 /** The message a content script sends the service worker to get every saved film's share, or null. */
 export const SHARES_REQUEST = "film-shares";

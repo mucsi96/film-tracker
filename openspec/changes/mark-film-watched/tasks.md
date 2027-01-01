@@ -7,7 +7,7 @@
   - API tests: "Marked twice", "Undone twice", "Unknown film", "Request with an extension key is rejected", "Watched film captured again" and "Watched and unwatched films in the response"
   - `cargo test` and both existing test suites
 - [x] 1.2 Show "Watched" on the cards of watched films (design: Markup). Verify with a UI test for "Watched and unwatched cards", tagged `@phone` and checking that the page does not scroll sideways, and capture screenshots of the list and the details at 1400 px and 375 px.
-- [ ] 1.3 Show the "Watched" badge before the share on RTL+ (design: The badge element holds both badges). Server: `GET /api/extension/films` gives `watched` for each film. Extension: the badges. Verify that these pass, and check the badges on real RTL+ pages with poster cards, a "continue watching" card and a program page header:
+- [x] 1.3 Show the "Watched" badge before the share on RTL+ (design: The badge element holds both badges). Server: `GET /api/extension/films` gives `watched` for each film. Extension: the badges. Verify that these pass, and check the badges on real RTL+ pages with poster cards, a "continue watching" card and a program page header:
   - UI tests in `film-badges.ui.test.ts`: every scenario of "Watched films carry a watched badge on RTL+", and the existing test that a click on the badge opens the film
   - API tests: "Watched film", and "Counts for a saved film" with `watched: false`
 

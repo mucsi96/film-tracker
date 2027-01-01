@@ -1,11 +1,12 @@
 // Runs in every RTL+ page as a content script, in the extension's own (isolated) world, and puts a
-// badge with the known share on the image of each film saved in Film Tracker. RTL+ is a single-page
-// app that adds, reuses and drops cards all the time, so the badges are compared with the images on
-// the page after every change.
+// badge with the known share on the image of each film saved in Film Tracker, after a "Watched" one
+// when the film is watched. RTL+ is a single-page app that adds, reuses and drops cards all the time,
+// so the badges are compared with the images on the page after every change.
 import { filmImages } from "../capture/rtl.ts";
 import { SHARES_CHANGED, SHARES_REQUEST, type FilmShare } from "./shares.ts";
 
-type Badge = { text: string; label: string };
+/** What one image shows: the share, whether the film is watched, and both in words for assistive technology. */
+type Badge = { share: string; watched: boolean; label: string };
 
 /** Marks the extension's badges among RTL+'s own elements. */
 const MARK = "data-film-tracker-badge";
@@ -56,11 +57,12 @@ async function hydrated(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, HYDRATION_MS));
 }
 
-function badgeOf({ wordCount, knownWordCount }: FilmShare): Badge {
-  if (!wordCount || knownWordCount === null) return { text: "Saved", label: "Saved in Film Tracker" };
+function badgeOf({ wordCount, knownWordCount, watched }: FilmShare): Badge {
+  const saved = watched ? "Saved in Film Tracker, watched" : "Saved in Film Tracker";
+  if (!wordCount || knownWordCount === null) return { share: "Saved", watched, label: saved };
   // Rounded down, as in the web app.
   const share = `${Math.floor((knownWordCount * 100) / wordCount)}%`;
-  return { text: share, label: `Saved in Film Tracker, ${share} of words known` };
+  return { share, watched, label: `${saved}, ${share} of words known` };
 }
 
 /**
@@ -82,18 +84,33 @@ function showBadges(badges: Map<number, Badge>): void {
 }
 
 /**
- * A badge for the top right corner of the card or header around it, which RTL+ positions. It starts
- * from `all: initial` to keep RTL+'s styles out, and lets clicks through to the link under it. The
- * colors are DESIGN.md's success badge.
+ * The badges of one image, in a row in the top right corner of the card or header around it, which
+ * RTL+ positions: "Watched" first when the film is watched, then the share. The colors are
+ * DESIGN.md's `surface-2` with `ink`, and its success badge.
  */
-function badgeElement({ text, label }: Badge): HTMLElement {
-  const element = document.createElement("span");
+function badgeElement({ share, watched, label }: Badge): HTMLElement {
+  const element = unstyledSpan("position: absolute; top: 8px; right: 8px; display: flex; gap: 4px;");
   element.setAttribute(MARK, "");
   element.role = "img";
   element.ariaLabel = label;
+  if (watched) element.append(pill("Watched", "background: hsl(217, 19%, 27%); color: hsl(220, 13%, 91%);"));
+  element.append(pill(share, "background: hsl(145, 78%, 68%); color: hsl(145, 100%, 14%);"));
+  return element;
+}
+
+function pill(text: string, colors: string): HTMLElement {
+  const element = unstyledSpan(`padding: 4px 8px; border-radius: 8px; ${colors}
+    font: 500 14px/20px system-ui, sans-serif; white-space: nowrap;`);
   element.textContent = text;
-  element.style.cssText = `all: initial; position: absolute; top: 8px; right: 8px; pointer-events: none;
-    padding: 4px 8px; border-radius: 8px; background: hsl(145, 78%, 68%); color: hsl(145, 100%, 14%);
-    font: 500 14px/20px system-ui, sans-serif; white-space: nowrap;`;
+  return element;
+}
+
+/**
+ * A span that starts from `all: initial` to keep RTL+'s styles out, and lets clicks through to the
+ * link under it. `all` also stops a parent's `pointer-events`, so every span needs its own.
+ */
+function unstyledSpan(style: string): HTMLElement {
+  const element = document.createElement("span");
+  element.style.cssText = `all: initial; pointer-events: none; ${style}`;
   return element;
 }

@@ -141,14 +141,15 @@ impl From<FilmListRow> for Film {
     }
 }
 
-/// All the extension learns about a saved film: which one it is on RTL+, and
-/// the word counts of its film list entry.
+/// All the extension learns about a saved film: which one it is on RTL+, the
+/// word counts of its film list entry and whether it is watched, not when.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilmShare {
     program_id: i64,
     word_count: Option<i32>,
     known_word_count: Option<i32>,
+    watched: bool,
 }
 
 impl From<Film> for FilmShare {
@@ -157,6 +158,7 @@ impl From<Film> for FilmShare {
             program_id: film.row.rtl_program_id,
             word_count: film.word_count,
             known_word_count: film.known_word_count,
+            watched: film.row.watched_at.is_some(),
         }
     }
 }
