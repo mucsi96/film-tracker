@@ -8,6 +8,8 @@ export type FilmShare = {
   wordCount: number | null;
   knownWordCount: number | null;
   watched: boolean;
+  /** Missing from an API older than the extension, which then shows no "Watching" badge. */
+  watching?: boolean;
 };
 
 /** The message a content script sends the service worker to get every saved film's share, or null. */

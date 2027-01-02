@@ -1,12 +1,23 @@
 // Runs in every RTL+ page as a content script, in the extension's own (isolated) world, and puts a
-// badge with the known share on the image of each film saved in Film Tracker, after a "Watched" one
-// when the film is watched. RTL+ is a single-page app that adds, reuses and drops cards all the time,
-// so the badges are compared with the images on the page after every change.
+// badge with the known share on the image of each film saved in Film Tracker, after a "Watched" or
+// "Watching" one when the film is watched or being watched. RTL+ is a single-page app that adds,
+// reuses and drops cards all the time, so the badges are compared with the images on the page after
+// every change.
 import { filmImages } from "../capture/rtl.ts";
 import { SHARES_CHANGED, SHARES_REQUEST, type FilmShare } from "./shares.ts";
 
-/** What one image shows: the share, whether the film is watched, and both in words for assistive technology. */
-type Badge = { share: string; watched: boolean; label: string };
+/**
+ * The colors of each status that has a badge, DESIGN.md's `surface-2` with `ink` and its `warn-soft`
+ * badge. A film that is not watched has none.
+ */
+const STATUS_COLORS = {
+  Watched: "background: hsl(217, 19%, 27%); color: hsl(220, 13%, 91%);",
+  Watching: "background: hsl(56, 62%, 70%); color: hsl(221, 39%, 11%);",
+};
+type Status = keyof typeof STATUS_COLORS;
+
+/** What one image shows: the film's status, if it has a badge, the share, and both in words for assistive technology. */
+type Badge = { status: Status | null; share: string; label: string };
 
 /** Marks the extension's badges among RTL+'s own elements. */
 const MARK = "data-film-tracker-badge";
@@ -57,12 +68,13 @@ async function hydrated(): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, HYDRATION_MS));
 }
 
-function badgeOf({ wordCount, knownWordCount, watched }: FilmShare): Badge {
-  const saved = watched ? "Saved in Film Tracker, watched" : "Saved in Film Tracker";
-  if (!wordCount || knownWordCount === null) return { share: "Saved", watched, label: saved };
+function badgeOf({ wordCount, knownWordCount, watched, watching }: FilmShare): Badge {
+  const status = watched ? "Watched" : watching ? "Watching" : null;
+  const saved = status ? `Saved in Film Tracker, ${status.toLowerCase()}` : "Saved in Film Tracker";
+  if (!wordCount || knownWordCount === null) return { status, share: "Saved", label: saved };
   // Rounded down, as in the web app.
   const share = `${Math.floor((knownWordCount * 100) / wordCount)}%`;
-  return { share, watched, label: `${saved}, ${share} of words known` };
+  return { status, share, label: `${saved}, ${share} of words known` };
 }
 
 /**
@@ -85,15 +97,15 @@ function showBadges(badges: Map<number, Badge>): void {
 
 /**
  * The badges of one image, in a row in the top right corner of the card or header around it, which
- * RTL+ positions: "Watched" first when the film is watched, then the share. The colors are
- * DESIGN.md's `surface-2` with `ink`, and its success badge.
+ * RTL+ positions: the status first, if it has a badge, then the share in the colors of DESIGN.md's
+ * success badge.
  */
-function badgeElement({ share, watched, label }: Badge): HTMLElement {
+function badgeElement({ status, share, label }: Badge): HTMLElement {
   const element = unstyledSpan("position: absolute; top: 8px; right: 8px; display: flex; gap: 4px;");
   element.setAttribute(MARK, "");
   element.role = "img";
   element.ariaLabel = label;
-  if (watched) element.append(pill("Watched", "background: hsl(217, 19%, 27%); color: hsl(220, 13%, 91%);"));
+  if (status) element.append(pill(status, STATUS_COLORS[status]));
   element.append(pill(share, "background: hsl(145, 78%, 68%); color: hsl(145, 100%, 14%);"));
   return element;
 }
