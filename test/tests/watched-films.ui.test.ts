@@ -173,6 +173,18 @@ test("Watched and unwatched cards", { tag: "@phone" }, async ({ page }) => {
   await expectNoSidewaysScrolling(page);
 });
 
+test("Badge on the card", { tag: "@phone" }, async ({ page }) => {
+  await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watching: true });
+  await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+
+  await page.goto("/");
+
+  await expect(filmCard(page, "Dune").getByText("Watching", { exact: true })).toBeVisible();
+  await expect(filmCard(page, "Heidi")).toBeVisible();
+  await expect(filmCard(page, "Heidi").getByText("Watching")).toHaveCount(0);
+  await expectNoSidewaysScrolling(page);
+});
+
 test.describe("watched filter", { tag: "@phone" }, () => {
   /** "Dune" is watched and "Heidi" is not. */
   async function createWatchedAndUnwatched(): Promise<{ duneId: string }> {
