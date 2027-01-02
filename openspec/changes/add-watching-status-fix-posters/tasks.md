@@ -2,7 +2,7 @@
 
 ## 1. Right posters
 
-- [ ] 1.1 Fetch the program page with `cache: "no-store"` (design: The program page is fetched with `cache: "no-store"`; The regression test uses Chromium's real cache). First write the failing test with its route-free fixture, and let the mock RTL+ send `cache-control: max-age=600` and `vary: Accept-Encoding` with program pages. Say in the pull request that films with the logo are repaired by capturing them again. Verify that these pass:
+- [x] 1.1 Fetch the program page with `cache: "no-store"` (design: The program page is fetched with `cache: "no-store"`; The regression test uses Chromium's real cache). First write the failing test with its route-free fixture, and let the mock RTL+ send `cache-control: max-age=600` and `vary: Accept-Encoding` with program pages. Say in the pull request that films with the logo are repaired by capturing them again. Verify that these pass:
   - extension UI test: "Program page opened shortly before the capture", which fails without the fix
   - the existing extension and unit tests
   - on real RTL+, signed in (by the owner, before merging): open https://plus.rtl.de/fifty-shades-of-grey-geheimes-verlangen-p_454 in a new tab, start the film, capture it, and see its key art in Film Tracker

@@ -32,7 +32,8 @@ async function collectFilm(): Promise<Result<Capture>> {
   showToast("Film Tracker: reading the film…", "progress", null);
   // Without the RTL+ session: to a signed-in visitor the program page's og:image is the RTL+ logo,
   // not the program's key art. Both pages embed the state the year and genres are read from.
-  const program = await fetchText(page.programUrl, "the RTL+ program page", { credentials: "omit" });
+  // Past the HTTP cache, which answers with the signed-in page when that was opened shortly before.
+  const program = await fetchText(page.programUrl, "the RTL+ program page", { credentials: "omit", cache: "no-store" });
   const metadata = filmMetadata(document, new DOMParser().parseFromString(program, "text/html"), page.programId);
   if (!metadata.ok) return metadata;
 

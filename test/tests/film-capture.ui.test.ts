@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { cardLines, groupText, openFilmDetails } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath, getTmdbId } from "../db.ts";
-import { configure, expect, test, type Extension } from "../extension.ts";
+import { configure, expect, test, testWithHttpCache, type Extension } from "../extension.ts";
 import { whilePaused } from "../pod.ts";
 import { changeRtlFilm, rtlImage, rtlSegmentRequests } from "../rtl.ts";
 import { makeTmdbFail, makeTmdbSlow, resetTmdb } from "../tmdb.ts";
@@ -371,6 +371,25 @@ test.describe("capturing from the extension", () => {
     await expectNoFilmsSaved(page);
   });
 });
+
+testWithHttpCache(
+  "stores the key art, not the RTL+ logo, when the program page was opened shortly before",
+  async ({ page, extension }) => {
+    await createExtensionKey({ name: "Windows Chrome", key, createdAt: "2026-12-10T09:30:00Z" });
+    await configure(page, extension, key);
+    // Signed in, the page names the RTL+ logo as its image, and the browser caches it.
+    await page.goto(`${rtl}/der-wintergarten-p_100001`);
+    await expect(page.getByRole("heading", { name: "Der Wintergarten" })).toBeVisible();
+    await play(page, players.film);
+
+    await extension.clickAction(page);
+
+    await expect(message(page)).toHaveText("Saved “Der Wintergarten” with 4 sentences.");
+    const posters = await getPosterFiles();
+    expect(posters.map(({ path }) => path)).toEqual([await getPosterPath(100001)]);
+    expect(posters[0].bytes.equals(await rtlImage(100001))).toBe(true);
+  },
+);
 
 test("asks to be configured and opens its options when it has no key", async ({ page, context, extension }) => {
   await play(page, players.film);
