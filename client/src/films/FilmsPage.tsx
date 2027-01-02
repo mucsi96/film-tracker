@@ -54,9 +54,9 @@ import {
   closeFilm,
   dropOpenFilm,
   filmLink,
-  filterByWatched,
   knownSorts,
   sortLabels,
+  toListedFilms,
   useFilmFilters,
   useOpenFilmId,
   watchedLabels,
@@ -288,7 +288,7 @@ function FilmListContent({
     )
   }
 
-  const listedFilms = filterByWatched(films.data, filters.watched)
+  const listedFilms = toListedFilms(films.data, filters.watched)
 
   if (listedFilms.length > 0) {
     return (

@@ -51,7 +51,7 @@ export function filmStatus({ watching, watchedAt }: Film): FilmStatus {
 }
 
 /**
- * The films that match the filters, watched or not: `filterByWatched` applies
+ * The films that match the filters, watched or not: `toListedFilms` applies
  * the watched filter, so changing that one does not load them again.
  */
 export function useFilms(filters: FilmFilters) {
