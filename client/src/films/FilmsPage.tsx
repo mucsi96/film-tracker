@@ -56,13 +56,13 @@ import {
   filmLink,
   knownSorts,
   sortLabels,
+  statusFilterLabels,
   toListedFilms,
   useFilmFilters,
   useOpenFilmId,
-  watchedLabels,
   type FilmFilters,
   type Sort,
-  type WatchedFilter,
+  type StatusFilter,
 } from "./filters"
 
 export function FilmsPage() {
@@ -123,18 +123,18 @@ function Toolbar({
         ))}
       </NativeSelect>
       <NativeSelect
-        aria-label="Watched"
+        aria-label="Status"
         className="w-full sm:w-auto sm:min-w-36"
-        value={filters.watched}
+        value={filters.status}
         onChange={(event) =>
           onChange({
             ...filters,
-            watched: event.target.value as WatchedFilter,
+            status: event.target.value as StatusFilter,
           })
         }
       >
-        {Object.entries(watchedLabels).map(([watched, label]) => (
-          <NativeSelectOption key={watched} value={watched}>
+        {Object.entries(statusFilterLabels).map(([status, label]) => (
+          <NativeSelectOption key={status} value={status}>
             {label}
           </NativeSelectOption>
         ))}
@@ -233,7 +233,7 @@ function FilmList({
   const openFilm = films.data?.find(({ id }) => id === openFilmId)
 
   // An address naming a film the API does not list shows just the list. A film
-  // that only the watched filter hides stays open.
+  // that only the status filter hides stays open.
   const notListed =
     openFilmId !== "" &&
     films.isSuccess &&
@@ -288,7 +288,7 @@ function FilmListContent({
     )
   }
 
-  const listedFilms = toListedFilms(films.data, filters.watched)
+  const listedFilms = toListedFilms(films.data, filters.status)
 
   if (listedFilms.length > 0) {
     return (
@@ -300,9 +300,9 @@ function FilmListContent({
     )
   }
 
-  const hiddenByWatched = films.data.length > 0
+  const hiddenByStatus = films.data.length > 0
 
-  if (hiddenByWatched && filters.watched === "no") {
+  if (hiddenByStatus && filters.status === "unfinished") {
     return (
       <Empty>
         <EmptyHeader>
@@ -317,7 +317,7 @@ function FilmListContent({
         <EmptyContent>
           <Button
             variant="outline"
-            onClick={() => onChange({ ...filters, watched: "yes" })}
+            onClick={() => onChange({ ...filters, status: "yes" })}
           >
             Show watched films
           </Button>
@@ -327,7 +327,7 @@ function FilmListContent({
   }
 
   if (
-    hiddenByWatched ||
+    hiddenByStatus ||
     filters.q ||
     filters.genre ||
     filters.from ||
