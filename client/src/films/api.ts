@@ -52,7 +52,7 @@ export function filmStatus({ watching, watchedAt }: Film): FilmStatus {
 
 /**
  * The films that match the filters, watched or not: `toListedFilms` applies
- * the watched filter, so changing that one does not load them again.
+ * the status filter, so changing that one does not load them again.
  */
 export function useFilms(filters: FilmFilters) {
   const query = toSearchParams(filters).toString()
@@ -95,7 +95,7 @@ export function useGenres() {
 
 /**
  * The parameters the page URL and the API share; defaults are left out. The
- * watched filter is only in the page URL.
+ * status filter is only in the page URL.
  */
 export function toSearchParams({
   q,

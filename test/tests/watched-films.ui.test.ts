@@ -16,9 +16,9 @@ const chooseStatus = (details: Locator, label: string) => statusSelect(details).
 const watchedDate = (details: Locator) => details.getByRole("status");
 
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
-const watchedSelect = (page: Page) => page.getByRole("combobox", { name: "Watched" });
-const chosenWatched = (page: Page) => watchedSelect(page).getByRole("option", { selected: true });
-const chooseWatched = (page: Page, label: string) => watchedSelect(page).selectOption({ label });
+const statusFilter = (page: Page) => page.getByRole("search").getByRole("combobox", { name: "Status" });
+const chosenFilter = (page: Page) => statusFilter(page).getByRole("option", { selected: true });
+const chooseFilter = (page: Page, label: string) => statusFilter(page).selectOption({ label });
 const onlyWatchedMatch = (page: Page) => page.getByRole("heading", { name: "Only watched films match" });
 
 /** The API gives up on the paused database after 5 seconds. */
@@ -165,7 +165,7 @@ test("Watched and unwatched cards", { tag: "@phone" }, async ({ page }) => {
   await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
 
   await page.goto("/");
-  await chooseWatched(page, "All films");
+  await chooseFilter(page, "All films");
 
   await expect(filmCard(page, "Dune").getByText("Watched", { exact: true })).toBeVisible();
   await expect(filmCard(page, "Heidi")).toBeVisible();
@@ -212,15 +212,15 @@ test.describe("Films being watched come first", () => {
     await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"], watchedAt: "2026-12-31T23:30:00Z" });
 
     await page.goto("/");
-    await chooseWatched(page, "All films");
+    await chooseFilter(page, "All films");
 
     await expect.poll(() => listedTitles(page)).toEqual(["Dune", "Heidi"]);
   });
 });
 
-test.describe("watched filter", { tag: "@phone" }, () => {
-  /** "Dune" is watched and "Heidi" is not. */
-  async function createWatchedAndUnwatched(): Promise<{ duneId: string }> {
+test.describe("status filter", { tag: "@phone" }, () => {
+  /** "Dune" is watched, "Heidi" is not watched and "Nachtzug" is being watched. */
+  async function createFilmOfEachStatus(): Promise<{ duneId: string }> {
     const dune = await createFilm({
       title: "Dune",
       year: 2021,
@@ -228,36 +228,61 @@ test.describe("watched filter", { tag: "@phone" }, () => {
       watchedAt: "2026-12-31T23:30:00Z",
     });
     await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+    await createFilm({ title: "Nachtzug", year: 2019, genres: ["Thriller"], watching: true });
     return { duneId: dune.id };
   }
 
   test("Watched films are hidden by default", async ({ page }) => {
-    await createWatchedAndUnwatched();
+    await createFilmOfEachStatus();
 
     await page.goto("/");
 
-    await expect.poll(() => listedTitles(page)).toEqual(["Heidi"]);
-    await expect(chosenWatched(page)).toHaveText("Not watched");
-    await expect(watchedSelect(page).getByRole("option")).toHaveText(["Not watched", "Watched", "All films"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Nachtzug", "Heidi"]);
+    await expect(chosenFilter(page)).toHaveText("Watching and not watched");
+    await expect(statusFilter(page).getByRole("option")).toHaveText([
+      "Watching and not watched",
+      "Watching",
+      "Not watched",
+      "Watched",
+      "All films",
+    ]);
     await expectNoSidewaysScrolling(page);
   });
 
-  test("Only watched films", async ({ page }) => {
-    await createWatchedAndUnwatched();
+  test("Only films being watched", async ({ page }) => {
+    await createFilmOfEachStatus();
 
     await page.goto("/");
-    await chooseWatched(page, "Watched");
+    await chooseFilter(page, "Watching");
+
+    await expect.poll(() => listedTitles(page)).toEqual(["Nachtzug"]);
+  });
+
+  test("Only films not watched", async ({ page }) => {
+    await createFilmOfEachStatus();
+
+    await page.goto("/");
+    await chooseFilter(page, "Not watched");
+
+    await expect.poll(() => listedTitles(page)).toEqual(["Heidi"]);
+  });
+
+  test("Only watched films", async ({ page }) => {
+    await createFilmOfEachStatus();
+
+    await page.goto("/");
+    await chooseFilter(page, "Watched");
 
     await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
   });
 
   test("All films", async ({ page }) => {
-    await createWatchedAndUnwatched();
+    await createFilmOfEachStatus();
 
     await page.goto("/");
-    await chooseWatched(page, "All films");
+    await chooseFilter(page, "All films");
 
-    await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "Dune"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Nachtzug", "Heidi", "Dune"]);
   });
 
   test("Film leaves the list when marked", async ({ page }) => {
@@ -275,7 +300,7 @@ test.describe("watched filter", { tag: "@phone" }, () => {
   });
 
   test("Searching for a watched film", async ({ page }) => {
-    await createWatchedAndUnwatched();
+    await createFilmOfEachStatus();
 
     await page.goto("/");
     await searchBox(page).fill("dune");
@@ -286,7 +311,7 @@ test.describe("watched filter", { tag: "@phone" }, () => {
     await page.getByRole("button", { name: "Show watched films" }).click();
 
     await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
-    await expect(chosenWatched(page)).toHaveText("Watched");
+    await expect(chosenFilter(page)).toHaveText("Watched");
     await expect(searchBox(page)).toHaveValue("dune");
   });
 
@@ -300,16 +325,35 @@ test.describe("watched filter", { tag: "@phone" }, () => {
   });
 
   test("Reload keeps the watched filter", async ({ page }) => {
-    await createWatchedAndUnwatched();
+    await createFilmOfEachStatus();
 
     await page.goto("/");
-    await chooseWatched(page, "All films");
-    await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "Dune"]);
+    await chooseFilter(page, "All films");
+    await expect.poll(() => listedTitles(page)).toEqual(["Nachtzug", "Heidi", "Dune"]);
 
     await page.reload();
 
-    await expect(chosenWatched(page)).toHaveText("All films");
-    await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "Dune"]);
+    await expect(chosenFilter(page)).toHaveText("All films");
+    await expect.poll(() => listedTitles(page)).toEqual(["Nachtzug", "Heidi", "Dune"]);
+  });
+
+  test("Link saved before the status filter", async ({ page }) => {
+    await createFilmOfEachStatus();
+
+    await page.goto("/?watched=yes");
+
+    await expect(chosenFilter(page)).toHaveText("Watched");
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune"]);
+  });
+
+  test("No film is being watched", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watchedAt: "2026-12-31T23:30:00Z" });
+
+    await page.goto("/");
+    await chooseFilter(page, "Watching");
+
+    await expect(page.getByRole("heading", { name: "No films match" })).toBeVisible();
+    await expect(onlyWatchedMatch(page)).toHaveCount(0);
   });
 
   test("Clearing the filters resets the watched filter", async ({ page }) => {
@@ -317,17 +361,17 @@ test.describe("watched filter", { tag: "@phone" }, () => {
     await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
 
     await page.goto("/");
-    await chooseWatched(page, "Watched");
+    await chooseFilter(page, "Watched");
     await expect(page.getByRole("heading", { name: "No films match" })).toBeVisible();
 
     await page.getByRole("button", { name: "Clear filters" }).click();
 
-    await expect(chosenWatched(page)).toHaveText("Not watched");
+    await expect(chosenFilter(page)).toHaveText("Watching and not watched");
     await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "Dune"]);
   });
 
   test("Film hidden by the watched filter", async ({ page }) => {
-    const { duneId } = await createWatchedAndUnwatched();
+    const { duneId } = await createFilmOfEachStatus();
 
     await page.goto(`/?film=${duneId}`);
 
@@ -337,6 +381,6 @@ test.describe("watched filter", { tag: "@phone" }, () => {
     await details.getByRole("button", { name: "Close" }).click();
 
     await expect(details).toBeHidden();
-    await expect.poll(() => listedTitles(page)).toEqual(["Heidi"]);
+    await expect.poll(() => listedTitles(page)).toEqual(["Nachtzug", "Heidi"]);
   });
 });

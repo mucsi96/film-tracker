@@ -1,5 +1,11 @@
 import { navigate, useSearch } from "@/lib/location"
-import { toSearchParams, type Film } from "./api"
+import {
+  filmStatus,
+  statusLabels,
+  toSearchParams,
+  type Film,
+  type FilmStatus,
+} from "./api"
 
 /** The orders the film list can be shown in, with their names in the sort control. */
 export const sortLabels = {
@@ -17,47 +23,60 @@ export type Sort = keyof typeof sortLabels
 
 const sorts = Object.keys(sortLabels) as Sort[]
 
-/** Which films the watched filter lists, with their names in its control. */
-export const watchedLabels = {
-  no: "Not watched",
-  yes: "Watched",
+/**
+ * The options of the status filter, by their value in the page URL, with their
+ * names in its control. `yes` and `all` are as old as the links that use them.
+ */
+export const statusFilterLabels = {
+  unfinished: "Watching and not watched",
+  watching: statusLabels.watching,
+  no: statusLabels.notWatched,
+  yes: statusLabels.watched,
   all: "All films",
 } as const
 
-export type WatchedFilter = keyof typeof watchedLabels
+export type StatusFilter = keyof typeof statusFilterLabels
 
-const watchedFilters = Object.keys(watchedLabels) as WatchedFilter[]
+/** The statuses of the films each option lists. */
+const listedStatuses: Record<StatusFilter, readonly FilmStatus[]> = {
+  unfinished: ["watching", "notWatched"],
+  watching: ["watching"],
+  no: ["notWatched"],
+  yes: ["watched"],
+  all: ["watching", "notWatched", "watched"],
+}
+
+const statusFilters = Object.keys(statusFilterLabels) as StatusFilter[]
 
 /**
- * The search text, genre, year range (`from` and `to`, both included), watched
- * filter and sort of the film list. Empty means not set; `no` is the default
- * watched filter and `captured` the default sort.
+ * The search text, genre, year range (`from` and `to`, both included), status
+ * filter and sort of the film list. Empty means not set; `unfinished` is the
+ * default status filter and `captured` the default sort.
  */
 export type FilmFilters = {
   q: string
   genre: string
   from: string
   to: string
-  watched: WatchedFilter
+  status: StatusFilter
   sort: Sort
 }
 
 /** The filters back at their defaults, keeping the sort. */
 export function clearFilters({ sort }: FilmFilters): FilmFilters {
-  return { q: "", genre: "", from: "", to: "", watched: "no", sort }
+  return { q: "", genre: "", from: "", to: "", status: "unfinished", sort }
 }
 
 /**
- * The films as the list shows them: those the watched filter lets through, with
+ * The films as the list shows them: those the status filter lets through, with
  * the films being watched first and the API's order within both parts. The API
  * applies the other filters, but not this one: with the watched films in its
  * response, a film's details stay open when the filter hides it, and the list
  * can tell when only watched films match.
  */
-export function toListedFilms(films: Film[], watched: WatchedFilter): Film[] {
-  const matching = films.filter(
-    ({ watchedAt }) =>
-      watched === "all" || (watchedAt !== null) === (watched === "yes")
+export function toListedFilms(films: Film[], filter: StatusFilter): Film[] {
+  const matching = films.filter((film) =>
+    listedStatuses[filter].includes(filmStatus(film))
   )
   return [
     ...matching.filter(({ watching }) => watching),
@@ -80,7 +99,7 @@ export function useFilmFilters(): [
     genre: params.get("genre") ?? "",
     from: params.get("from") ?? "",
     to: params.get("to") ?? "",
-    watched: toWatchedFilter(params.get("watched")),
+    status: toStatusFilter(params.get("watched")),
     sort: toSort(params.get("sort")),
   }
   return [filters, setFilters]
@@ -95,8 +114,8 @@ function toSort(value: string | null): Sort {
 }
 
 /** An unknown value in a hand-written URL falls back to the default. */
-function toWatchedFilter(value: string | null): WatchedFilter {
-  return watchedFilters.find((watched) => watched === value) ?? "no"
+function toStatusFilter(value: string | null): StatusFilter {
+  return statusFilters.find((filter) => filter === value) ?? "unfinished"
 }
 
 function setFilters(filters: FilmFilters): void {
@@ -152,7 +171,8 @@ export function dropOpenFilm(filters: FilmFilters): void {
 /** The list's address with these filters and, unless "", this film open. */
 function pageUrl(filters: FilmFilters, filmId: string): string {
   const params = toSearchParams(filters)
-  if (filters.watched !== "no") params.set("watched", filters.watched)
+  // Named `watched`, as in links saved before the filter had more statuses.
+  if (filters.status !== "unfinished") params.set("watched", filters.status)
   if (filmId) params.set("film", filmId)
   const query = params.toString()
   return `${window.location.pathname}${query ? `?${query}` : ""}`
