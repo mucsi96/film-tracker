@@ -415,6 +415,7 @@ function FilmCard({
   learnLanguage: LearnLanguageStatus
 }) {
   const titleId = `film-${film.id}-title`
+  const status = filmStatus(film)
 
   return (
     <article
@@ -434,14 +435,19 @@ function FilmCard({
             </AppLink>
           </h2>
           <FilmFacts film={film} />
-          {film.watchedAt !== null && (
+          {status === "watching" && (
+            <p className="flex h-8 w-fit items-center rounded-lg bg-warn-soft px-3 font-medium text-warn-soft-foreground">
+              {statusLabels.watching}
+            </p>
+          )}
+          {status === "watched" && (
             <p className="flex items-center gap-1 text-foreground">
               <HugeiconsIcon
                 icon={Tick02Icon}
                 strokeWidth={2}
                 className="size-4"
               />
-              Watched
+              {statusLabels.watched}
             </p>
           )}
         </div>
