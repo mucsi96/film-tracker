@@ -67,6 +67,7 @@ pub mod film_tracker {
             captured_at -> Timestamptz,
             cast_lookup -> Text,
             watched_at -> Nullable<Timestamptz>,
+            watching -> Bool,
         }
     }
 

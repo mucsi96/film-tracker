@@ -1,11 +1,18 @@
 import type { Locator, Page } from "@playwright/test";
-import { expectNoSidewaysScrolling, filmCard, filmDetails, listedTitles, openFilmDetails } from "../app.ts";
-import { createFilm } from "../db.ts";
+import {
+  chosenStatus,
+  expectNoSidewaysScrolling,
+  filmCard,
+  filmDetails,
+  listedTitles,
+  openFilmDetails,
+  statusSelect,
+} from "../app.ts";
+import { createFilm, getFilmStatus } from "../db.ts";
 import { expect, test } from "../fixtures.ts";
 import { whilePaused } from "../pod.ts";
 
-const markAsWatched = (details: Locator) => details.getByRole("button", { name: "Mark as watched" });
-const markAsNotWatched = (details: Locator) => details.getByRole("button", { name: "Mark as not watched" });
+const chooseStatus = (details: Locator, label: string) => statusSelect(details).selectOption({ label });
 const watchedDate = (details: Locator) => details.getByRole("status");
 
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search" });
@@ -22,17 +29,71 @@ test("Marking a film", async ({ page }) => {
 
   await page.goto("/");
   const details = await openFilmDetails(page, "Dune");
+  await expect(chosenStatus(details)).toHaveText("Not watched");
+  await expect(statusSelect(details).getByRole("option")).toHaveText(["Not watched", "Watching", "Watched"]);
   await expect(watchedDate(details)).toBeEmpty();
-  await markAsWatched(details).click();
+  await statusSelect(details).focus();
+  await chooseStatus(details, "Watched");
 
   await expect(watchedDate(details)).toHaveText(/^Watched on \d/);
-  await expect(markAsWatched(details)).toHaveCount(0);
-  // The same button now undoes the mark, so the keyboard stays where it was.
-  await expect(markAsNotWatched(details)).toBeFocused();
+  await expect(chosenStatus(details)).toHaveText("Watched");
+  // Saving does not take the keyboard focus away.
+  await expect(statusSelect(details)).toBeFocused();
 
   await page.reload();
 
   await expect(watchedDate(filmDetails(page, "Dune"))).toHaveText(/^Watched on \d/);
+  await expect(chosenStatus(filmDetails(page, "Dune"))).toHaveText("Watched");
+});
+
+test("Starting a film", async ({ page }) => {
+  const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+
+  await page.goto("/");
+  const details = await openFilmDetails(page, "Dune");
+  await statusSelect(details).focus();
+  await chooseStatus(details, "Watching");
+
+  // The select shows the choice at once, so wait until it is stored before reloading.
+  await expect.poll(() => getFilmStatus(id)).toEqual({ watching: true, watched: false });
+  await expect(chosenStatus(details)).toHaveText("Watching");
+  await expect(watchedDate(details)).toBeEmpty();
+  await expect(statusSelect(details)).toBeFocused();
+
+  await page.reload();
+
+  await expect(chosenStatus(filmDetails(page, "Dune"))).toHaveText("Watching");
+  await expect(watchedDate(filmDetails(page, "Dune"))).toBeEmpty();
+});
+
+test("Finishing a film", async ({ page }) => {
+  await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watching: true });
+
+  await page.goto("/");
+  const details = await openFilmDetails(page, "Dune");
+  await expect(chosenStatus(details)).toHaveText("Watching");
+  await chooseStatus(details, "Watched");
+
+  const today = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Europe/Berlin" }).format(new Date());
+  await expect(watchedDate(details)).toHaveText(`Watched on ${today}`);
+  await expect(chosenStatus(details)).toHaveText("Watched");
+});
+
+test("Watching a film again", async ({ page }) => {
+  const { id } = await createFilm({
+    title: "Dune",
+    year: 2021,
+    genres: ["Science Fiction"],
+    watchedAt: "2026-12-31T23:30:00Z",
+  });
+
+  await page.goto("/?watched=all");
+  const details = await openFilmDetails(page, "Dune");
+  await chooseStatus(details, "Watching");
+
+  await expect(watchedDate(details)).toBeEmpty();
+  await expect(chosenStatus(details)).toHaveText("Watching");
+  expect(await getFilmStatus(id)).toEqual({ watching: true, watched: false });
 });
 
 test("Date of a watched film", async ({ page }) => {
@@ -49,10 +110,37 @@ test("Undoing the mark", async ({ page }) => {
 
   await page.goto("/?watched=all");
   const details = await openFilmDetails(page, "Dune");
-  await markAsNotWatched(details).click();
+  await chooseStatus(details, "Not watched");
 
-  await expect(markAsWatched(details)).toBeVisible();
   await expect(watchedDate(details)).toBeEmpty();
+  await expect(chosenStatus(details)).toHaveText("Not watched");
+});
+
+test("Giving up a film", async ({ page }) => {
+  const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watching: true });
+
+  await page.goto("/");
+  const details = await openFilmDetails(page, "Dune");
+  await chooseStatus(details, "Not watched");
+
+  await expect.poll(() => getFilmStatus(id)).toEqual({ watching: false, watched: false });
+  await expect(chosenStatus(details)).toHaveText("Not watched");
+});
+
+test("changes chosen while an earlier one is saved end with the last one", async ({ page }) => {
+  const { id } = await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+
+  await page.goto("/");
+  const details = await openFilmDetails(page, "Dune");
+  // The paused database holds the first request back until both are chosen.
+  await whilePaused("db", async () => {
+    await chooseStatus(details, "Watching");
+    await chooseStatus(details, "Not watched");
+    await expect(chosenStatus(details)).toHaveText("Not watched");
+  });
+
+  await expect.poll(() => getFilmStatus(id)).toEqual({ watching: false, watched: false });
+  await expect(chosenStatus(details)).toHaveText("Not watched");
 });
 
 test("Marking fails", async ({ page }) => {
@@ -62,10 +150,12 @@ test("Marking fails", async ({ page }) => {
   const details = await openFilmDetails(page, "Dune");
 
   await whilePaused("db", async () => {
-    await markAsWatched(details).click();
+    await statusSelect(details).focus();
+    await chooseStatus(details, "Watched");
 
     await expect(details.getByRole("alert")).toHaveText("Your change was not saved. Try again.", untilGivenUp);
-    await expect(markAsWatched(details)).toBeEnabled();
+    await expect(chosenStatus(details)).toHaveText("Not watched");
+    await expect(statusSelect(details)).toBeFocused();
     await expect(watchedDate(details)).toBeEmpty();
   });
 });
@@ -131,7 +221,7 @@ test.describe("watched filter", { tag: "@phone" }, () => {
 
     await page.goto("/");
     const details = await openFilmDetails(page, "Dune");
-    await markAsWatched(details).click();
+    await chooseStatus(details, "Watched");
     await expect(watchedDate(details)).toHaveText(/^Watched on \d/);
     await details.getByRole("button", { name: "Close" }).click();
 

@@ -1,5 +1,5 @@
 //! The film catalog: captures from the extension, the film list with search,
-//! sort and filters, marking films as watched, the genres the list can be
+//! sort and filters, marking films as watched or being watched, the genres the list can be
 //! filtered by, the posters, each film's unknown words, the words to learn next across all films and the known
 //! shares for the extension's badges. Subtitle sentences never leave this module.
 
@@ -33,6 +33,10 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/films/{id}/watched",
             put(mark_watched).delete(unmark_watched),
+        )
+        .route(
+            "/films/{id}/watching",
+            put(mark_watching).delete(unmark_watching),
         )
         .route("/films/{id}/poster", get(poster))
         .route("/films/{id}/unknown-words.csv", get(unknown_words))
@@ -155,6 +159,22 @@ async fn unmark_watched(
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     no_content_if_found(store::unmark_watched(&mut conn, id).await?)
+}
+
+async fn mark_watching(
+    _: ReadFilms,
+    DbConn(mut conn): DbConn,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    no_content_if_found(store::mark_watching(&mut conn, id).await?)
+}
+
+async fn unmark_watching(
+    _: ReadFilms,
+    DbConn(mut conn): DbConn,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    no_content_if_found(store::unmark_watching(&mut conn, id).await?)
 }
 
 fn no_content_if_found(found: bool) -> Result<StatusCode, AppError> {
