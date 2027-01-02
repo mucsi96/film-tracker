@@ -14,7 +14,7 @@
   - API tests: every scenario of "API marks films as being watched", "Request with an extension key is rejected" for all four requests, "Film being watched captured again" and "Film being watched in the response"
   - `cargo test` and both existing test suites
 - [x] 2.2 Show the yellow "Watching" badge on cards (design: The yellow badge). Verify with a UI test for "Badge on the card", tagged `@phone` and checking that the page does not scroll sideways, and with screenshots of the list and the details at 1400 px and 375 px.
-- [ ] 2.3 Show the yellow "Watching" badge before the share on RTL+ (design: The yellow badge). Server: `watching` in `GET /api/extension/films`. Extension: the badge. Describe it in README. Verify that these pass, and check the badge on real RTL+ pages with a poster card, a "continue watching" card and a program page header:
+- [x] 2.3 Show the yellow "Watching" badge before the share on RTL+ (design: The yellow badge). Server: `watching` in `GET /api/extension/films`. Extension: the badge. Describe it in README. Verify that these pass, and check the badge on real RTL+ pages with a poster card, a "continue watching" card and a program page header:
   - UI tests in `film-badges.ui.test.ts`: both scenarios of "Films being watched carry a watching badge on RTL+"
   - API tests: "Film being watched", and "Counts for a saved film" with `watching: false`
 

@@ -22,14 +22,17 @@ async function saveFilm(
   programId: number,
   title: string,
   lemmas?: Record<string, number>,
-  watchedAt?: string,
+  status: Status = {},
 ): Promise<void> {
-  await createFilm({ programId, title, year: 2024, genres: ["Drama"], lemmas, watchedAt });
+  await createFilm({ programId, title, year: 2024, genres: ["Drama"], lemmas, ...status });
 }
-const saveWintergarten = (lemmas?: Record<string, number>, watchedAt?: string) =>
-  saveFilm(100001, "Der Wintergarten", lemmas, watchedAt);
+const saveWintergarten = (lemmas?: Record<string, number>, status?: Status) =>
+  saveFilm(100001, "Der Wintergarten", lemmas, status);
 
-const watchedAt = "2026-12-31T20:00:00Z";
+/** A saved film's status; not watched when empty. */
+type Status = { watchedAt?: string; watching?: boolean };
+const watched: Status = { watchedAt: "2026-12-31T20:00:00Z" };
+const watching: Status = { watching: true };
 
 /** Makes Learn Language know 5 of `eightLemmas`, which is 62%. */
 async function knowFiveLemmas(): Promise<void> {
@@ -130,7 +133,7 @@ test.describe("with a valid key", () => {
   });
 
   test("Watched film with a known share", async ({ page }) => {
-    await saveWintergarten(eightLemmas, watchedAt);
+    await saveWintergarten(eightLemmas, watched);
     await knowFiveLemmas();
 
     await page.goto(startPage);
@@ -141,13 +144,34 @@ test.describe("with a valid key", () => {
   });
 
   test("Watched film without a share", async ({ page }) => {
-    await saveWintergarten(undefined, watchedAt);
+    await saveWintergarten(undefined, watched);
 
     await page.goto(startPage);
 
     const shown = badge(poster(page, "Der Wintergarten"));
     await expect(shown).toHaveText("Watched Saved", { useInnerText: true });
     await expect(shown).toHaveAccessibleName("Saved in Film Tracker, watched");
+  });
+
+  test("Film being watched with a known share", async ({ page }) => {
+    await saveWintergarten(eightLemmas, watching);
+    await knowFiveLemmas();
+
+    await page.goto(startPage);
+
+    const shown = badge(poster(page, "Der Wintergarten"));
+    await expect(shown).toHaveText("Watching 62%", { useInnerText: true });
+    await expect(shown).toHaveAccessibleName("Saved in Film Tracker, watching, 62% of words known");
+  });
+
+  test("Film being watched without a share", async ({ page }) => {
+    await saveWintergarten(undefined, watching);
+
+    await page.goto(startPage);
+
+    const shown = badge(poster(page, "Der Wintergarten"));
+    await expect(shown).toHaveText("Watching Saved", { useInnerText: true });
+    await expect(shown).toHaveAccessibleName("Saved in Film Tracker, watching");
   });
 
   test("Marked in the web app since the page was loaded", async ({ page, context }) => {
@@ -209,16 +233,16 @@ test.describe("with a valid key", () => {
     await page.goto(startPage);
     // The badges are there, so the film's missing one is not just late.
     await expect(badge(poster(page, "Der Wintergarten"))).toBeVisible();
-    const watched = card(row(page, "Weiterschauen"), "Das Gewächshaus");
-    await expect(badge(watched)).toHaveCount(0);
+    const wideCard = card(row(page, "Weiterschauen"), "Das Gewächshaus");
+    await expect(badge(wideCard)).toHaveCount(0);
 
-    await watched.getByRole("link", { name: "Das Gewächshaus" }).click();
+    await wideCard.getByRole("link", { name: "Das Gewächshaus" }).click();
     await expect(page.getByText("Wiedergabe läuft")).toBeVisible();
     await extension.clickAction(page);
     await expect(page.getByRole("status")).toContainText("Saved “Das Gewächshaus”");
     await page.goBack();
 
-    await expect(badge(watched)).toBeVisible();
+    await expect(badge(wideCard)).toBeVisible();
   });
 
   test("opens the film on a click where the badge is", async ({ page }) => {

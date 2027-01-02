@@ -100,7 +100,7 @@ async fn list(
 }
 
 /// Every saved film's program id and word counts, the same as in `list`, and
-/// whether it is watched.
+/// whether it is watched or being watched.
 async fn shares(
     _: ExtensionKeyHolder,
     State(learn_language): State<LearnLanguage>,
