@@ -185,6 +185,39 @@ test("Badge on the card", { tag: "@phone" }, async ({ page }) => {
   await expectNoSidewaysScrolling(page);
 });
 
+test.describe("Films being watched come first", () => {
+  test("Film being watched is on top", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watching: true });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+
+    await page.goto("/");
+
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune", "Heidi"]);
+  });
+
+  test("The sort applies within each part", async ({ page }) => {
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"], watching: true });
+    await createFilm({ title: "16 Blocks", year: 2006, genres: ["Action"], watching: true });
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"] });
+    await createFilm({ title: "Nachtzug", year: 2019, genres: ["Thriller"] });
+
+    await page.goto("/");
+    await page.getByRole("combobox", { name: "Sort" }).selectOption({ label: "Newest" });
+
+    await expect.poll(() => listedTitles(page)).toEqual(["Heidi", "16 Blocks", "Dune", "Nachtzug"]);
+  });
+
+  test("Among all films", async ({ page }) => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watching: true });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"], watchedAt: "2026-12-31T23:30:00Z" });
+
+    await page.goto("/");
+    await chooseWatched(page, "All films");
+
+    await expect.poll(() => listedTitles(page)).toEqual(["Dune", "Heidi"]);
+  });
+});
+
 test.describe("watched filter", { tag: "@phone" }, () => {
   /** "Dune" is watched and "Heidi" is not. */
   async function createWatchedAndUnwatched(): Promise<{ duneId: string }> {

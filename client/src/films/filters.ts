@@ -48,16 +48,21 @@ export function clearFilters({ sort }: FilmFilters): FilmFilters {
 }
 
 /**
- * The films the watched filter lets through. The API applies the other filters,
- * but not this one: with the watched films in its response, a film's details
- * stay open when the filter hides it, and the list can tell when only watched
- * films match.
+ * The films as the list shows them: those the watched filter lets through, with
+ * the films being watched first and the API's order within both parts. The API
+ * applies the other filters, but not this one: with the watched films in its
+ * response, a film's details stay open when the filter hides it, and the list
+ * can tell when only watched films match.
  */
-export function filterByWatched(films: Film[], watched: WatchedFilter): Film[] {
-  if (watched === "all") return films
-  return films.filter(
-    ({ watchedAt }) => (watchedAt !== null) === (watched === "yes")
+export function toListedFilms(films: Film[], watched: WatchedFilter): Film[] {
+  const matching = films.filter(
+    ({ watchedAt }) =>
+      watched === "all" || (watchedAt !== null) === (watched === "yes")
   )
+  return [
+    ...matching.filter(({ watching }) => watching),
+    ...matching.filter(({ watching }) => !watching),
+  ]
 }
 
 /**

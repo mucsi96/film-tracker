@@ -20,7 +20,7 @@
 
 ## 3. Films being watched in the list
 
-- [ ] 3.1 List films being watched first, with every sort (design: The client filters by status and puts films being watched first). Verify with UI tests for every scenario of "Films being watched come first".
+- [x] 3.1 List films being watched first, with every sort (design: The client filters by status and puts films being watched first). Verify with UI tests for every scenario of "Films being watched come first".
 - [ ] 3.2 Turn the "Watched" filter into "Status" with its five options and the new default (design: The client filters by status and puts films being watched first). Update README's description of the list. Verify that these UI tests pass in both Playwright projects:
   - every scenario of "Filter by status" and "List tells when only watched films match"
   - "Reload keeps the watched filter", "Link saved before the status filter", "Clearing the filters resets the watched filter" and "Film hidden by the watched filter"
