@@ -156,7 +156,9 @@ database, so they never run at the same time.
   permission prompt would give. `extension.clickAction(page)` fires `chrome.action.onClicked` with
   that tab, as a click does. Configure the extension through its options page, like the owner. The
   gateway stand-in in `signIn` leaves `POST` and `GET /api/extension/films` alone, as the gateway
-  does, so the extension's own key reaches the server.
+  does, so the extension's own key reaches the server. Playwright turns the browser's HTTP cache off
+  in a context with routes, so a test about caching imports `testWithHttpCache` instead: it has no
+  routes, reaches the mock through a local HTTPS server and is not signed in to the app.
 - **Locators:** follow the `playwright-core` skill's `locator-strategy.md` (decision flowchart) and
   `locators.md`. In short: `getByRole` with the accessible `name` for everything with a role
   (buttons, links, headings, form fields, rows, cells, images, dialogs, options), then `getByLabel`,

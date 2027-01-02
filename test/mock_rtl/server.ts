@@ -495,6 +495,12 @@ function page(title: string, head: string, body: string): string {
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${title}</title>${head}</head><body>${body}</body></html>`;
 }
 
+/**
+ * The cache headers RTL+ sends with a program page. `vary` leaves out the cookie the page depends
+ * on, so for ten minutes the browser may answer a request without the session with the signed-in page.
+ */
+const PROGRAM_PAGE_CACHING = { "cache-control": "max-age=600", vary: "Accept-Encoding" };
+
 /** Paths requested since the last reset, so a test can check what the extension fetched. */
 let requests: string[] = [];
 
@@ -522,7 +528,7 @@ const server = createServer(async (request, response) => {
     if (pathname === playerPath(video)) return send(response, 200, "text/html", playerPage(video));
     if (pathname === programPath(video)) {
       const signedIn = (request.headers.cookie ?? "").includes(`${SESSION_COOKIE}=`);
-      return send(response, 200, "text/html", programPage(video, signedIn));
+      return send(response, 200, "text/html", programPage(video, signedIn), PROGRAM_PAGE_CACHING);
     }
   }
   // The image host allows any origin, so the player page can fetch an image.
