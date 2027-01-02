@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from "@playwright/test";
-import { cardLines, groupText, openFilmDetails } from "../app.ts";
+import { cardLines, chosenStatus, groupText, openFilmDetails } from "../app.ts";
 import { createExtensionKey, getFilmId, getFilmSentences, getPosterFiles, getPosterPath, getTmdbId } from "../db.ts";
 import { configure, expect, test, testWithHttpCache, type Extension } from "../extension.ts";
 import { whilePaused } from "../pod.ts";
@@ -72,7 +72,7 @@ test.describe("capturing from the extension", () => {
       ]);
     const details = await openFilmDetails(page, "Der Wintergarten");
     expect(await groupText(details, "Cast")).toBe(wintergartenCast);
-    await expect(details.getByRole("button", { name: "Mark as watched" })).toBeVisible();
+    await expect(chosenStatus(details)).toHaveText("Not watched");
     await expect(details.getByText("Der Wintergarten: eine ausgedachte Geschichte für die Tests.")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(details).toBeHidden();

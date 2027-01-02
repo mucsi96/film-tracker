@@ -46,6 +46,8 @@ export type FilmFixture = {
   lemmas?: Record<string, number>;
   /** When the film was marked as watched, in ISO 8601; not watched unless given. */
   watchedAt?: string;
+  /** Whether the film is being watched; not unless given, and never together with `watchedAt`. */
+  watching?: boolean;
 };
 
 /** Empties every app table (keeping Diesel's migration table) and the storage directory, and resets the mocks. */
@@ -121,6 +123,15 @@ export async function getFilmId(programId: number): Promise<string> {
   ]);
   if (!rows[0]) throw new Error(`No film is stored for program ${programId}`);
   return rows[0].id;
+}
+
+/** A film's stored status: whether it is being watched or watched, and neither when it is not watched. */
+export async function getFilmStatus(filmId: string): Promise<{ watching: boolean; watched: boolean }> {
+  const { rows } = await pool.query<{ watching: boolean; watched: boolean }>(
+    "SELECT watching, watched_at IS NOT NULL AS watched FROM film_tracker.films WHERE id = $1",
+    [filmId],
+  );
+  return rows[0];
 }
 
 /** The poster path stored for an RTL+ program id, relative to the storage directory. */
@@ -226,10 +237,10 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
       rows: [{ id, rtl_program_id }],
     } = await client.query<{ id: string; rtl_program_id: string }>(
       `INSERT INTO film_tracker.films
-         (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup, watched_at)
+         (rtl_program_id, rtl_url, title, description, year, duration_seconds, cast_lookup, watched_at, watching)
        SELECT program_id,
               coalesce($6, format('https://plus.rtl.de/video-tv/filme/film-p_%s/video/film-c_%s', program_id, program_id)),
-              $1, $2, $3, $4, $5, $8
+              $1, $2, $3, $4, $5, $8, $9
        FROM (SELECT coalesce($7, max(rtl_program_id) + 1, 1) AS program_id FROM film_tracker.films) AS program
        RETURNING id, rtl_program_id`,
       [
@@ -241,6 +252,7 @@ export async function createFilm(film: FilmFixture): Promise<{ id: string }> {
         film.rtlUrl ?? null,
         film.programId ?? null,
         film.watchedAt ?? null,
+        film.watching ?? false,
       ],
     );
 

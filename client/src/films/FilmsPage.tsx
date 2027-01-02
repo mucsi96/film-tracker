@@ -25,6 +25,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import {
   Sheet,
@@ -39,7 +40,15 @@ import {
   useLearnLanguageStatus,
   type LearnLanguageStatus,
 } from "@/settings/api"
-import { useFilms, useGenres, useSetWatched, type Film } from "./api"
+import {
+  filmStatus,
+  statusLabels,
+  useFilms,
+  useGenres,
+  useSetStatus,
+  type Film,
+  type FilmStatus,
+} from "./api"
 import {
   clearFilters,
   closeFilm,
@@ -513,7 +522,7 @@ function FilmDetailsContent({
         <div className="flex flex-col gap-1">
           <FilmFacts film={film} />
         </div>
-        <Watched key={film.id} film={film} />
+        <Status key={film.id} film={film} />
         <a
           href={film.rtlUrl}
           target="_blank"
@@ -549,28 +558,37 @@ function FilmDetailsContent({
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
 
 /**
- * Marks the film as watched, or shows when it was and undoes it. It is one
- * button that changes its label and can be focused while it saves, so the
- * keyboard focus stays on it.
+ * Shows and sets the film's status, with the date of a watched film. While a
+ * change is saved, the select shows it and stays enabled, because a disabled
+ * one would lose the keyboard focus.
  */
-function Watched({ film }: { film: Film }) {
-  const setWatched = useSetWatched()
-  const watched = film.watchedAt !== null
+function Status({ film }: { film: Film }) {
+  const selectId = useId()
+  const setStatus = useSetStatus()
+  const status = setStatus.isPending ? setStatus.variables.to : filmStatus(film)
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="outline"
-          className="aria-disabled:opacity-50"
-          disabled={setWatched.isPending}
-          focusableWhenDisabled
-          onClick={() =>
-            setWatched.mutate({ filmId: film.id, watched: !watched })
+        <Label htmlFor={selectId}>Status</Label>
+        <NativeSelect
+          id={selectId}
+          className="min-w-36"
+          value={status}
+          onChange={(event) =>
+            setStatus.mutate({
+              filmId: film.id,
+              from: status,
+              to: event.target.value as FilmStatus,
+            })
           }
         >
-          {watched ? "Mark as not watched" : "Mark as watched"}
-        </Button>
+          {Object.entries(statusLabels).map(([value, label]) => (
+            <NativeSelectOption key={value} value={value}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
         <p role="status" className="text-muted-foreground">
           {film.watchedAt !== null && (
             <>
@@ -582,7 +600,7 @@ function Watched({ film }: { film: Film }) {
           )}
         </p>
       </div>
-      {setWatched.isError && (
+      {setStatus.isError && (
         <Alert variant="destructive">
           <AlertTitle>Your change was not saved. Try again.</AlertTitle>
         </Alert>

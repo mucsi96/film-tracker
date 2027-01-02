@@ -4,7 +4,7 @@ use diesel::deserialize::{self, FromSql, FromSqlRow};
 use diesel::dsl::{count_star, exists, now, sum};
 use diesel::expression::SqlLiteral;
 use diesel::pg::{Pg, PgValue};
-use diesel::sql_types::{Array, BigInt, Integer, Nullable, Text, Timestamptz, Uuid};
+use diesel::sql_types::{Array, BigInt, Bool, Integer, Nullable, Text, Timestamptz, Uuid};
 use diesel::upsert::excluded;
 use diesel::{
     AsChangeset, ExpressionMethods, Insertable, NullableExpressionMethods, OptionalExtension,
@@ -77,6 +77,9 @@ struct FilmListRow {
     #[diesel(sql_type = Nullable<Timestamptz>)]
     #[serde(with = "time::serde::rfc3339::option")]
     watched_at: Option<OffsetDateTime>,
+    /// Whether the owner is watching the film; never together with `watched_at`.
+    #[diesel(sql_type = Bool)]
+    watching: bool,
     #[diesel(sql_type = Integer)]
     #[serde(skip)]
     word_count: i32,
@@ -243,7 +246,7 @@ impl Sort {
 /// The `ORDER BY` clause of the chosen sort follows it.
 const LIST_SQL: &str = r"
 SELECT f.id, f.rtl_program_id, f.rtl_url, f.title, f.year, f.description, f.duration_seconds,
-    f.poster_path, f.cast_lookup, f.watched_at,
+    f.poster_path, f.cast_lookup, f.watched_at, f.watching,
     array(SELECT g.name FROM film_genres fg JOIN genres g ON g.id = fg.genre_id
           WHERE fg.film_id = f.id ORDER BY fg.position) AS genres,
     array(SELECT a.name FROM film_actors fa JOIN actors a ON a.id = fa.actor_id
@@ -292,24 +295,53 @@ extern "SQL" {
     fn coalesce(value: Nullable<Timestamptz>, default: Timestamptz) -> Timestamptz;
 }
 
-/// Marks a film as watched now; one already watched keeps its time. Returns
-/// false when there is no such film.
+/// Marks a film as watched now, and no longer being watched; one already
+/// watched keeps its time. Returns false when there is no such film.
 pub async fn mark_watched(conn: &mut AsyncPgConnection, film_id: uuid::Uuid) -> QueryResult<bool> {
     let updated = diesel::update(films::table.find(film_id))
-        .set(films::watched_at.eq(coalesce(films::watched_at, now).nullable()))
+        .set((
+            films::watched_at.eq(coalesce(films::watched_at, now).nullable()),
+            films::watching.eq(false),
+        ))
         .execute(conn)
         .await?;
     Ok(updated > 0)
 }
 
-/// Makes a film not watched, forgetting when it was. Returns false when there
-/// is no such film.
+/// Undoes `mark_watched`, forgetting when the film was watched; one being
+/// watched stays so. Returns false when there is no such film.
 pub async fn unmark_watched(
     conn: &mut AsyncPgConnection,
     film_id: uuid::Uuid,
 ) -> QueryResult<bool> {
     let updated = diesel::update(films::table.find(film_id))
         .set(films::watched_at.eq(None::<OffsetDateTime>))
+        .execute(conn)
+        .await?;
+    Ok(updated > 0)
+}
+
+/// Marks a film as being watched, forgetting when it was watched. Returns false
+/// when there is no such film.
+pub async fn mark_watching(conn: &mut AsyncPgConnection, film_id: uuid::Uuid) -> QueryResult<bool> {
+    let updated = diesel::update(films::table.find(film_id))
+        .set((
+            films::watching.eq(true),
+            films::watched_at.eq(None::<OffsetDateTime>),
+        ))
+        .execute(conn)
+        .await?;
+    Ok(updated > 0)
+}
+
+/// Undoes `mark_watching`; a watched film stays watched. Returns false when
+/// there is no such film.
+pub async fn unmark_watching(
+    conn: &mut AsyncPgConnection,
+    film_id: uuid::Uuid,
+) -> QueryResult<bool> {
+    let updated = diesel::update(films::table.find(film_id))
+        .set(films::watching.eq(false))
         .execute(conn)
         .await?;
     Ok(updated > 0)
@@ -350,8 +382,8 @@ fn contains_pattern(text: &str) -> String {
     format!("%{escaped}%")
 }
 
-/// What a capture overwrites. `watched_at` is left out, so a film captured
-/// again stays watched.
+/// What a capture overwrites. `watched_at` and `watching` are left out, so a
+/// film captured again keeps its status.
 #[derive(Insertable, AsChangeset)]
 #[diesel(table_name = films, treat_none_as_null = true)]
 struct FilmRow<'a> {

@@ -60,6 +60,16 @@ export async function openFilmDetails(page: Page, title: string): Promise<Locato
   return details;
 }
 
+/** The control in a film's details that sets its status. */
+export function statusSelect(details: Locator): Locator {
+  return details.getByRole("combobox", { name: "Status", exact: true });
+}
+
+/** The status a film's details show as chosen. */
+export function chosenStatus(details: Locator): Locator {
+  return statusSelect(details).getByRole("option", { selected: true });
+}
+
 /**
  * The text of a group in a card or in the details, such as "Known words" or
  * "Cast", lines joined by "\n"; `undefined` when there is no such group.

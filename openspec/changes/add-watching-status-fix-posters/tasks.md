@@ -9,7 +9,7 @@
 
 ## 2. Set a film to "Watching"
 
-- [ ] 2.1 Set the status in the details (design: A `watching` column; `PUT` and `DELETE`; One "Status" select). Server: the migration, `schema.rs`, `watching` in the film list, both new requests, and `PUT /watched` ending "watching". Client: the "Status" select in place of the button. Give the `test/db.ts` film fixture `watching`, and update the tests that use the old buttons. Verify that these pass:
+- [x] 2.1 Set the status in the details (design: A `watching` column; `PUT` and `DELETE`; One "Status" select). Server: the migration, `schema.rs`, `watching` in the film list, both new requests, and `PUT /watched` ending "watching". Client: the "Status" select in place of the button. Give the `test/db.ts` film fixture `watching`, and update the tests that use the old buttons. Verify that these pass:
   - UI tests: "Marking a film", "Starting a film", "Finishing a film", "Watching a film again", "Undoing the mark", "Giving up a film" and "Marking fails", with the focus staying on the select
   - API tests: every scenario of "API marks films as being watched", "Request with an extension key is rejected" for all four requests, "Film being watched captured again" and "Film being watched in the response"
   - `cargo test` and both existing test suites

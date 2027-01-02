@@ -103,6 +103,18 @@ describe("film list", () => {
     ]);
   });
 
+  test("Film being watched in the response", async () => {
+    await createFilm({ title: "Dune", year: 2021, genres: ["Science Fiction"], watching: true });
+    await createFilm({ title: "Heidi", year: 2015, genres: ["Familie"] });
+
+    const films = await (await get("/films")).json();
+
+    expect(films).toMatchObject([
+      { title: "Heidi", watching: false, watchedAt: null },
+      { title: "Dune", watching: true, watchedAt: null },
+    ]);
+  });
+
   // The UI offers only the sorts the server knows.
   test("rejects an unknown sort as a bad request", async () => {
     expect((await get("/films?sort=rating")).status).toBe(400);

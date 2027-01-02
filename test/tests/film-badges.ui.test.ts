@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { openFilmDetails } from "../app.ts";
+import { openFilmDetails, statusSelect } from "../app.ts";
 import { createExtensionKey, createFilm, setLearnLanguageSettings } from "../db.ts";
 import { configure, expect, test } from "../extension.ts";
 import { makeLearnLanguageFail, setKnownLemmas } from "../learn-language.ts";
@@ -161,7 +161,7 @@ test.describe("with a valid key", () => {
     const webApp = await context.newPage();
     await webApp.goto("/");
     const details = await openFilmDetails(webApp, "Der Wintergarten");
-    await details.getByRole("button", { name: "Mark as watched" }).click();
+    await statusSelect(details).selectOption({ label: "Watched" });
     await expect(details.getByRole("status")).toHaveText(/^Watched on/);
     await page.reload();
 

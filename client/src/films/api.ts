@@ -32,6 +32,22 @@ export type Film = {
   knownWordCount: number | null
   /** When the film was marked as watched, in ISO 8601; `null` when it is not watched. */
   watchedAt: string | null
+  /** Whether the film is being watched; never true together with a `watchedAt`. */
+  watching: boolean
+}
+
+/** A film's statuses in the order they are offered, with their names. */
+export const statusLabels = {
+  notWatched: "Not watched",
+  watching: "Watching",
+  watched: "Watched",
+} as const
+
+export type FilmStatus = keyof typeof statusLabels
+
+export function filmStatus({ watching, watchedAt }: Film): FilmStatus {
+  if (watching) return "watching"
+  return watchedAt === null ? "notWatched" : "watched"
 }
 
 /**
@@ -48,17 +64,23 @@ export function useFilms(filters: FilmFilters) {
   })
 }
 
+/** A film's change of status; `from` is the status it has once earlier changes are saved. */
+type StatusChange = { filmId: string; from: FilmStatus; to: FilmStatus }
+
 /**
- * Marks a film as watched or not watched. Stays pending until the films have
- * loaded again, so the change shows once it is saved.
+ * Changes a film's status. Stays pending until the films have loaded again,
+ * so the change shows once it is saved. Changes are saved one after the other,
+ * so the last one chosen wins.
  */
-export function useSetWatched() {
+export function useSetStatus() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ filmId, watched }: { filmId: string; watched: boolean }) =>
-      fetchApi<void>(`/api/films/${filmId}/watched`, {
-        method: watched ? "PUT" : "DELETE",
-      }),
+    scope: { id: "film-status" },
+    mutationFn: ({ filmId, from, to }: StatusChange) =>
+      // The API has no "not watched" to set, only the current status to undo.
+      to === "notWatched"
+        ? fetchApi<void>(`/api/films/${filmId}/${from}`, { method: "DELETE" })
+        : fetchApi<void>(`/api/films/${filmId}/${to}`, { method: "PUT" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["films"] }),
   })
 }
